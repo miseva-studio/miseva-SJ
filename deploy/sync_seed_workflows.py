@@ -50,3 +50,21 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+# 同步随更新包分发的系统工作流包（如 LTX-2.5）到本地工作流库；已存在的同名目录不覆盖，保留用户本地修改
+PACK_SEED = os.environ.get("WORKFLOW_PACK_SEED_DIR", "/opt/aistudio/seed/workflow_pack")
+PACK_DIR = os.environ.get("AISTUDIO_WORKFLOW_PACK", "/opt/aistudio/workflows/workflow-pack")
+pack_added = []
+if os.path.isdir(PACK_SEED):
+    import shutil as _sh
+    os.makedirs(PACK_DIR, exist_ok=True)
+    for wid in sorted(os.listdir(PACK_SEED)):
+        src_d = os.path.join(PACK_SEED, wid)
+        dst_d = os.path.join(PACK_DIR, wid)
+        if not os.path.isdir(src_d) or os.path.exists(dst_d):
+            continue
+        if not (os.path.isfile(os.path.join(src_d, "entry.json")) and os.path.isfile(os.path.join(src_d, "graph.api.json"))):
+            continue
+        _sh.copytree(src_d, dst_d)
+        pack_added.append(wid)
+print("seed workflow-pack added:", pack_added)

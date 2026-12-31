@@ -121,7 +121,7 @@ async def _vs_catalog_build():
             "slots": slots,
             "aspectMap": aspects,
             "durationDefault": e.get("defaultSeconds") or None,
-            "hasAspect": bool(m.get("aspect")),
+            "hasAspect": bool(m.get("aspect") or (m.get("width") and m.get("height"))),
             "hasSeconds": bool(m.get("seconds") or m.get("duration")),
             "hasPrompt": bool(m.get("prompt")),
             "hasSeed": bool(m.get("seed")),

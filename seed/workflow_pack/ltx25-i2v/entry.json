@@ -1,0 +1,62 @@
+{
+  "id": "ltx25-i2v",
+  "code": "LTX25-I2V",
+  "name": "LTX 2.5 · 图生首帧视频（带音频）",
+  "use": "video",
+  "category": "video-generation",
+  "projectOutput": true,
+  "ready": true,
+  "coverFeature": "首帧驱动 · 原生同步音效 · 本地免费",
+  "durationMin": 3,
+  "durationMax": 12,
+  "defaultSeconds": 5,
+  "mapping": {
+    "prompt": "5:text",
+    "negative": "6:text",
+    "seed": [
+      "20:noise_seed",
+      "35:noise_seed"
+    ],
+    "seconds": [
+      "8:length",
+      "9:frames_number"
+    ],
+    "width": "8:width",
+    "height": "8:height",
+    "images": [
+      "11:image"
+    ],
+    "audios": [],
+    "videos": []
+  },
+  "required": {
+    "images": 1,
+    "audios": 0,
+    "videos": 0
+  },
+  "aspects": {
+    "16:9": "16:9",
+    "9:16": "9:16",
+    "1:1": "1:1"
+  },
+  "lowresScale": 0.5,
+  "secondsToFrames": 24,
+  "catalog": {
+    "desc": "Lightricks LTX-2.5 图生视频：以首帧参考图驱动画面运动，两阶段潜空间放大精修，同步生成音效，本机显卡免费。",
+    "sourceLine": "Lightricks · LTX-2.5（本机 ComfyUI 原生节点）"
+  },
+  "source": {
+    "author": "Lightricks",
+    "platform": "ComfyUI 官方 LTX-2.5 模板（本机部署）",
+    "version": "LTX-2.5 22B Distilled INT8",
+    "licenseNote": "LTX-2.5 模型许可以 Lightricks 官方条款为准；模型权重走 AutoDL 公共模型库软链引用，更新包仅同步工作流与软链接配置、不打包权重。"
+  },
+  "outputNode": "43",
+  "models": [
+    "diffusion_models/Ltx/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
+    "text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
+    "vae/ltx-2.5-video-vae-bf16.safetensors",
+    "vae/ltx-2.5-audio-vae-bf16.safetensors",
+    "latent_upscale_models/ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors"
+  ]
+}

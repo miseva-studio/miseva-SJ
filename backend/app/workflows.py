@@ -250,22 +250,25 @@ def _apply(g, e, params, uploaded, audios_up=None, videos_up=None):
         if m.get("width") and m.get("height") and aspect not in aspects:
             pass
     if m.get("width") and m.get("height"):
+        wsc = float(e.get("lowresScale") or 1)
+        ww2, hh2 = int(round(w * wsc)), int(round(h * wsc))
         if not m.get("aspect") or not aspect:
             for t in _targets(m, "width"):
-                _set_target(g, t, w)
+                _set_target(g, t, ww2)
             for t in _targets(m, "height"):
-                _set_target(g, t, h)
+                _set_target(g, t, hh2)
         elif aspects.get(aspect):
-            # graphs with both aspects and width/height mappings: aspects value may be resolution preset
             for t in _targets(m, "width"):
-                _set_target(g, t, w)
+                _set_target(g, t, ww2)
             for t in _targets(m, "height"):
-                _set_target(g, t, h)
+                _set_target(g, t, hh2)
     # seconds / duration
     secs = params.get("seconds")
     if secs not in (None, ""):
         secs = float(secs)
-        if secs == int(secs):
+        if e.get("secondsToFrames"):
+            secs = int(round(secs * float(e["secondsToFrames"]))) + 1
+        elif secs == int(secs):
             secs = int(secs)
         for k in ("seconds", "duration"):
             for t in _targets(m, k):
