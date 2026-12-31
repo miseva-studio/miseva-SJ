@@ -145,6 +145,7 @@ async def music_overview():
     return {
         "ok": True,
         "genres": me.GENRES,
+        "genre_categories": me.GENRE_CATEGORIES,
         "instruments": me.INSTRUMENTS,
         "scales": [{"id": k, "name": v["name"], "intervals": v["intervals"]} for k, v in me.SCALES.items()],
         "chord_types": [{"suffix": k or "(大三)", "label": v["name"]} for k, v in me.CHORD_TYPES.items()],
@@ -355,13 +356,63 @@ async def ai_song_generate(req: Request):
     params = me.build_ace_params(
         lyrics=lyrics, tags=tags, seconds=seconds,
         bpm=int(b.get("bpm") or 92), key_scale=str(b.get("key_scale") or "A minor"),
-        language=str(b.get("language") or "zh"), instrumental=instrumental, seed=b.get("seed"),
+        language=str(b.get("language") or "zh"), instrumental=instrumental, seed=(int(b.get("seed")) if str(b.get("seed") or "").strip().lstrip("-").isdigit() else None),
     )
     name = str(b.get("name") or "AI 整曲").strip()[:60] or "AI 整曲"
     tid = common.create_task(_pid_or_none(b.get("project_id")), "music_ai_song",
                              {"kind": "music_ai_song", "workflow": me.ACE_WORKFLOW_ID, "name": name, "prompt": tags[:80]})
     asyncio.create_task(me.run_ace_song_job(tid, name, params))
     return {"ok": True, "task_id": tid, "engine": "ACE-Step 1.5", "seconds": seconds}
+
+
+
+
+@router.get("/local-engines")
+async def local_engines_list():
+    return await me.local_audio_engines_status()
+
+
+@router.post("/local-audio")
+async def local_audio_generate(req: Request):
+    b = await req.json()
+    if not isinstance(b, dict):
+        raise HTTPException(400, "请求体必须是 JSON 对象")
+    ekey = str(b.get("engine") or "sa3_music").strip()
+    cfg = next((c for c in me.LOCAL_AUDIO_ENGINES if c["key"] == ekey), None)
+    if not cfg:
+        raise HTTPException(400, "未知的音频引擎类型")
+    prompt = str(b.get("prompt") or "").strip()
+    if not prompt:
+        raise HTTPException(400, "请填写音乐风格描述或音效场景描述（也可一键同步上方曲风 Tags）")
+    try:
+        seconds = int(float(b.get("seconds") or cfg["default_seconds"]))
+    except Exception:
+        seconds = cfg["default_seconds"]
+    seconds = max(cfg["min_seconds"], min(cfg["max_seconds"], seconds))
+    seed = b.get("seed")
+    if seed not in (None, ""):
+        try:
+            seed = int(seed)
+            if seed < 0 or seed > 2**31 - 1:
+                seed = seed % (2**31 - 1)
+        except Exception:
+            seed = None
+    else:
+        seed = None
+
+    st = await me.local_audio_engines_status()
+    cur_st = next((x for x in st.get("engines") or [] if x["key"] == ekey), None)
+    if cur_st and not cur_st.get("exists"):
+        raise HTTPException(400, f"{cfg['name']} 工作流未安装到工作流库，请先在「工作流库」确认音频工作流已同步")
+
+    name = str(b.get("name") or "").strip()[:60]
+    if not name:
+        default_tag = '音效' if ekey == 'sa3_sfx' else ('长音频配乐' if ekey == 'sa3_medium' else 'AI 配乐')
+        name = (str(b.get("fallback_name") or "").strip()[:30] or default_tag) + f"_{seconds}s"
+    tid = common.create_task(_pid_or_none(b.get("project_id")), "music_local_audio",
+                             {"kind": "music_local_audio", "workflow": cfg["wid"], "name": name, "prompt": prompt[:80]})
+    asyncio.create_task(me.run_local_audio_job(tid, name, ekey, prompt, seconds, seed))
+    return {"ok": True, "task_id": tid, "engine": cfg["name"], "seconds": seconds}
 
 
 @router.get("/tasks/{task_id}")

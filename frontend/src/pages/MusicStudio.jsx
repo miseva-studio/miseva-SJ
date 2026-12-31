@@ -8,9 +8,9 @@ import StepMaster from './StepMaster.jsx'
 
 const STEPS = [
   { title: '灵感作词', sub: 'AI 写词 · 润色 · 押韵改写', icon: '✍️' },
-  { title: '曲风配器', sub: '12 种流派 · 10 种乐器音色', icon: '🎛️' },
+  { title: '曲风配器', sub: '55 种流派 · 唱腔情绪 · 10 种乐器', icon: '🎛️' },
   { title: '作曲编曲', sub: '和弦曲式 · 钢琴卷帘 · 调音台', icon: '🎹' },
-  { title: '引擎出歌', sub: 'AI 人声整曲 · 本机多轨合成', icon: '🎧' },
+  { title: '引擎出歌', sub: 'AI 人声 · SA3配乐/音效 · 编曲', icon: '🎧' },
   { title: '后期剪辑导出', sub: '波形精修 · 混音母带 · 做MV', icon: '🎬' },
 ]
 
@@ -19,6 +19,57 @@ const fmtDur = (s) => {
   const m = Math.floor(s / 60)
   return `${String(m).padStart(2, '0')}:${String(Math.floor(s - m * 60)).padStart(2, '0')}`
 }
+
+
+const VOCAL_OPTIONS = [
+  { id: 'f', label: '清亮女声', en: 'female vocal, clear feminine singing voice' },
+  { id: 'fa', label: '空灵女声', en: 'ethereal airy female vocal, breathy angelic voice' },
+  { id: 'm', label: '深情男声', en: 'male vocal, warm expressive male singing voice' },
+  { id: 'mb', label: '磁性低音男声', en: 'deep baritone male vocal, rich resonant low voice' },
+  { id: 'duet', label: '男女对唱', en: 'male and female duet vocals, romantic call and response' },
+  { id: 'opera', label: '国风戏腔', en: 'chinese opera singing style, dramatic dan role vocals' },
+  { id: 'rap', label: '说唱 Rap', en: 'rap vocals, rhythmic hip hop flow' },
+  { id: 'choir', label: '合唱圣咏', en: 'choir ensemble vocals, layered angelic harmonies' },
+  { id: 'kids', label: '可爱童声', en: 'cute kids children vocal, innocent singing voice' },
+]
+const MOOD_TAGS = [
+  { label: '伤感忧郁', en: 'sad, melancholic, emotional' },
+  { label: '热血高燃', en: 'uplifting, anthemic, energetic' },
+  { label: '温暖治愈', en: 'warm, healing, comforting' },
+  { label: '甜蜜浪漫', en: 'romantic, sweet, dreamy love' },
+  { label: '暗黑压迫', en: 'dark, brooding, ominous' },
+  { label: '空灵梦幻', en: 'ethereal, atmospheric, spacious reverb' },
+  { label: '紧张悬疑', en: 'tense, suspenseful, thriller' },
+  { label: '慵懒松弛', en: 'chill, laid-back, relaxed groove' },
+  { label: '复古怀旧', en: 'retro, vintage, nostalgic texture' },
+  { label: '恢弘史诗', en: 'epic, grand, majestic orchestral' },
+]
+const INST_TAGS = [
+  { label: '竹笛/箫', en: 'dizi bamboo flute, xiao flute' },
+  { label: '二胡弦音', en: 'expressive erhu fiddle melody' },
+  { label: '琵琶轮指', en: 'pipa chinese lute tremolo' },
+  { label: '唢呐高亢', en: 'suona horn brass lead' },
+  { label: '马头琴', en: 'morin khuur horsehead fiddle' },
+  { label: '电吉他失真', en: 'distorted electric guitar power chords' },
+  { label: '铜管号角', en: 'brass fanfare, heroic trumpets' },
+  { label: '弦乐断奏', en: 'staccato strings ostinato' },
+  { label: '八音盒', en: 'music box celesta chimes' },
+  { label: '合成器琶音', en: 'analog synth arpeggio sequence' },
+]
+const SFX_PRESETS = [
+  { label: '🌧️ 雷雨夜雨声', p: 'heavy rain falling on windows and roof at night, distant rolling thunder, raindrops ambience, realistic sound effect' },
+  { label: '🌊 海浪沙滩', p: 'ocean waves gently crashing on sandy beach, seagulls in distance, peaceful seaside ambience, realistic sound' },
+  { label: '🌲 森林鸟鸣溪流', p: 'morning forest ambience, birds chirping, small stream flowing water, gentle wind through leaves, natural soundscape' },
+  { label: '🏙️ 都市街道车流', p: 'busy city street ambience, passing car tires, distant horns, urban crowd murmur, realistic street soundscape' },
+  { label: '☕ 咖啡馆人声', p: 'cozy cafe interior ambience, soft chatter of people, coffee machine hiss, ceramic cup clinking, warm room tone' },
+  { label: '👠 高跟鞋走廊', p: 'high heels footsteps walking on marble corridor floor, echoing reverb, crisp single footsteps, cinematic foley' },
+  { label: '⚔️ 刀剑武侠交锋', p: 'sharp sword clashing metallic impacts, steel blade unsheathing ring, whoosh swings through air, martial arts fight foley' },
+  { label: '🔥 篝火噼啪风声', p: 'crackling campfire wood burning, sparks popping, gentle night wind, warm fire ambience loop' },
+  { label: '👻 悬疑心跳风声', p: 'ominous deep heartbeat thumps, hollow eerie wind blowing through abandoned room, suspense horror tension ambience' },
+  { label: '🤖 科幻机甲启动', p: 'futuristic sci-fi robot power up, servo motors whirring, electronic HUD beeps, hydraulic pistons charging, cinematic sound design' },
+  { label: '💥 爆炸冲击波', p: 'massive cinematic explosion boom, debris falling, shockwave sub-bass impact, fire whoosh, action movie sound effect' },
+  { label: '🐉 古风集市叫卖', p: 'bustling ancient chinese market ambience, distant vendors calling out, crowd footsteps, wooden carts wheels, lively street atmosphere' },
+]
 
 function authFetch(url, opts = {}) {
   const h = { ...(opts.headers || {}) }
@@ -65,6 +116,22 @@ export default function MusicStudio({ nav }) {
   const userEditedRef = useRef(false)
   const [titleCands, setTitleCands] = useState([])
 
+  const [genreCat, setGenreCat] = useState('all')
+  const [genreQuery, setGenreQuery] = useState('')
+  const [localEngines, setLocalEngines] = useState([])
+  const [aceSeed, setAceSeed] = useState('')
+  const [saSub, setSaSub] = useState('sa3_music')
+  const [saPrompt, setSaPrompt] = useState('')
+  const [saSeconds, setSaSeconds] = useState(30)
+  const [saSeed, setSaSeed] = useState('')
+  const [saBusy, setSaBusy] = useState(false)
+  const [saProg, setSaProg] = useState(0)
+  const [sfxPrompt, setSfxPrompt] = useState('')
+  const [sfxSeconds, setSfxSeconds] = useState(8)
+  const [sfxSeed, setSfxSeed] = useState('')
+  const [sfxBusy, setSfxBusy] = useState(false)
+  const [sfxProg, setSfxProg] = useState(0)
+
   // 共享播放器
   const audioRef = useRef(null)
   const rangeStopRef = useRef(null)
@@ -86,12 +153,20 @@ export default function MusicStudio({ nav }) {
     } catch (e) {}
   }, [])
 
+  const loadLocalEngines = useCallback(async () => {
+    try {
+      const r = await get('/api/music/local-engines')
+      if (r && Array.isArray(r.engines)) setLocalEngines(r.engines)
+    } catch (e) {}
+  }, [])
+
   const refreshEngine = useCallback(async () => {
     try {
       const r = await get('/api/music/models/status')
       if (r.engine) setOverview(o => o ? { ...o, engines: [r.engine, ...(o.engines || []).slice(1)] } : o)
     } catch (e) {}
-  }, [])
+    loadLocalEngines()
+  }, [loadLocalEngines])
 
   // 初始化：总览 + 草稿恢复（无草稿则拉取流行曲风初始编曲）
   useEffect(() => {
@@ -125,6 +200,7 @@ export default function MusicStudio({ nav }) {
           setTags(r.arrangement.tags || '')
         }
         loadTracks()
+        loadLocalEngines()
         setTimeout(() => { if (alive) setHydrated(true) }, 700)
       } catch (e) {
         toast('音乐工作室初始化失败：' + e.message)
@@ -132,7 +208,7 @@ export default function MusicStudio({ nav }) {
       }
     })()
     return () => { alive = false }
-  }, [loadTracks])
+  }, [loadTracks, loadLocalEngines])
 
   // 自动保存草稿（防抖 1.5s）
   useEffect(() => {
@@ -294,6 +370,50 @@ export default function MusicStudio({ nav }) {
     }
   }
 
+  useEffect(() => {
+    const c = localEngines.find(e => e.key === saSub)
+    if (c) setSaSeconds(c.default_seconds)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [saSub])
+
+  const filteredGenres = useMemo(() => {
+    const q = genreQuery.trim().toLowerCase()
+    return genres.filter(g => {
+      const inCat = q ? true : (genreCat === 'all' || (g.cat || 'pop') === genreCat)
+      if (!inCat) return false
+      if (!q) return true
+      return (String(g.name) + ' ' + String(g.en) + ' ' + String(g.tags || '') + ' ' + String(g.desc || '')).toLowerCase().includes(q)
+    })
+  }, [genres, genreCat, genreQuery])
+
+  const tagList = (s) => String(s || '').split(',').map(x => x.trim()).filter(Boolean)
+
+  const toggleTagPhrase = (phrase) => {
+    const parts = tagList(tags)
+    const first = phrase.split(',')[0].trim()
+    if (parts.includes(first)) {
+      const rest = phrase.split(',').map(x => x.trim())
+      setTags(parts.filter(p => !rest.includes(p)).join(', '))
+    } else {
+      setTags([...parts, ...tagList(phrase)].filter((v, i, a) => a.indexOf(v) === i).join(', '))
+    }
+  }
+
+  const isTagPhraseOn = (phrase) => {
+    const parts = tagList(tags)
+    return parts.includes(phrase.split(',')[0].trim())
+  }
+
+  const pickVocal = (opt) => {
+    const parts = tagList(tags).filter(t => {
+      const low = t.toLowerCase()
+      return !low.includes('vocal') && !low.includes('singing voice')
+    })
+    setTags([...parts, ...tagList(opt.en)].join(', '))
+    setInstrumental(false)
+    toast(`已设置人声唱腔：${opt.label}`)
+  }
+
   const applyProgressionId = async (progId) => {
     try {
       const r = await post('/api/music/arrangement/draft', {
@@ -346,10 +466,11 @@ export default function MusicStudio({ nav }) {
     setAiBusy(true); setAiProg(2)
     try {
       const keyScale = `${arr?.key || 'A'} ${String(arr?.scale || '').includes('minor') ? 'minor' : 'major'}`
-      const langCode = language === '中文' || language === '粤语' ? 'zh' : language === '英文' ? 'en' : language === '日文' ? 'ja' : 'zh'
+      const langCode = ({ 中文: 'zh', 粤语: 'zh', 英文: 'en', 日文: 'ja', 日语: 'ja', 韩语: 'ko', 西班牙语: 'es' })[language] || 'zh'
       const r = await post('/api/music/ai-song', {
         name: title || 'AI 原创歌曲', lyrics, tags: tags || curGenre?.tags || 'pop', seconds: aiSeconds,
         bpm: arr?.bpm || 92, key_scale: keyScale, language: langCode, instrumental,
+        seed: aceSeed.trim() !== '' && !Number.isNaN(Number(aceSeed)) ? Math.abs(Math.floor(Number(aceSeed))) : undefined,
       })
       const res = await pollTask(r.task_id, (p) => setAiProg(Math.max(2, p)))
       await loadTracks()
@@ -360,6 +481,32 @@ export default function MusicStudio({ nav }) {
       toast('AI 生成未完成：' + e.message.slice(0, 60))
     }
     setAiBusy(false)
+  }
+
+  const doLocalAudio = async (kind) => {
+    const isSfx = kind === 'sfx'
+    if (isSfx && !sfxPrompt.trim()) { toast('请先点选上方音效场景预设，或输入你想生成的音效描述'); return }
+    const ekey = isSfx ? 'sa3_sfx' : saSub
+    const promptText = isSfx ? sfxPrompt.trim() : (saPrompt.trim() || tags || curGenre?.tags || 'cinematic instrumental music')
+    const sec = isSfx ? sfxSeconds : saSeconds
+    const sdTxt = (isSfx ? sfxSeed : saSeed).trim()
+    const sd = sdTxt !== '' && !Number.isNaN(Number(sdTxt)) ? Math.abs(Math.floor(Number(sdTxt))) : undefined
+    const nm = isSfx
+      ? `音效_${sfxPrompt.trim().replace(/\s+/g, ' ').slice(0, 14)}`
+      : (title ? `${title}_${ekey === 'sa3_medium' ? '长配乐' : '配乐'}` : `${curGenre?.name || '纯音乐'}配乐_${sec}s`)
+    if (isSfx) { setSfxBusy(true); setSfxProg(3) } else { setSaBusy(true); setSaProg(3) }
+    try {
+      const r = await post('/api/music/local-audio', { engine: ekey, prompt: promptText, seconds: sec, seed: sd, name: nm })
+      const res = await pollTask(r.task_id, (p) => isSfx ? setSfxProg(Math.max(3, p)) : setSaProg(Math.max(3, p)))
+      await loadTracks()
+      if (res.audio) playUrl(res.audio.url, res.audio.name)
+      toast(isSfx ? '🔊 音效已生成完成，加入下方曲目库！' : '🎵 AI 纯音乐配乐已生成完成！')
+    } catch (e) {
+      toast('生成失败：' + e.message.slice(0, 80))
+    } finally {
+      if (isSfx) setSfxBusy(false)
+      else setSaBusy(false)
+    }
   }
 
   const doDownloadModels = async () => {
@@ -423,7 +570,7 @@ export default function MusicStudio({ nav }) {
     return tracks.filter(t => t.source === trackFilter)
   }, [tracks, trackFilter])
 
-  const sourceLabel = (s) => ({ synth: '本机编曲', ai: 'AI 整曲', edit: '后期精修', mix: '多轨混音', upload: '上传音频', library: '曲库音频' }[s] || s || '音频')
+  const sourceLabel = (s) => ({ synth: '本机编曲', ai: 'AI 整曲', sfx: 'AI 音效', edit: '后期精修', mix: '多轨混音', upload: '上传音频', library: '曲库音频' }[s] || s || '音频')
 
   return (
     <div className="ams-root" onChangeCapture={() => { userEditedRef.current = true }}>
@@ -504,7 +651,7 @@ export default function MusicStudio({ nav }) {
                 </div>
                 <div className="ams-label">歌词语言</div>
                 <div className="ams-pill-group">
-                  {['中文', '英文', '日文', '粤语'].map(l => <button key={l} type="button" className={'ams-pill' + (language === l ? ' on' : '')} onClick={() => setLanguage(l)}>{l}</button>)}
+                  {['中文', '英文', '日文', '粤语', '韩语', '西班牙语'].map(l => <button key={l} type="button" className={'ams-pill' + (language === l ? ' on' : '')} onClick={() => setLanguage(l)}>{l}</button>)}
                 </div>
                 <div className="ams-label">音乐曲风（与第 2 步同步）</div>
                 <select value={genreId} style={{ width: '100%' }} onChange={e => {
@@ -605,8 +752,28 @@ export default function MusicStudio({ nav }) {
               </label>
             </div>
 
+            {/* 曲风分类筛选与搜索 */}
+            <div className="ams-card" style={{ marginBottom: 12, padding: '10px 14px' }}>
+              <div className="ams-row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+                <div className="ams-pill-group">
+                  {(overview?.genre_categories || [{ id: 'all', name: '全部曲风' }]).map(c => (
+                    <button key={c.id} type="button" className={'ams-pill' + (genreCat === c.id ? ' on' : '')} onClick={() => setGenreCat(c.id)}>
+                      {c.name}{c.id !== 'all' && <span style={{ opacity: 0.65, marginLeft: 4, fontSize: 11 }}>{genres.filter(g => (g.cat || 'pop') === c.id).length}</span>}
+                    </button>
+                  ))}
+                </div>
+                <div className="ams-row" style={{ flexWrap: 'nowrap', gap: 8 }}>
+                  <input type="text" value={genreQuery} onChange={e => setGenreQuery(e.target.value)} placeholder="🔍 搜索曲风 / 乐器 / 情绪（如 唢呐、悬疑、lofi）" style={{ width: 260 }} />
+                  {(genreQuery || genreCat !== 'all') && (
+                    <button type="button" className="ams-btn ams-btn-sm" onClick={() => { setGenreQuery(''); setGenreCat('all') }}>重置</button>
+                  )}
+                </div>
+              </div>
+              <div className="ams-hint mt8" style={{ fontSize: 11.5 }}>{genreQuery.trim() ? `正在全部 ${genres.length} 种曲风中全局搜索「${genreQuery.trim()}」，找到 ${filteredGenres.length} 个匹配` : `共 ${genres.length} 种曲风流派 · 当前显示 ${filteredGenres.length} 种；切换曲风会自动带入推荐标签与编曲基因`}</div>
+            </div>
+
             <div className="ams-genre-grid">
-              {genres.map(g => (
+              {filteredGenres.map(g => (
                 <button key={g.id} type="button" className={'ams-genre-card' + (g.id === genreId ? ' on' : '')} style={{ '--gc': g.color }} onClick={() => pickGenre(g)}>
                   {g.id === genreId && <span style={{ position: 'absolute', right: 8, top: 8, color: g.color, fontWeight: 900 }}>✓</span>}
                   <div className="ams-gc-head">
@@ -697,6 +864,25 @@ export default function MusicStudio({ nav }) {
                 <div className="ams-card-tt">🏷️ AI 大模型曲风标签（Tags）</div>
                 <div className="ams-hint" style={{ fontSize: 11.5, marginBottom: 8 }}>英文逗号分隔，用于 ACE-Step 等 AI 模型精准控制曲风、乐器与人声类型。</div>
                 <textarea rows={4} style={{ width: '100%' }} value={tags} onChange={e => setTags(e.target.value)} />
+
+                <div className="ams-label mt12">🎤 人声唱腔一键设定（切换时自动替换其他人声词）</div>
+                <div className="ams-pill-group">
+                  {VOCAL_OPTIONS.map(v => (
+                    <button key={v.id} type="button" className={'ams-pill' + (isTagPhraseOn(v.en) ? ' on' : '')} disabled={instrumental} title={instrumental ? '纯音乐模式下无需人声标签' : '点击替换当前人声类型'} onClick={() => pickVocal(v)}>{v.label}</button>
+                  ))}
+                </div>
+                <div className="ams-label mt12">✨ 情绪氛围标签（点击叠加 / 再次点击移除）</div>
+                <div className="ams-pill-group">
+                  {MOOD_TAGS.map(m => (
+                    <button key={m.label} type="button" className={'ams-pill' + (isTagPhraseOn(m.en) ? ' on' : '')} onClick={() => toggleTagPhrase(m.en)}>{m.label}</button>
+                  ))}
+                </div>
+                <div className="ams-label mt12">🎻 特色乐器 / 织体补充（点击叠加）</div>
+                <div className="ams-pill-group">
+                  {INST_TAGS.map(m => (
+                    <button key={m.label} type="button" className={'ams-pill' + (isTagPhraseOn(m.en) ? ' on' : '')} onClick={() => toggleTagPhrase(m.en)}>{m.label}</button>
+                  ))}
+                </div>
                 <div className="ams-row mt10">
                   <button type="button" className="ams-btn ams-btn-sm" disabled={!!lyricBusy || (!lyrics.trim() && !theme.trim())} onClick={() => runLyricsAction('tags')}>✨ AI 按歌词提炼 Tags</button>
                   <button type="button" className="ams-btn ams-btn-sm" onClick={() => { if (curGenre?.tags) { setTags(curGenre.tags); toast('已恢复当前曲风推荐 Tags') } }}>恢复推荐</button>
@@ -732,7 +918,7 @@ export default function MusicStudio({ nav }) {
             <div className="ams-stage-head">
               <div>
                 <div className="ams-stage-title">🎧 第四步 · 引擎出歌与作品曲目库</div>
-                <div className="ams-stage-desc">双引擎自由选：本机乐理多轨编曲合成打开就秒出歌；ACE-Step 1.5 大模型可让人声唱出你写的歌词。</div>
+                <div className="ams-stage-desc">四路引擎自由选：本机编曲秒出伴奏 · ACE-Step 人声唱词 · SA3 纯音乐配乐 · SA3 音效环境音，覆盖从歌曲到后期拟音全部需求。</div>
               </div>
               <button type="button" className="ams-btn ams-btn-sm" onClick={() => { refreshEngine(); loadTracks() }}>🔄 刷新引擎与曲库状态</button>
             </div>
@@ -772,7 +958,7 @@ export default function MusicStudio({ nav }) {
                   <div style={{ fontWeight: 800, fontSize: 15 }}>🎙️ AI 人声整曲引擎 · ACE-Step 1.5</div>
                   {engine?.runnable ? <span className="ams-badge ams-badge-green">● 已就绪 · 可生成</span> : <span className="ams-badge ams-badge-amber">○ 待安装模型权重</span>}
                 </div>
-                <div className="ams-hint mt6">把第 1 步写好的歌词真正唱出来（支持中文/英文），曲风由上方 Tags 驱动；也可生成纯音乐大模型配乐。</div>
+                <div className="ams-hint mt6">把第 1 步写好的歌词真正唱出来（支持中/英/日/韩/西语等多语种），曲风、人声唱腔与情绪标签由上方 Tags 驱动；也可生成纯音乐配乐。</div>
 
                 <div className="ams-row mt10" style={{ justifyContent: 'space-between' }}>
                   <label className="ams-row ams-hint" style={{ cursor: 'pointer' }}>
@@ -782,6 +968,11 @@ export default function MusicStudio({ nav }) {
                     <span className="ams-hint">时长 <b style={{ color: '#22d3ee' }}>{aiSeconds}s</b></span>
                     <input type="range" min={engine?.duration_min || 10} max={engine?.duration_max || 240} step="5" value={aiSeconds} onChange={e => setAiSeconds(Number(e.target.value))} style={{ width: 120 }} />
                   </div>
+                </div>
+
+                <div className="ams-row mt10" style={{ justifyContent: 'space-between' }}>
+                  <span className="ams-hint">随机种子 Seed（固定可复现旋律，留空随机）：</span>
+                  <input type="number" min="0" placeholder="随机" value={aceSeed} onChange={e => setAceSeed(e.target.value)} style={{ width: 110 }} />
                 </div>
 
                 {!engine?.runnable && (
@@ -819,13 +1010,91 @@ export default function MusicStudio({ nav }) {
               </div>
             </div>
 
+            {/* 新增本地音频工作流双引擎：Stable Audio 3 配乐 + 音效 */}
+            <div className="ams-grid-2 mt12">
+              <div className="ams-card ams-engine-card" data-testid="sa3-music-card">
+                <div className="ams-spread">
+                  <div style={{ fontWeight: 800, fontSize: 15 }}>🎼 Stable Audio 3 高保真配乐引擎</div>
+                  {(() => {
+                    const st = localEngines.find(e => e.key === saSub)
+                    if (st && st.runnable) return <span className="ams-badge ams-badge-green">● 模型已就绪</span>
+                    if (st && st.exists) return <span className="ams-badge ams-badge-amber">○ 缺模型权重</span>
+                    return <span className="ams-badge">检测中…</span>
+                  })()}
+                </div>
+                <div className="ams-hint mt6">专为纯音乐与氛围配乐训练的大模型引擎，音乐质感与真实录音感出色，适合影视背景乐与纯音乐创作。</div>
+                <div className="ams-pill-group mt10">
+                  {localEngines.filter(e => e.key === 'sa3_music' || e.key === 'sa3_medium').map(e => (
+                    <button key={e.key} type="button" className={'ams-pill' + (saSub === e.key ? ' on' : '')} onClick={() => setSaSub(e.key)}>
+                      {e.key === 'sa3_music' ? '🎵 短配乐（细腻风格）' : '💎 Medium 长音频（更长更完整）'}
+                    </button>
+                  ))}
+                  {localEngines.length === 0 && <span className="ams-hint">引擎列表加载中…</span>}
+                </div>
+
+                <div className="ams-label mt10">配乐提示词（英文或中文描述均可，留空自动使用第 2 步曲风 Tags）</div>
+                <textarea rows={3} style={{ width: '100%' }} value={saPrompt} placeholder={tags ? `留空将使用当前曲风 Tags：${tags.slice(0, 80)}…` : '例如：cinematic ambient piano with warm cello and rain sound, emotional and peaceful'} onChange={e => setSaPrompt(e.target.value)} />
+                <div className="ams-row mt6" style={{ justifyContent: 'space-between' }}>
+                  <button type="button" className="ams-btn ams-btn-sm" onClick={() => { setSaPrompt(tags); toast('已同步当前曲风 Tags 到配乐提示词') }}>⇄ 同步当前曲风 Tags</button>
+                  <div className="ams-row">
+                    <span className="ams-hint">时长 <b style={{ color: '#22d3ee' }}>{saSeconds}s</b></span>
+                    <input type="range" min={localEngines.find(e => e.key === saSub)?.min_seconds || 5} max={saSub === 'sa3_medium' ? 240 : 120} step="5" value={saSeconds} onChange={e => setSaSeconds(Number(e.target.value))} style={{ width: 120 }} />
+                  </div>
+                </div>
+                <div className="ams-row mt8" style={{ justifyContent: 'space-between' }}>
+                  <span className="ams-hint">随机种子（可选固定）：</span>
+                  <input type="number" min="0" placeholder="随机" value={saSeed} onChange={e => setSaSeed(e.target.value)} style={{ width: 110 }} />
+                </div>
+                <button type="button" className="ams-btn ams-btn-pri mt12" style={{ width: '100%', justifyContent: 'center', padding: 11 }} disabled={saBusy} onClick={() => doLocalAudio('sa')}>
+                  {saBusy ? `🎼 SA3 配乐正在渲染… ${saProg}%` : `🎼 用 ${saSub === 'sa3_medium' ? 'Medium 长音频' : '短配乐'}引擎生成纯音乐`}
+                </button>
+                {saBusy && <div className="ams-prog-bar"><div className="ams-prog-in" style={{ width: saProg + '%' }} /></div>}
+              </div>
+
+              <div className="ams-card ams-engine-card" data-testid="sfx-card">
+                <div className="ams-spread">
+                  <div style={{ fontWeight: 800, fontSize: 15 }}>🔊 AI 音效与环境音生成引擎</div>
+                  {(() => {
+                    const st = localEngines.find(e => e.key === 'sa3_sfx')
+                    if (st && st.runnable) return <span className="ams-badge ams-badge-green">● 模型已就绪</span>
+                    if (st && st.exists) return <span className="ams-badge ams-badge-amber">○ 缺模型权重</span>
+                    return <span className="ams-badge">检测中…</span>
+                  })()}
+                </div>
+                <div className="ams-hint mt6">基于 Stable Audio 音效工作流，专门生成短剧后期所需的环境音、动作音效与氛围声，弥补纯音乐引擎做不出拟音的短板。</div>
+
+                <div className="ams-label mt10">常见短剧音效场景一键填入（可再自行修改）</div>
+                <div className="ams-pill-group" style={{ maxHeight: 128, overflowY: 'auto' }}>
+                  {SFX_PRESETS.map(s => (
+                    <button key={s.label} type="button" className="ams-pill" onClick={() => { setSfxPrompt(s.p); if (sfxSeconds < 5) setSfxSeconds(8) }}>{s.label}</button>
+                  ))}
+                </div>
+                <div className="ams-label mt10">音效描述（建议英文细节描述，声音层次更准确）</div>
+                <textarea rows={3} style={{ width: '100%' }} value={sfxPrompt} placeholder="点击上方预设一键填入，或自定义如：heavy rain with distant thunder and footsteps on wet pavement" onChange={e => setSfxPrompt(e.target.value)} />
+                <div className="ams-row mt8" style={{ justifyContent: 'space-between' }}>
+                  <div className="ams-row">
+                    <span className="ams-hint">时长 <b style={{ color: '#22d3ee' }}>{sfxSeconds}s</b></span>
+                    <input type="range" min={2} max={45} step="1" value={sfxSeconds} onChange={e => setSfxSeconds(Number(e.target.value))} style={{ width: 120 }} />
+                  </div>
+                  <div className="ams-row">
+                    <span className="ams-hint">种子：</span>
+                    <input type="number" min="0" placeholder="随机" value={sfxSeed} onChange={e => setSfxSeed(e.target.value)} style={{ width: 100 }} />
+                  </div>
+                </div>
+                <button type="button" className="ams-btn ams-btn-pri mt12" style={{ width: '100%', justifyContent: 'center', padding: 11 }} disabled={sfxBusy} onClick={() => doLocalAudio('sfx')}>
+                  {sfxBusy ? `🔊 音效正在生成… ${sfxProg}%` : '🔊 生成音效与环境音'}
+                </button>
+                {sfxBusy && <div className="ams-prog-bar"><div className="ams-prog-in" style={{ width: sfxProg + '%' }} /></div>}
+              </div>
+            </div>
+
             {/* 曲目库 */}
             <div className="ams-card mt12">
               <div className="ams-card-tt">
                 <span>🎧 我的音乐作品库（共 {tracks.length} 首）</span>
                 <div className="ams-row">
                   <div className="ams-pill-group">
-                    {[['', '全部'], ['synth', '本机编曲'], ['ai', 'AI 整曲'], ['edit', '后期成品'], ['mix', '多轨混音'], ['upload', '上传音频']].map(([v, l]) => (
+                    {[['', '全部'], ['synth', '本机编曲'], ['ai', 'AI 整曲'], ['sfx', 'AI 音效'], ['edit', '后期成品'], ['mix', '多轨混音'], ['upload', '上传音频']].map(([v, l]) => (
                       <button key={v} type="button" className={'ams-pill' + (trackFilter === v ? ' on' : '')} onClick={() => setTrackFilter(v)}>{l}</button>
                     ))}
                   </div>
