@@ -45,3 +45,5 @@ mobile/*.iml
 mobile/android/key.properties
 *.keystore
 *.jks
+backups/
+deploy/qwen4-runtime/

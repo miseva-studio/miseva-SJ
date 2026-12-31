@@ -562,9 +562,6 @@ def _download_parts_sync(order_urls, pkg_url, expect_size, tmp_out):
             futs = [ex.submit(fetch_part, t) for t in tasks]
             for f in futs:
                 f.result()
-        def part_ok(idx_s, e_s):
-            fpath = os.path.join(part_dir, "part_%05d" % idx_s)
-            return os.path.isfile(fpath) and (os.path.getsize(fpath) == (e_s[0] if isinstance(e_s, tuple) else 0) or True)
         missing = []
         for ti, st, en in tasks:
             fp = os.path.join(part_dir, "part_%05d" % ti)
@@ -596,18 +593,26 @@ def _download_parts_sync(order_urls, pkg_url, expect_size, tmp_out):
 
 @router.post("/api/update/apply")
 async def update_apply(req: Request):
+    try:
+        b = await req.json()
+    except Exception:
+        b = {}
+    if not isinstance(b, dict):
+        b = {}
+    force_run = bool(b.get("force"))
     if _UPDATE_JOB["running"]:
         return {"ok": True, "started": False, "running": True, "msg": "升级任务正在后台执行"}
     _UPDATE_JOB["running"] = True
-    asyncio.create_task(_run_update_job())
+    asyncio.create_task(_run_update_job(force_run))
     return {"ok": True, "started": True, "running": True}
 
 
-async def _run_update_job():
+async def _run_update_job(force_run: bool = False):
     try:
-        return await _update_apply_impl()
+        return await _update_apply_impl(force_run)
     except HTTPException as e:
-        _prog_write(active=False, phase="error", percent=0, error=str(e.detail), msg="升级失败")
+        _msg = "升级已暂停" if "FORCE_INTERUPT" in str(e.detail) else "升级失败"
+        _prog_write(active=False, phase="error", percent=0, error=str(e.detail), msg=_msg)
         return {"ok": False, "error": str(e.detail)}
     except Exception as e:
         _prog_write(active=False, phase="error", percent=0, error=str(e)[:200], msg="升级失败")
@@ -616,12 +621,11 @@ async def _run_update_job():
         _UPDATE_JOB["running"] = False
 
 
-async def _update_apply_impl():
+async def _update_apply_impl(force_run: bool = False):
     app_s = db.get_setting("app", {}) or {}
     cur = app_s.get("version") or "0.1.0"
     from urllib.parse import urlparse
-    b = {}
-    _prog_write(active=True, phase="prepare", percent=2, downloaded=0, total=0, msg="正在解析更新清单并测速…")
+    _prog_write(active=True, phase="prepare", percent=2, downloaded=0, total=0, msg="正在检查生成任务与更新清单…")
     try:
         res = await _resolve_update(app_s, explicit_url=str(b.get("manifest") or ""))
     except Exception as e:
@@ -629,7 +633,18 @@ async def _update_apply_impl():
     mm = res["manifest"]
     latest = str(mm.get("version") or "")
     if not latest or latest == cur or _ver_tuple(latest) <= _ver_tuple(cur):
+        _prog_write(active=False, phase="done", percent=100, downloaded=0, total=0, msg="当前已是最新版本（v%s）" % cur)
         return {"ok": True, "changed": False, "version": cur}
+    if not force_run:
+        try:
+            run_n = db.one("SELECT COUNT(*) AS n FROM tasks WHERE status IN ('running','pending')")
+            run_cnt = int((run_n or {}).get("n") or 0)
+        except Exception:
+            run_cnt = 0
+        if run_cnt > 0:
+            tip = "当前有 %d 个生成任务正在进行，立即升级重启会中断这些任务（强制升级标记FORCE_INTERUPT）" % run_cnt
+            _prog_write(active=False, phase="error", percent=0, error=tip, msg="升级已暂停：有任务正在生成")
+            raise HTTPException(409, tip)
     sha_req = str(mm.get("sha256") or "").strip().lower()
     if not re.match(r"^[a-f0-9]{64}$", sha_req):
         raise HTTPException(400, "更新清单缺少有效的 sha256，无法校验升级包完整性，已拒绝升级")

@@ -156,10 +156,24 @@ export default function UpdateModal({ open, onClose, upd, setUpd, settings }) {
     if (!(await uiConfirm(`升级到 v${upd.latest}？将采用多源并发加速下载并显示实时进度，完成后服务会自动重启。`))) return
     setBusy('apply'); setMsg('')
     setProg({ active: true, phase: 'prepare', percent: 1, downloaded: 0, total: 0, msg: '正在启动升级任务…' })
-    try {
-      await post('/api/update/apply', {})
+    const startWith = async (forceFlag) => {
+      await post('/api/update/apply', forceFlag ? { force: true } : {})
       startProgWatch(true)
-    } catch (e) { setMsg('升级启动失败：' + e.message); setBusy(''); setProg(null) }
+    }
+    try {
+      await startWith(false)
+    } catch (e) {
+      const em = (e && e.message) || String(e)
+      if (em.includes('FORCE_INTERUPT')) {
+        if (await uiConfirm('检测到仍有生成任务正在进行，立即升级会中断它们。\n\n是否仍要强制升级？（确定后将停止当前任务并开始升级）')) {
+          try { await startWith(true) } catch (e2) { setMsg('升级启动失败：' + ((e2 && e2.message) || e2)); setBusy(''); setProg(null) }
+        } else {
+          setMsg('已取消升级，请先等待当前生成任务完成。'); setBusy(''); setProg(null)
+        }
+      } else {
+        setMsg('升级启动失败：' + em); setBusy(''); setProg(null)
+      }
+    }
   }
 
   const waitSwitch = async (v) => {
