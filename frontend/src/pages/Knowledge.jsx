@@ -214,7 +214,7 @@ export default function Knowledge() {
     if (id) loadItems(id, '')
     else { setFolders([]); setDocs([]) }
     loadProjects()
-    try { window.dispatchEvent(new Event('aistudio:state')) } catch (e) {}
+    try { window.dispatchEvent(new Event('aistudio:projects')); window.dispatchEvent(new Event('aistudio:state')) } catch (e) {}
     setBusy(false)
     toast(`已彻底删除项目库「${wasName}」` + (hadProj ? '及关联项目' : ''))
   }

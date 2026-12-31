@@ -140,6 +140,7 @@ export default function App() {
       setProjects(ps)
       if (!pid && ps.length) { setPid(ps[0].id); localStorage.setItem('aistudio_pid', ps[0].id) }
       else if (pid && ps.length && !ps.some(p => p.id === pid)) { setPid(ps[0].id); localStorage.setItem('aistudio_pid', ps[0].id) }
+      else if (pid && !ps.length) { setPid(''); localStorage.removeItem('aistudio_pid') }
     } catch (e) {}
   }, [pid])
 
@@ -204,6 +205,29 @@ export default function App() {
   }, [checkUpd])
 
   useEffect(() => { loadProjects(); loadSettings() }, [])
+  const projSyncTimer = useRef(null)
+  const lastHoverSync = useRef(0)
+  const syncProjectsHover = useCallback(() => {
+    const now = Date.now()
+    if (now - lastHoverSync.current < 2000) return
+    lastHoverSync.current = now
+    loadProjects()
+  }, [loadProjects])
+  useEffect(() => {
+    const onChg = () => {
+      if (projSyncTimer.current) return
+      projSyncTimer.current = setTimeout(() => { projSyncTimer.current = null; loadProjects() }, 40)
+    }
+    window.addEventListener('aistudio:state', onChg)
+    window.addEventListener('aistudio:projects', onChg)
+    window.addEventListener('aistudio:projects-changed', onChg)
+    return () => {
+      window.removeEventListener('aistudio:state', onChg)
+      window.removeEventListener('aistudio:projects', onChg)
+      window.removeEventListener('aistudio:projects-changed', onChg)
+      if (projSyncTimer.current) { clearTimeout(projSyncTimer.current); projSyncTimer.current = null }
+    }
+  }, [loadProjects])
   useEffect(() => {
     loadTasks()
     const fast = setInterval(() => { if (!sseRef.current) loadTasks() }, 2500)
@@ -507,6 +531,7 @@ export default function App() {
                     setProjFly({ top, left })
                   } else setProjFly(null)
                   setProjOpen(true)
+                  syncProjectsHover()
                 }}
                 onMouseLeave={() => {
                   if (!mobileNav) {
@@ -520,7 +545,7 @@ export default function App() {
                     const top = Math.max(8, Math.min(Math.round(r.top), Math.max(8, window.innerHeight - 280)))
                     const left = Math.round(r.right + 10)
                     if (projFly && projOpen) { setProjFly(null); setProjOpen(false) }
-                    else { setProjFly({ top, left }); setProjOpen(true) }
+                    else { setProjFly({ top, left }); setProjOpen(true); syncProjectsHover() }
                   }}>
                   <span className="snav-ic">▤</span><span className="snav-tx">项目</span><span className="snav-caret">▸</span>
                 </a>

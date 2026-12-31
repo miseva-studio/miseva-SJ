@@ -138,6 +138,7 @@ export default function HomeFeed(P) {
       } catch (e) {}
       if (pid === p.id && setProject) setProject('')
       now && now()
+      try { window.dispatchEvent(new Event('aistudio:projects')); window.dispatchEvent(new Event('aistudio:state')) } catch (e) {}
     } catch (err) { alert('删除失败：' + (err.message || err)) }
   }
 
