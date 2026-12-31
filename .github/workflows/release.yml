@@ -24,10 +24,9 @@ jobs:
           VERSION="${GITHUB_REF_NAME#v}"
           cat > /tmp/notes.txt <<EOF
           觅映 Miseva $VERSION 更新内容：
-          - 新增 LTX 2.5 本机视频生成：视频工坊、工作流库与画布本机视频接口上线文生、图生首帧、首尾帧三套 LTX-2.5 工作流（原生同步音效，ComfyUI 原生节点），随更新包自动同步工作流包并自动链接公共模型权重，无需重打镜像
-          - 项目彻底删除级联清理补全：输入完整名称确认后，同步清理团队任务、剧集圣经、项目私有配置项、跨库孤儿文档与 MV/制作数据，解绑承载小说并清理未被引用的素材文件
-          - 侧栏项目菜单交互优化：恢复右侧悬停展开，鼠标移开快速消失不再遮挡顶栏按钮；每个项目行内置删除入口（完整名称确认防误删）与置顶图钉，名称过长自动省略
-          - 底部模型接口计数口径统一：状态栏「接口」与「必备配置」对齐能力一览必备三项（写作与分镜、AGENT 通用接口、图片生成与编辑，本机或云端任一可用即算就绪），修复本地图片场景误显 2/3 的问题；设置变更即时刷新
+          - 修复在线更新下载报错与进度条卡死：修复部分网络下首块数据较小时进度变量未初始化导致的“cannot access local variable '_cp'”三源秒退问题，下载百分比进度实时正常显示
+          - 项目删除实时同步：在项目库或首页删除项目（含连带删除关联项目）后，左侧主菜单「项目」列表立即同步移除，无需刷新页面；悬停打开菜单自动拉取最新列表
+          - 项目全删光后状态清理：清空内存与缓存中残留的项目 ID 并自动回到新建项目引导页，短剧工作室与 MV 页不再把项目 ID 前几位当作项目名显示
           EOF
           NOTES="$(cat /tmp/notes.txt)"
           python3 deploy/make_release.py --version "$VERSION" --title "觅映 Miseva $VERSION" --notes "$NOTES" --base-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}" --out "release/$VERSION" --source .
