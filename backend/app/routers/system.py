@@ -423,7 +423,7 @@ def update_progress():
 
 
 def _download_parts_sync(order_urls, pkg_url, expect_size, tmp_out):
-    """多源 Range 分块并发下载：失败分段自动换源重试，实时写进度文件。失败抛异常回退单流。"""
+    """多源 Range 分块并发下载（流式实时字节进度）：收到数据立即累加进度，失败分段自动扣回换源重试。"""
     import concurrent.futures
 
     cands = []
@@ -439,37 +439,51 @@ def _download_parts_sync(order_urls, pkg_url, expect_size, tmp_out):
     if pkg_url not in seen:
         cands.append(("direct", pkg_url))
 
-    range_sources = []
-    total = expect_size or 0
-    for nm, u in cands:
-        if len(range_sources) >= 6:
-            break
+    def probe(item):
+        nm, u = item
         try:
-            with httpx.Client(timeout=httpx.Timeout(8.0, read=8.0), follow_redirects=True) as client:
-                with client.stream("GET", u, headers={"Range": "bytes=0-2047"}) as r:
-                    if r.status_code == 206:
-                        cr = r.headers.get("content-range") or ""
-                        if "/" in cr and not total:
-                            try:
-                                total = int(cr.split("/")[-1])
-                            except Exception:
-                                pass
-                        cnt = 0
-                        for _ch in r.iter_bytes():
-                            cnt += len(_ch)
-                            if cnt >= 2048:
-                                break
-                        if cnt > 0:
-                            range_sources.append((nm, u))
+            t0 = time.time()
+            with httpx.Client(timeout=httpx.Timeout(6.0, read=8.0), follow_redirects=True) as client:
+                with client.stream("GET", u, headers={"Range": "bytes=0-65535"}) as r:
+                    if r.status_code != 206:
+                        return None
+                    cr = r.headers.get("content-range") or ""
+                    tot = None
+                    if "/" in cr:
+                        try:
+                            tot = int(cr.split("/")[-1])
+                        except Exception:
+                            tot = None
+                    got = 0
+                    for ch in r.iter_bytes():
+                        got += len(ch)
+                        if got >= 65536:
+                            break
+                    if got <= 0:
+                        return None
+                    dt = max(time.time() - t0, 0.1)
+                    return (nm, u, dt, got, tot)
         except Exception:
-            continue
+            return None
 
-    if not range_sources or total < 4 * 1024 * 1024:
+    total = expect_size or 0
+    range_sources = []
+    probe_list = cands[:14]
+    with concurrent.futures.ThreadPoolExecutor(max_workers=14) as pex:
+        for res in pex.map(probe, probe_list):
+            if res:
+                if not total and res[4]:
+                    total = res[4]
+                range_sources.append(res)
+    range_sources.sort(key=lambda x: -(x[3] / max(x[2], 0.1)))
+    range_sources = [(nm, u) for nm, u, _dt, _g, _t in range_sources][:6]
+
+    if not range_sources or total < 2 * 1024 * 1024:
         raise RuntimeError("可用分块源不足，转单流下载")
 
     import tempfile
     part_dir = tempfile.mkdtemp(prefix="aistudio_parts_")
-    CHUNK = 2 * 1024 * 1024
+    CHUNK = 1024 * 1024
     tasks = []
     pos = 0
     idx = 0
@@ -481,19 +495,35 @@ def _download_parts_sync(order_urls, pkg_url, expect_size, tmp_out):
 
     done_lock = threading.Lock()
     done_bytes = [0]
+    part_done = {}
     finished_parts = [0]
+    last_emit = [0.0]
+
+    def emit(source_name, force=False):
+        now = time.time()
+        if not force and now - last_emit[0] < 0.6:
+            return
+        last_emit[0] = now
+        pct = min(85, 5 + int(min(done_bytes[0], total) * 80 / max(total, 1)))
+        _prog_write(active=True, phase="download", percent=pct,
+                    downloaded=min(done_bytes[0], total), total=total,
+                    source=source_name, msg="多源并发下载升级包（已完成 %d/%d 段）" % (finished_parts[0], len(tasks)))
 
     def fetch_part(t):
         i, s, e = t
         want = e - s + 1
         pf = os.path.join(part_dir, "part_%05d" % i)
-        max_tries = max(12, len(range_sources) * 3)
+        part_done[i] = 0
+        max_tries = max(18, len(range_sources) * 4)
         last_err = ""
         for attempt in range(max_tries):
             nm, u = range_sources[(i + attempt) % len(range_sources)]
             try:
+                with done_lock:
+                    done_bytes[0] -= part_done.get(i, 0)
+                    part_done[i] = 0
                 got = 0
-                with httpx.Client(timeout=httpx.Timeout(10.0, read=14.0), follow_redirects=True) as client:
+                with httpx.Client(timeout=httpx.Timeout(8.0, read=12.0), follow_redirects=True) as client:
                     with client.stream("GET", u, headers={"Range": "bytes=%d-%d" % (s, e)}) as r:
                         if r.status_code != 206:
                             raise RuntimeError("HTTP %d" % r.status_code)
@@ -501,17 +531,17 @@ def _download_parts_sync(order_urls, pkg_url, expect_size, tmp_out):
                             for ch in r.iter_bytes():
                                 f.write(ch)
                                 got += len(ch)
-                                if got > want + 65536:
-                                    raise RuntimeError("分段大小异常")
+                                with done_lock:
+                                    part_done[i] = part_done.get(i, 0) + len(ch)
+                                    done_bytes[0] += len(ch)
+                                    emit(nm)
+                                if got > want + 32768:
+                                    raise RuntimeError("分段字节超限")
                 if got != want:
                     raise RuntimeError("分段字节不符 %d/%d" % (got, want))
                 with done_lock:
-                    done_bytes[0] += got
                     finished_parts[0] += 1
-                    pct = min(84, 5 + int(done_bytes[0] * 80 / max(total, 1)))
-                    _prog_write(active=True, phase="download", percent=pct,
-                                downloaded=done_bytes[0], total=total,
-                                source=nm, msg="多源并发下载升级包（%d/%d 分段）" % (finished_parts[0], len(tasks)))
+                    emit(nm, force=True)
                 return pf
             except Exception as ex:
                 last_err = str(ex)[:80]
@@ -520,15 +550,15 @@ def _download_parts_sync(order_urls, pkg_url, expect_size, tmp_out):
                         os.remove(pf)
                 except Exception:
                     pass
-                time.sleep(0.6)
+                time.sleep(0.4)
         raise RuntimeError("分段 %d 下载失败：%s" % (i, last_err))
 
     try:
-        with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=12) as ex:
             futs = [ex.submit(fetch_part, t) for t in tasks]
             for f in futs:
                 f.result()
-        _prog_write(active=True, phase="verify", percent=86, msg="分段合并完成，正在校验 sha256…")
+        _prog_write(active=True, phase="verify", percent=88, msg="下载完成，正在合并并校验 sha256…")
         with open(tmp_out, "wb") as out:
             for t in sorted(tasks, key=lambda x: x[0]):
                 pf = os.path.join(part_dir, "part_%05d" % t[0])
