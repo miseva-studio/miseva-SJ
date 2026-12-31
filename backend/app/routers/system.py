@@ -57,7 +57,8 @@ async def _fetch_manifest(url, timeout=12):
 
 
 _UPDATE_TRUSTED_HOSTS = {"github.com", "api.github.com", "raw.githubusercontent.com", "objects.githubusercontent.com"}
-_UPDATE_PUBLIC_DEFAULT = "/.autodl/users/1/1122679"
+_UPDATE_PUBLIC_DEFAULT = ""
+_UPDATE_DESIGN_DEFAULT_MANIFEST = "https://github.com/miseva-studio/miseva-SJ/releases/latest/download/update-manifest.json"
 
 # 面板更新多源：按顺序列候选 GitHub 镜像（自动测速选最快）；可用 AISTUDIO_UPDATE_MIRRORS 覆盖（逗号分隔前缀）
 _UPDATE_MIRROR_PREFIXES = [
@@ -220,7 +221,7 @@ def _public_update_source(app_s=None):
 
 async def _resolve_update(app_s, explicit_url=""):
     """更新源解析：优先 AutoDL 公共文件目录；否则并行探测 多个 GitHub 镜像 + 直连，自动选版本最新 / 最快的源。"""
-    url = (app_s.get("update_manifest") or os.environ.get("AISTUDIO_UPDATE_MANIFEST") or "").strip()
+    url = (app_s.get("update_manifest") or os.environ.get("AISTUDIO_UPDATE_MANIFEST") or _UPDATE_DESIGN_DEFAULT_MANIFEST).strip()
     if explicit_url:
         cfg_h = (urlparse(url).hostname or "").lower()
         url = explicit_url
@@ -266,7 +267,7 @@ async def _resolve_update(app_s, explicit_url=""):
 async def update_check(force: bool = False):
     app_s = db.get_setting("app", {}) or {}
     cur = app_s.get("version") or "0.1.0"
-    url = (app_s.get("update_manifest") or os.environ.get("AISTUDIO_UPDATE_MANIFEST") or "").strip()
+    url = (app_s.get("update_manifest") or os.environ.get("AISTUDIO_UPDATE_MANIFEST") or _UPDATE_DESIGN_DEFAULT_MANIFEST).strip()
     key = _update_cache_key(app_s, cur, url)
     nowms = int(time.time() * 1000)
     cache = db.get_setting("update_cache", {}) or {}

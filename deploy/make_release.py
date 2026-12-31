@@ -33,7 +33,7 @@ INCLUDE = [
     ("backend/tests", None),
     ("backend/requirements.txt", ()),
     ("backend/pytest.ini", ()),
-    ("deploy", ("*.py", "*.sh", "*.ini")),
+    ("deploy", ("*.py", "*.sh", "*.ini", "*.tsv")),
     ("frontend/dist", None),
     ("seed", None),
 ]
