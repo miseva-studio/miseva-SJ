@@ -233,6 +233,7 @@ export default function NewProjectWizard({ open, onClose, onCreated }) {
       if (!r.ok) throw new Error(j.detail || '上传失败')
       if (!String(j.content || '').trim()) throw new Error('文件里没有文字内容')
       setDoc({ title: j.title || f.name, content: j.content, chars: j.chars || j.content.length, filename: j.filename || f.name, episodes: Array.isArray(j.episodes) ? j.episodes : [], body_episodes: Array.isArray(j.body_episodes) ? j.body_episodes : (j.episodes || []), has_appendix: !!j.has_appendix, appendix_count: j.appendix_count || 0 })
+      setImportMode(j.has_appendix ? 'body' : 'split')
       if (!name.trim()) setName(j.title || f.name)
       setSub(2)
     } catch (e2) { setErr('解析失败：' + (e2.message || e2)) }
@@ -254,6 +255,10 @@ export default function NewProjectWizard({ open, onClose, onCreated }) {
     return n > 0 ? n : Math.max(1, Math.round(t.replace(/\s+/g, '').length / 80))
   }
 
+  const wizardMultiEps = (doc && (doc.episodes || []).length >= 2 && importMode !== 'single')
+    ? ((importMode === 'body' && (doc.body_episodes || []).length >= 2) ? doc.body_episodes : doc.episodes)
+    : null
+
   const createImport = async () => {
     if (!doc || !doc.content.trim()) { setErr('原文内容为空'); return }
     setBusy('create'); setErr('')
@@ -268,7 +273,8 @@ export default function NewProjectWizard({ open, onClose, onCreated }) {
         parse: importParse,
         plan: { source: 'import', mode: 'quick', projectName: nm, text: doc.content.slice(0, 200000) },
       })
-      toast(`项目已创建「${nm}」${res.segments ? `：已分 ${res.segments} 段 · ${res.shots} 镜` : '，可在剧本页继续拆段'}`)
+      const impN = res.imported_count || 1
+      toast(impN > 1 ? `项目已创建「${nm}」：已按集导入 ${impN} 集完整正文${res.segments ? `，自动分 ${res.segments} 段` : ''}` : `项目已创建「${nm}」${res.segments ? `：已分 ${res.segments} 段 · ${res.shots} 镜` : '，可在剧本页继续拆段'}`)
       if (onCreated) onCreated(res)
     } catch (e) { setErr(e.message || '创建失败') }
     setBusy('')
@@ -508,9 +514,9 @@ export default function NewProjectWizard({ open, onClose, onCreated }) {
                   </label>
                 </div>
               )}
-              <label className={'npw-check' + (importParse && (importMode === 'single' || (doc.episodes || []).length < 2) ? ' on' : '')} style={((doc.episodes || []).length >= 2 && importMode !== 'single') ? { opacity: .55, pointerEvents: 'none' } : {}}>
-                <input type="checkbox" checked={(doc.episodes || []).length >= 2 && importMode !== 'single' ? false : importParse} onChange={e => setImportParse(e.target.checked)} />
-                <span><b>创建后自动识别人物与分场</b><i>按「场景N / 第N场」或每约 80 字拆段，并为每段生成对应分镜（只做规则拆分，不调用模型；进工作室后可再「重新解析」让 AI 起标题）</i></span>
+              <label className={'npw-check' + (importParse ? ' on' : '')}>
+                <input type="checkbox" data-testid="npw-autoparse-cb" checked={importParse} onChange={e => setImportParse(e.target.checked)} />
+                <span><b>创建后自动识别人物与分场</b><i>按「场景N / 第N场」或每约 80 字逐集拆段并生成对应分镜（只做规则拆分，不调用模型；多集导入默认不勾以免一次生成过多段落，需要可自行勾选）</i></span>
               </label>
               <div className="npw-foot">
                 <button className="npw-btn ghost" onClick={() => setSub(1)} disabled={!!busy}>← 重选原文</button>
@@ -527,19 +533,36 @@ export default function NewProjectWizard({ open, onClose, onCreated }) {
                 <label className="npw-lb">项目名称</label>
                 <input className="npw-input" value={name} maxLength={60} onChange={e => setName(e.target.value)} placeholder="项目名称" />
               </div>
-              <div className="npw-field">
-                <label className="npw-lb">第 1 集标题</label>
-                <input className="npw-input" value={doc.title} maxLength={60} onChange={e => setDoc(d => ({ ...d, title: e.target.value }))} placeholder="第1集 标题" />
-              </div>
-              <div className="npw-field">
-                <label className="npw-lb">正文 <i>可在此微调，共 {doc.content.length.toLocaleString()} 字</i></label>
-                <textarea className="npw-area" rows={10} value={doc.content} onChange={e => setDoc(d => ({ ...d, content: e.target.value, chars: e.target.value.length }))} spellCheck={false} />
-              </div>
+              {wizardMultiEps ? (
+                <div className="npw-field" data-testid="npw-multi-preview">
+                  <label className="npw-lb">分集核对 <i>共 {wizardMultiEps.length} 集正文 · 合计 {wizardMultiEps.reduce((a, e) => a + String(e.content || '').length, 0).toLocaleString()} 字{doc.has_appendix && importMode === 'body' ? `（已排除末尾 ${doc.appendix_count} 段重复梗概）` : ''} · 原文保留</i></label>
+                  <div className="npw-info-card" style={{ maxHeight: 340, overflowY: 'auto', padding: '6px 12px' }}>
+                    {wizardMultiEps.map((e, idx) => (
+                      <div key={idx} className="npw-info-row" style={{ padding: '6px 0' }}>
+                        <span style={{ color: 'inherit' }}>{e.title}</span>
+                        <b style={{ fontWeight: 400, opacity: .75 }}>{String(e.content || '').length} 字</b>
+                      </div>
+                    ))}
+                  </div>
+                  {importParse && <div style={{ fontSize: 12, opacity: .75, marginTop: 6 }}>已勾选「创建后自动识别人物与分场」，创建后将逐集自动拆段。</div>}
+                </div>
+              ) : (
+                <>
+                  <div className="npw-field">
+                    <label className="npw-lb">第 1 集标题</label>
+                    <input className="npw-input" value={doc.title} maxLength={60} onChange={e => setDoc(d => ({ ...d, title: e.target.value }))} placeholder="第1集 标题" />
+                  </div>
+                  <div className="npw-field">
+                    <label className="npw-lb">正文 <i>可在此微调，共 {doc.content.length.toLocaleString()} 字</i></label>
+                    <textarea className="npw-area" rows={10} value={doc.content} onChange={e => setDoc(d => ({ ...d, content: e.target.value, chars: e.target.value.length }))} spellCheck={false} />
+                  </div>
+                </>
+              )}
               <div className="npw-foot">
                 <button className="npw-btn ghost" onClick={() => setSub(2)} disabled={!!busy}>← 上一步</button>
                 <span className="npw-flex" />
                 <button className="npw-btn primary" onClick={createImport} disabled={!!busy || !doc.content.trim()}>
-                  {busy === 'create' ? '正在创建…' : (importParse ? '创建项目并分场' : '创建项目')}
+                  {busy === 'create' ? '正在创建…' : (wizardMultiEps ? (importParse ? `创建项目（导入 ${wizardMultiEps.length} 集并分场）` : `创建项目（导入 ${wizardMultiEps.length} 集）`) : (importParse ? '创建项目并分场' : '创建项目'))}
                 </button>
               </div>
             </>

@@ -396,9 +396,11 @@ async def wizard_create(req: Request):
     for e in multi_eps_in:
         if isinstance(e, dict) and str(e.get("content") or "").strip():
             multi_clean.append((str(e.get("title") or "").strip()[:80], str(e.get("content") or "").strip()))
+    imported_cnt = 1
     if mode == "import" and len(multi_clean) >= 2:
         first_row = None
         now_mt = db.now()
+        multi_pairs = []
         for title_c, content_c in multi_clean[:300]:
             sid_m = db.uid()
             db.execute("INSERT INTO scripts(id,project_id,title,content,created_at,updated_at) VALUES(?,?,?,?,?,?)",
@@ -409,11 +411,25 @@ async def wizard_create(req: Request):
                 pass
             if first_row is None:
                 first_row = db.one("SELECT * FROM scripts WHERE id=?", (sid_m,))
+            multi_pairs.append((sid_m, content_c))
             now_mt += 0.001
         script_row = first_row
-        # 多集导入只建立各集正文，不批量拆镜头段，避免几十集瞬间生成数千段落
+        imported_cnt = len(multi_clean[:300])
         segs = []
-        script_row["imported_count"] = len(multi_clean[:300])
+        # 多集导入默认只建正文；若用户勾选「自动识别人物与分场」则逐集按规则拆段
+        if b.get("parse"):
+            for sid_m, content_c in multi_pairs:
+                segs_m = _seg_build(content_c)
+                if segs_m:
+                    _save_segments(pid, sid_m, segs_m)
+                    segs.extend(segs_m)
+            if segs:
+                try:
+                    _seg_shot_sync(pid)
+                    _seg_prune_transitions(pid, True)
+                    kb_sync.sync_storyboard(pid)
+                except Exception:
+                    pass
     elif mode in ("import", "ai"):
         sid = db.uid()
         raw_title = str(script_in.get("title") or name).strip()
@@ -491,7 +507,7 @@ async def wizard_create(req: Request):
     except Exception:
         pass
     return {"ok": True, "mode": mode, "project": db.one("SELECT * FROM projects WHERE id=?", (pid,)),
-            "script": script_row, "segments": len(segs), "shots": shot_n, "mv": mv_meta}
+            "script": script_row, "segments": len(segs), "shots": shot_n, "mv": mv_meta, "imported_count": imported_cnt}
 
 
 # ---------------- 续卷交接：交接单列表 + 用交接单新建续卷项目 ----------------
