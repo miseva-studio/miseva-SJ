@@ -625,6 +625,7 @@ async def _update_apply_impl(force_run: bool = False):
     app_s = db.get_setting("app", {}) or {}
     cur = app_s.get("version") or "0.1.0"
     from urllib.parse import urlparse
+    b = {}
     _prog_write(active=True, phase="prepare", percent=2, downloaded=0, total=0, msg="正在检查生成任务与更新清单…")
     try:
         res = await _resolve_update(app_s, explicit_url=str(b.get("manifest") or ""))
