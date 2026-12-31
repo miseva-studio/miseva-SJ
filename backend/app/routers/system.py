@@ -350,7 +350,7 @@ async def _compute_update_check(app_s, cur, url):
     return out
 
 
-async def _probe_pkg(name, url, timeout=8.0, sample=65536):
+async def _probe_pkg(name, url, timeout=10.0, sample=524288):
     """小范围测速：Range 取前 64KB 估计镜像下载速度。"""
     t0 = time.time()
     got = 0
@@ -448,6 +448,8 @@ async def update_apply(req: Request):
                                 total += len(chunk)
                                 if total > 200 * 1024 * 1024:
                                     raise RuntimeError("升级包过大")
+                                if time.time() - t0 > 150 and total < 27 * 1024 * 1024:
+                                    raise RuntimeError("当前源下载过慢（150秒未完成），自动切换其他源")
                                 f.write(chunk)
                 h = await asyncio.to_thread(_sha256_file, tmp)
                 if h.lower() != sha_req:
