@@ -72,6 +72,42 @@ export default function ImagePanel(P) {
     setBusy('')
   }
 
+  // 直接切换默认图片接口（不重存接口配置，不改动密钥）
+  const applyActiveImage = async (pid, name, model) => {
+    if (!pid || busy) return false
+    setBusy('default-' + pid); setAmsg('')
+    try {
+      await post('/api/settings/active_image', { provider_id: pid, model: model || '' })
+      await reloadSettings()
+      setAmsg(`已设为默认图片接口：${name} · ${model || '未指定模型'}`)
+      return true
+    } catch (e) {
+      setAmsg('设置默认失败：' + (e.message || e))
+      return false
+    } finally {
+      setBusy('')
+    }
+  }
+
+  // 左侧列表一键设为默认：优先沿用该接口当前默认模型，否则用表单/首个模型
+  const setDefaultFromRow = async (e, row) => {
+    e.stopPropagation()
+    const p = row.saved
+    if (!p) return
+    const pmodels = (p.models && p.models.length) ? p.models : []
+    const m = (activeImgV.provider_id === p.id && activeImgV.model) ? activeImgV.model : (pmodels[0] || row.model || '')
+    const ok = await applyActiveImage(p.id, p.name || row.name, m)
+    if (ok && !p.api_key) setAmsg(`已设为默认图片接口：${p.name || row.name} · ${m}（提醒：该接口尚未保存 API Key）`)
+  }
+
+  // 右侧详情区把当前选中模型设为默认：不修改已保存的接口参数与密钥
+  const setDefaultFromForm = async () => {
+    if (!form.id) return
+    const m = (form.model || '').trim() || (form.models || [])[0] || ''
+    if (!m) { setAmsg('请先填写或选择模型'); return }
+    await applyActiveImage(form.id, form.name || (curRow && curRow.name) || form.base_url, m)
+  }
+
   const fetchModels = async () => {
     if (busy) return
     if (!form.base_url) { setAmsg('先填写接口地址'); return }
@@ -120,8 +156,16 @@ export default function ImagePanel(P) {
         <div className="vid-def-main">
           <div className="vid-def-l">
             <div className="vid-def-small">默认图片服务</div>
-            <div className="vid-def-name">本机工作流 · ComfyUI Qwen-Image 2512 <span className="ac-tag local">本机能力</span></div>
-            <div className="vid-def-sub">本机 = 工作台所在主机 · 当前实例 · 免费跑本机显卡；也可在左侧选择即梦 Seedream 5.5、通义千问图像、GPT-Image 等 API</div>
+            <div className="vid-def-name">
+              {activeImgV.provider_id
+                ? `${activeProv?.name || '已保存接口'} <span className="ac-tag local">API 默认</span>`
+                : `本机工作流 · ComfyUI Qwen-Image 2512 <span className="ac-tag local">本机能力</span>`}
+            </div>
+            <div className="vid-def-sub">
+              {activeImgV.provider_id
+                ? `默认出图模型：${activeImgV.model || '未指定'} · 未手动指定模型的出图默认走此 API；本机 ComfyUI 为本地通道`
+                : '当前未设置默认 API 接口：未手动选 API 时走本机 ComfyUI（免费跑本机显卡）；点下方接口右侧「设为默认」可切换'}
+            </div>
             <div className="vid-def-tags">
               <span>○ 本机，无需密钥</span>
               <span className={comfyOn ? 'ok' : 'warn'}>● {comfyOn ? '在线' : '离线（用时自动拉起）'}</span>
@@ -130,20 +174,20 @@ export default function ImagePanel(P) {
             </div>
           </div>
           <div className="vid-def-ops">
-            <span className="vid-op-lb">当前 API 默认</span>
-            <span className="vid-op-val" title={activeImgV.provider_id ? (activeProv?.name || '') : ''}>{activeImgV.model ? `${activeProv?.name || '已保存接口'} · ${activeImgV.model}` : '未设置'}</span>
+            <span className="vid-op-lb">当前默认 API</span>
+            <span className="vid-op-val" title={activeImgV.provider_id ? (activeProv?.name || '') : ''}>{activeImgV.model ? `${activeProv?.name || '已保存接口'} · ${activeImgV.model}` : '未设置（走本机通道）'}</span>
             <button className="btn" onClick={loadSys}>刷新状态</button>
           </div>
         </div>
-        <div className="vid-def-note">在左侧选择「本机工作流」或任意图片 API，右侧配置后点「保存并设为图片接口」；图片工坊 / 首页生图会用这里设为默认的 API 接口。本地出图仍走本机 ComfyUI。</div>
+        <div className="vid-def-note">左侧已保存的接口可直接点「设为默认」一键切换默认出图；首页、图片工坊 API 模式与角色/资产出图默认使用这里设置的 API 接口与模型。选「本机工作流」则使用本机 ComfyUI 免费出图。</div>
       </div>
 
       <div className="vid-split">
         <aside className="vid-list">
           <div className="vid-list-head">可选接口 <span>{1 + rows.length} 个</span></div>
-          <button className={'vid-item' + (ifKey === 'local' ? ' active' : '')} onClick={() => { setIfKey('local'); setAmsg('') }}>
+          <div role="button" tabIndex={0} className={'vid-item' + (ifKey === 'local' ? ' active' : '')} style={{ cursor: 'pointer' }} onClick={() => { setIfKey('local'); setAmsg('') }}>
             <span className="vid-item-l">
-              <b>{(ifKey === 'local' ? '默认 ' : '') + '本机工作流（ComfyUI · Qwen-Image 2512）'}</b>
+              <b>本机工作流（ComfyUI · Qwen-Image 2512）</b>
               <em>{comfyOn ? '本机 GPU · 在线' : '本机 GPU · 用时自动拉起'} · 工作流 {okWfs}/{iWfs.length}</em>
             </span>
             <span className="vid-item-r">
@@ -151,26 +195,35 @@ export default function ImagePanel(P) {
               <i className={'ac-dot ' + (comfyOn ? 'ac-dot-good' : 'ac-dot-bad')} />
               <i className="ac-dot" />
             </span>
-          </button>
+          </div>
           {rows.map(row => {
             const p = row.saved
+            const isDef = !!(p && activeImgV.provider_id === p.id)
             const cfgOk = !!(p && p.api_key && (p.models || []).length)
             const testCls = p && p.test_ok === 'ok' ? ' ac-dot-good' : p && p.test_ok === 'fail' ? ' ac-dot-bad' : ''
-            const sub = p
-              ? (p.api_key ? ((p.models || []).length ? `已配置 · ${p.models[0]}` : '已保存 · 未填模型') : '已保存 · 未填 API Key')
-              : 'API 按量计费 · 未配置密钥'
+            const sub = isDef
+              ? `当前默认模型：${activeImgV.model || (p.models || [])[0] || '未指定'}`
+              : p
+                ? (p.api_key ? ((p.models || []).length ? `已配置 · ${p.models[0]}` : '已保存 · 未填模型') : '已保存 · 未填 API Key')
+                : 'API 按量计费 · 未配置密钥'
             return (
-              <button key={row.key} className={'vid-item' + (ifKey === row.key || (form.id && p && p.id === form.id) ? ' active' : '')} onClick={() => pickRow(row)} title={row.base_url || '自定义接口'}>
+              <div key={row.key} role="button" tabIndex={0} className={'vid-item' + (ifKey === row.key || (form.id && p && p.id === form.id) ? ' active' : '')} style={{ cursor: 'pointer' }} onClick={() => pickRow(row)} title={row.base_url || '自定义接口'}>
                 <span className="vid-item-l">
                   <b>{row.name}</b>
                   <em>{sub}</em>
                 </span>
                 <span className="vid-item-r">
-                  <span className="ac-tag">API 付费接口</span>
+                  {p ? (
+                    isDef
+                      ? <span className="ac-tag local">默认</span>
+                      : <button className="btn small" disabled={busy === 'default-' + p.id} style={{ padding: '2px 8px', fontSize: '12px', whiteSpace: 'nowrap' }} onClick={(e) => setDefaultFromRow(e, row)}>{busy === 'default-' + p.id ? '设置中…' : '设为默认'}</button>
+                  ) : (
+                    <span className="ac-tag">API 付费接口</span>
+                  )}
                   <i className={'ac-dot ' + (cfgOk ? 'ac-dot-good' : 'ac-dot-bad')} />
                   <i className={'ac-dot' + testCls} />
                 </span>
-              </button>
+              </div>
             )
           })}
           <div className="vid-legend">
@@ -293,12 +346,13 @@ export default function ImagePanel(P) {
               <div className="ac-actions">
                 <button className="btn primary" disabled={busy === 'save'} onClick={() => saveApi(true)}>{busy === 'save' ? '保存中…' : '保存并设为图片接口'}</button>
                 <button className="btn" disabled={busy === 'save'} onClick={() => saveApi(false)}>仅保存</button>
+                {form.id && <button className="btn" disabled={busy.startsWith('default-')} onClick={setDefaultFromForm}>{busy.startsWith('default-') ? '设置中…' : '设为默认接口'}</button>}
                 <button className="btn" disabled={busy === 'key' || !form.id} onClick={testKey}>{busy === 'key' ? '检测中…' : '检测密钥（免费）'}</button>
                 {form.id && <button className="btn danger" onClick={removeApi}>删除</button>}
                 <button className="btn" onClick={() => { setMsg && setMsg(''); location.hash = '#/images' }}>打开图片工坊 →</button>
               </div>
-              {activeImgV.provider_id && form.id && activeImgV.provider_id === form.id && <div className="hint" style={{ marginTop: 8 }}>当前默认图片接口：{form.name} · {activeImgV.model}</div>}
-              <div className="vid-hint">保存后会写入「11 模型服务商与密钥」（类型：图片模型）并设为默认图片接口；首页/图片工坊/画布选择「API 调用」时会列出这里的模型。参考图：火山方舟即梦走 /images/generations 的 image 参数，OpenAI 兼容接口走 /images/edits。</div>
+              {activeImgV.provider_id && form.id && activeImgV.provider_id === form.id && <div className="hint" style={{ marginTop: 8 }}>当前默认出图接口：{activeProv?.name || form.name} · {activeImgV.model}（左侧标「默认」，修改右侧模型后点「设为默认接口」可只切默认模型、不改密钥）</div>}
+              <div className="vid-hint">「保存并设为图片接口」会保存配置并设为默认；「仅保存」只保存配置不动默认；「设为默认接口」直接按当前选中的模型切换默认（不重存接口、不改密钥）。参考图：火山方舟即梦走 /images/generations 的 image 参数，OpenAI 兼容接口走 /images/edits。</div>
             </>
           )}
         </section>
