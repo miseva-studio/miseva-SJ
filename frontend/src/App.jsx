@@ -497,27 +497,45 @@ export default function App() {
           <div className="snav-group">
             <div className="snav-group-t">创作工具</div>
             <div className="snav-group-b">
-              <div className={'snav-expand' + (projOpen ? ' open' : '')}>
+              <div className={'snav-expand' + (projOpen ? ' open' : '')}
+                onMouseEnter={(e) => {
+                  if (flyTimer.current) { clearTimeout(flyTimer.current); flyTimer.current = null }
+                  if (!mobileNav) {
+                    const r = e.currentTarget.getBoundingClientRect()
+                    const top = Math.max(8, Math.min(Math.round(r.top), Math.max(8, window.innerHeight - 280)))
+                    const left = Math.round(r.right + 10)
+                    setProjFly({ top, left })
+                  } else setProjFly(null)
+                  setProjOpen(true)
+                }}
+                onMouseLeave={() => {
+                  if (!mobileNav) {
+                    flyTimer.current = setTimeout(() => { setProjFly(null); setProjOpen(false) }, 140)
+                  } else { setProjOpen(false) }
+                }}>
                 <a className={'snav-item snav-proj' + (projOpen ? ' open' : '')} title="项目"
-                  onClick={() => {
-                    if (flyTimer.current) { clearTimeout(flyTimer.current); flyTimer.current = null }
-                    if (collapsed && !mobileNav) {
-                      setCollapsed(false)
-                      try { localStorage.setItem('aistudio_side_collapsed', '0') } catch (e) {}
-                    }
-                    setProjOpen(v => !v)
+                  onClick={(e) => {
+                    if (mobileNav) { setProjOpen(v => !v); return }
+                    const r = e.currentTarget.getBoundingClientRect()
+                    const top = Math.max(8, Math.min(Math.round(r.top), Math.max(8, window.innerHeight - 280)))
+                    const left = Math.round(r.right + 10)
+                    if (projFly && projOpen) { setProjFly(null); setProjOpen(false) }
+                    else { setProjFly({ top, left }); setProjOpen(true) }
                   }}>
                   <span className="snav-ic">▤</span><span className="snav-tx">项目</span><span className="snav-caret">▸</span>
                 </a>
-                {projOpen && (
+                {projOpen && !projFly && mobileNav && (
                   <div className="snav-sub">
                     {projects.length ? projects.map(p => (
-                      <div key={p.id} className={'snav-sub-item' + (p.pinned ? ' pinned' : '') + (String(p.id) === String(pid || '') ? ' active' : '')} onClick={() => openProject(p.id)} title={p.name}>
-                        <span className="snav-sub-dot" /><span className="snav-sub-name">{p.name}</span>
-                        <button className={'snav-pin' + (p.pinned ? ' on' : '')} title={p.pinned ? '取消置顶' : '置顶'} onClick={e => togglePin(e, p)}>
-                          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 17v5" /><path d="M9 10.8V4h6v6.8l2 2.2H7l2-2.2z" /></svg>
-                        </button>
-                      </div>
+                        <div key={p.id} className={'snav-sub-item' + (p.pinned ? ' pinned' : '') + (String(p.id) === String(pid || '') ? ' active' : '')} onClick={() => openProject(p.id)} title={p.name}>
+                          <span className="snav-sub-dot" /><span className="snav-sub-name">{p.name}</span>
+                          <span className="snav-sub-ops">
+                            <button className="snav-del" title="删除项目" onClick={e => removeProject(e, p.id)}><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14" /></svg></button>
+                            <button className={'snav-pin' + (p.pinned ? ' on' : '')} title={p.pinned ? '取消置顶' : '置顶'} onClick={e => togglePin(e, p)}>
+                              <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 17v5" /><path d="M9 10.8V4h6v6.8l2 2.2H7l2-2.2z" /></svg>
+                            </button>
+                          </span>
+                        </div>
                     )) : <div className="snav-sub-empty">无项目</div>}
                     <button className="snav-new" onClick={openWizard}><span>＋</span>新建项目</button>
                   </div>
@@ -558,6 +576,26 @@ export default function App() {
         </div>
       </aside>
       {mobileNav && <div className="side-mask" onClick={() => setMobileNav(false)} />}
+      {projFly && projOpen && (
+        <div className="snav-fly" style={{ top: projFly.top, left: projFly.left }}
+          onMouseEnter={() => { if (flyTimer.current) { clearTimeout(flyTimer.current); flyTimer.current = null } }}
+          onMouseLeave={() => { flyTimer.current = setTimeout(() => { setProjFly(null); setProjOpen(false) }, 140) }}>
+          <div className="snav-fly-t">项目</div>
+          {projects.length ? projects.map(p => (
+            <div key={p.id} className={'snav-sub-item' + (p.pinned ? ' pinned' : '') + (String(p.id) === String(pid || '') ? ' active' : '')} onClick={() => openProject(p.id)} title={p.name}>
+              <span className="snav-sub-dot" /><span className="snav-sub-name">{p.name}</span>
+              <span className="snav-sub-ops">
+                <button className="snav-del" title="删除项目" onClick={e => removeProject(e, p.id)}><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14" /></svg></button>
+                <button className={'snav-pin' + (p.pinned ? ' on' : '')} title={p.pinned ? '取消置顶' : '置顶'} onClick={e => togglePin(e, p)}>
+                  <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 17v5" /><path d="M9 10.8V4h6v6.8l2 2.2H7l2-2.2z" /></svg>
+                </button>
+              </span>
+            </div>
+          )) : <div className="snav-sub-empty">无项目</div>}
+          <button className="snav-new" onClick={openWizard}><span>＋</span>新建项目</button>
+        </div>
+      )}
+
       <div className="right">
         <header className="topbar">
           <div className="tb-left">
