@@ -1207,14 +1207,23 @@ _SYS_STATUS_INFLIGHT = {}
 def _sys_status_key():
     """缓存区分键：无卡模式 / ComfyUI 地址变化时立即失效。"""
     try:
-        comfy_url = (db.get_setting("comfyui", {}) or {}).get("url") or ""
+        cfg_s = db.get_setting("comfyui", {}) or {}
+        comfy_url = cfg_s.get("url") or ""
     except Exception:
+        cfg_s = {}
         comfy_url = ""
     try:
         gpu_on = bool(cfg.gpu_available())
     except Exception:
         gpu_on = True
-    return (gpu_on, comfy_url)
+    try:
+        al_s = db.get_setting("active_llm", {}) or {}
+        ai_s = db.get_setting("active_image", {}) or {}
+        ag_s = (db.get_setting("purposes", {}) or {}).get("agent") or {}
+        mkey = (al_s.get("provider_id"), al_s.get("model"), ag_s.get("provider_id"), ag_s.get("model"), ai_s.get("provider_id"), ai_s.get("model"), bool(cfg_s.get("enabled")))
+    except Exception:
+        mkey = ()
+    return (gpu_on, comfy_url, mkey)
 
 async def _build_system_status():
     gpu = await asyncio.to_thread(_gpu_info)
@@ -1231,7 +1240,13 @@ async def _build_system_status():
     s = db.get_setting("active_llm", {}) or {}
     si = db.get_setting("active_image", {}) or {}
     cfg_s = db.get_setting("comfyui", {}) or {}
-    ready = sum([1 if s.get("provider_id") else 0, 1 if si.get("provider_id") else 0, 1 if cfg_s.get("enabled") else 0])
+    purposes_s = db.get_setting("purposes", {}) or {}
+    ag_s = purposes_s.get("agent") or {}
+    _prov_ids = {r["id"] for r in db.q("SELECT id FROM providers")}
+    llm_ok = bool(s.get("provider_id") and s.get("model") and s.get("provider_id") in _prov_ids)
+    ag_ok = bool(ag_s.get("provider_id") and ag_s.get("model") and ag_s.get("provider_id") in _prov_ids)
+    img_ok = bool((si.get("provider_id") and si.get("model") and si.get("provider_id") in _prov_ids) or cfg_s.get("enabled"))
+    ready = sum([1 if llm_ok else 0, 1 if ag_ok else 0, 1 if img_ok else 0])
     app_s = db.get_setting("app", {}) or {}
     net = db.get_setting("network", {}) or {}
     ac_state = _academic_state()
