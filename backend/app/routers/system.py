@@ -1242,7 +1242,7 @@ async def _build_system_status():
     cfg_s = db.get_setting("comfyui", {}) or {}
     purposes_s = db.get_setting("purposes", {}) or {}
     ag_s = purposes_s.get("agent") or {}
-    _prov_ids = {r["id"] for r in db.q("SELECT id FROM providers")}
+    _prov_ids = {r["id"] for r in db.query("SELECT id FROM providers")}
     llm_ok = bool(s.get("provider_id") and s.get("model") and s.get("provider_id") in _prov_ids)
     ag_ok = bool(ag_s.get("provider_id") and ag_s.get("model") and ag_s.get("provider_id") in _prov_ids)
     img_ok = bool((si.get("provider_id") and si.get("model") and si.get("provider_id") in _prov_ids) or cfg_s.get("enabled"))
