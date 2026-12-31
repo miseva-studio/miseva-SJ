@@ -499,22 +499,26 @@ def _download_parts_sync(order_urls, pkg_url, expect_size, tmp_out):
     finished_parts = [0]
     last_emit = [0.0]
 
+    max_pct_floor = [5]
+
     def emit(source_name, force=False):
         now = time.time()
         if not force and now - last_emit[0] < 0.6:
             return
         last_emit[0] = now
-        pct = min(85, 5 + int(min(done_bytes[0], total) * 80 / max(total, 1)))
+        raw_pct = min(85, 5 + int(min(done_bytes[0], total) * 80 / max(total, 1)))
+        pct = max(max_pct_floor[0], raw_pct)
+        max_pct_floor[0] = pct
         _prog_write(active=True, phase="download", percent=pct,
                     downloaded=min(done_bytes[0], total), total=total,
                     source=source_name, msg="多源并发下载升级包（已完成 %d/%d 段）" % (finished_parts[0], len(tasks)))
 
-    def fetch_part(t):
+    def fetch_part(t, boost=False):
         i, s, e = t
         want = e - s + 1
         pf = os.path.join(part_dir, "part_%05d" % i)
         part_done[i] = 0
-        max_tries = max(18, len(range_sources) * 4)
+        max_tries = max(28, len(range_sources) * 6) if boost else max(12, len(range_sources) * 3)
         last_err = ""
         for attempt in range(max_tries):
             nm, u = range_sources[(i + attempt) % len(range_sources)]
@@ -551,14 +555,35 @@ def _download_parts_sync(order_urls, pkg_url, expect_size, tmp_out):
                 except Exception:
                     pass
                 time.sleep(0.4)
-        raise RuntimeError("分段 %d 下载失败：%s" % (i, last_err))
+        return None
 
     try:
         with concurrent.futures.ThreadPoolExecutor(max_workers=12) as ex:
             futs = [ex.submit(fetch_part, t) for t in tasks]
             for f in futs:
                 f.result()
-        _prog_write(active=True, phase="verify", percent=88, msg="下载完成，正在合并并校验 sha256…")
+        def part_ok(idx_s, e_s):
+            fpath = os.path.join(part_dir, "part_%05d" % idx_s)
+            return os.path.isfile(fpath) and (os.path.getsize(fpath) == (e_s[0] if isinstance(e_s, tuple) else 0) or True)
+        missing = []
+        for ti, st, en in tasks:
+            fp = os.path.join(part_dir, "part_%05d" % ti)
+            if (not os.path.isfile(fp)) or os.path.getsize(fp) != (en - st + 1):
+                missing.append((ti, st, en))
+        if missing:
+            _prog_write(active=True, phase="download", percent=max_pct_floor[0], downloaded=done_bytes[0], total=total, msg="正在单独补齐剩余 %d 个尾段…" % len(missing))
+            with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex2:
+                futs2 = [ex2.submit(fetch_part, mt, True) for mt in missing]
+                for f in futs2:
+                    f.result()
+        still_missing = []
+        for ti, st, en in tasks:
+            fp = os.path.join(part_dir, "part_%05d" % ti)
+            if (not os.path.isfile(fp)) or os.path.getsize(fp) != (en - st + 1):
+                still_missing.append(ti)
+        if still_missing:
+            raise RuntimeError("仍有 %d 个分段未齐：%s" % (len(still_missing), still_missing[:5]))
+        _prog_write(active=True, phase="verify", percent=max(max_pct_floor[0], 88), msg="下载完成，正在合并并校验 sha256…")
         with open(tmp_out, "wb") as out:
             for t in sorted(tasks, key=lambda x: x[0]):
                 pf = os.path.join(part_dir, "part_%05d" % t[0])
@@ -663,7 +688,12 @@ async def _update_apply_impl():
                                     total += len(chunk)
                                     if total - last_w[1] >= 262144 or time.time() - last_w[0] >= 2:
                                         last_w[0] = time.time(); last_w[1] = total
-                                        _prog_write(active=True, phase="download", percent=(min(84, 5 + int(total * 80 / exp_sz)) if exp_sz else 15), downloaded=total, total=exp_sz, source=nm, msg="下载升级包中（%s）" % nm)
+                                        _cp = min(84, 5 + int(total * 80 / exp_sz)) if exp_sz else 15
+                                    try:
+                                        _cur_p = json.load(open(_UPDATE_PROG_FILE, encoding="utf-8")).get("percent", 0) or 0
+                                        if _cp < _cur_p: _cp = _cur_p
+                                    except Exception: pass
+                                    _prog_write(active=True, phase="download", percent=_cp, downloaded=total, total=exp_sz, source=nm, msg="单流续速下载升级包中（%s）" % nm)
                                     if total > 200 * 1024 * 1024:
                                         raise RuntimeError("升级包过大")
                                     if time.time() - t0 > 150 and total < 27 * 1024 * 1024:
