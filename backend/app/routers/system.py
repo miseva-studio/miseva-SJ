@@ -398,6 +398,8 @@ def _prog_write(**kw):
                 base = json.load(open(_UPDATE_PROG_FILE, encoding="utf-8")) or {}
             except Exception:
                 base = {}
+        if kw.get("phase") in ("prepare", "done") and "error" not in kw:
+            base.pop("error", None)
         base.update(kw)
         base["ts"] = int(time.time() * 1000)
         t = _UPDATE_PROG_FILE + ".tmp"
