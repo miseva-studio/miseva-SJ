@@ -540,19 +540,34 @@ def delete_kb_data(kid):
 def cascade_delete_project(pid):
     """彻底删除项目及全部关联数据：
     关联项目库（文档/文件夹/版本）、项目与关联项目库的会话和消息、
-    剧本/分镜/段落/历史、素材行与文件、画布与快照、任务、项目相关设置。
+    剧本/分镜/段落/历史/提示词版本、素材行与文件、画布与快照、任务、分工、
+    故事档案摘要与项目私有设置（创作方案/故事档案/后期/MV/交接等）、小说承载解绑。
     返回被删除的项目库 id 列表。
     """
     pid = (pid or "").strip()
     if not pid:
         return []
     kbs = [r["id"] for r in (db.query("SELECT id FROM kb_bases WHERE project_id=?", (pid,)) or [])]
+    # 提前收集关联 id，供后续跨表精确清理（必须在删除 scripts 主表前收集）
+    script_ids = [r["id"] for r in (db.query("SELECT id FROM scripts WHERE project_id=?", (pid,)) or [])]
     conv_ids = _conv_ids_for(pids=[pid], kbs=kbs)
     for cid in conv_ids:
         try:
             db.execute("DELETE FROM messages WHERE conversation_id=?", (cid,))
         except Exception:
             pass
+    # 跨知识库挂载但 script_id 属于本项目已删剧本的孤儿文档一并清理
+    for sid in script_ids:
+        for sql, args in (
+            ("DELETE FROM kb_doc_versions WHERE doc_id IN (SELECT id FROM kb_docs WHERE script_id=?)", (sid,)),
+            ("DELETE FROM kb_docs WHERE script_id=?", (sid,)),
+            ("DELETE FROM script_history WHERE script_id=?", (sid,)),
+            ("DELETE FROM shot_prompt_versions WHERE shot_id IN (SELECT id FROM shots WHERE script_id=?)", (sid,)),
+        ):
+            try:
+                db.execute(sql, args)
+            except Exception:
+                pass
     try:
         db.execute("DELETE FROM shot_prompt_versions WHERE shot_id IN (SELECT id FROM shots WHERE project_id=?)", (pid,))
     except Exception:
@@ -569,7 +584,7 @@ def cascade_delete_project(pid):
         db.execute("DELETE FROM shot_keyframes WHERE shot_id IN (SELECT id FROM shots WHERE project_id=?)", (pid,))
     except Exception:
         pass
-    for t in ("conversations", "scripts", "shots", "script_history", "script_segments", "tasks"):
+    for t in ("conversations", "scripts", "shots", "script_history", "script_segments", "tasks", "team_tasks", "bible_episodes"):
         try:
             db.execute(f"DELETE FROM {t} WHERE project_id=?", (pid,))
         except Exception:
@@ -586,7 +601,23 @@ def cascade_delete_project(pid):
         db.execute("DELETE FROM canvases WHERE project_id=?", (pid,))
     except Exception:
         pass
-    # 素材行 + 磁盘文件（仍被其他素材引用时保留文件）
+    # 小说短剧模式承载项目解绑：保留小说原著与章节，解除已删项目引用，防止下次切模式复活已删剧本
+    try:
+        for nb in (db.query("SELECT id, kb_id FROM novel_books WHERE drama_pid=?", (pid,)) or []):
+            nbid = nb["id"]
+            try:
+                for sid in script_ids:
+                    db.execute("UPDATE novel_scripts SET script_id='', updated_at=? WHERE book_id=? AND script_id=?", (_now(), nbid, sid))
+            except Exception:
+                pass
+            new_kb_id = nb.get("kb_id") or ""
+            if new_kb_id and new_kb_id in kbs:
+                new_kb_id = ""
+            db.execute("UPDATE novel_books SET drama_pid='', mode='novel', kb_id=?, updated_at=? WHERE id=?",
+                       (new_kb_id, _now(), nbid))
+    except Exception:
+        pass
+    # 素材行 + 磁盘文件（仍被其他素材或分镜成片引用时保留文件）
     asset_dir = os.path.join(db.DATA_DIR, "assets")
     for r in db.query("SELECT id,path FROM assets WHERE project_id=?", (pid,)) or []:
         try:
@@ -599,7 +630,11 @@ def cascade_delete_project(pid):
             other = (db.one("SELECT COUNT(*) n FROM assets WHERE path=?", (rel,)) or {}).get("n") or 0
         except Exception:
             other = 1
-        if other == 0 and rel and os.path.isfile(fp):
+        try:
+            other_takes = (db.one("SELECT COUNT(*) n FROM shot_takes WHERE file=?", (rel,)) or {}).get("n") or 0
+        except Exception:
+            other_takes = 0
+        if other == 0 and other_takes == 0 and rel and os.path.isfile(fp):
             try:
                 os.remove(fp)
             except Exception:
@@ -610,7 +645,14 @@ def cascade_delete_project(pid):
         _sh.rmtree(os.path.join(asset_dir, pid), ignore_errors=True)
     except Exception:
         pass
-    for _k in ("transitions_" + pid, "outline_" + pid):
+    # 项目私有 settings 全部清理
+    setting_keys = [
+        "transitions_" + pid, "outline_" + pid, "plan_" + pid,
+        "bible_" + pid, "bible_hist_" + pid, "bible_impact_" + pid,
+        "handoff_" + pid, "handoff_in_" + pid,
+        "mv_" + pid, "prod_" + pid, "post_" + pid,
+    ]
+    for _k in setting_keys:
         try:
             db.execute("DELETE FROM settings WHERE key=?", (_k,))
         except Exception:
