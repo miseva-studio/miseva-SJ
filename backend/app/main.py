@@ -117,11 +117,11 @@ def _apply_image_defaults():
     a = db.get_setting("app", {}) or {}
     changed = False
     ver = (os.environ.get("AISTUDIO_VERSION") or "").strip()
-    if ver and a.get("version") != ver:
+    if ver and not a.get("version"):
         a["version"] = ver
         changed = True
     man = (os.environ.get("AISTUDIO_UPDATE_MANIFEST") or "").strip()
-    if man and a.get("update_manifest") != man:
+    if man and not a.get("update_manifest"):
         a["update_manifest"] = man
         changed = True
     if changed:
