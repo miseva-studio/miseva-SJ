@@ -24,9 +24,10 @@ jobs:
           VERSION="${GITHUB_REF_NAME#v}"
           cat > /tmp/notes.txt <<EOF
           觅映 Miseva $VERSION 更新内容：
-          - 修复在线更新下载报错与进度条卡死：修复部分网络下首块数据较小时进度变量未初始化导致的“cannot access local variable '_cp'”三源秒退问题，下载百分比进度实时正常显示
-          - 项目删除实时同步：在项目库或首页删除项目（含连带删除关联项目）后，左侧主菜单「项目」列表立即同步移除，无需刷新页面；悬停打开菜单自动拉取最新列表
-          - 项目全删光后状态清理：清空内存与缓存中残留的项目 ID 并自动回到新建项目引导页，短剧工作室与 MV 页不再把项目 ID 前几位当作项目名显示
+          - 音乐工作室全面升级：曲风由 12 种扩充至 55 种并分 9 大分类，支持全局跨分类关键词搜索；新增 9 种人声唱腔、10 种情绪与 10 种特色乐器标签一键快选；作词语言新增韩语、西班牙语；本地出歌引擎由 2 个扩至 5 个（新接入 Stable Audio 3 高保真配乐短/长双模式与 AI 音效环境音生成，内置 12 种短剧常用音效场景一键填入），ACE-Step 支持固定随机种子
+          - 短剧工作室多集剧本导入修复：上传多集 DOC / DOCX / MD / TXT 不再整份并成一集；自动识别「第N集」标题（支持中文数字、方括号、Markdown、EP 等格式及 Word 自动编号），识别到多集时弹出预览确认窗，可按集拆分独立导入（原文完整保留、不覆盖已有剧本）或整份作为一集导入
+          - 原生支持旧版 .doc 文件直接解析导入；本地分集识别增强并新增连续集号防误判机制；重新分集的 AI 提示词移除字数压缩诱导，严禁缩写、总结或改写原文正文
+          - 项目删除实时同步与空项目状态清理、在线更新下载 _cp 报错修复（延续自 1.23）
           EOF
           NOTES="$(cat /tmp/notes.txt)"
           python3 deploy/make_release.py --version "$VERSION" --title "觅映 Miseva $VERSION" --notes "$NOTES" --base-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}" --out "release/$VERSION" --source .
