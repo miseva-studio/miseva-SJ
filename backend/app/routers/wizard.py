@@ -391,7 +391,30 @@ async def wizard_create(req: Request):
         pass
 
     script_row, segs, mv_meta = None, [], None
-    if mode in ("import", "ai"):
+    multi_eps_in = b.get("episodes") if mode == "import" and isinstance(b.get("episodes"), list) else []
+    multi_clean = []
+    for e in multi_eps_in:
+        if isinstance(e, dict) and str(e.get("content") or "").strip():
+            multi_clean.append((str(e.get("title") or "").strip()[:80], str(e.get("content") or "").strip()))
+    if mode == "import" and len(multi_clean) >= 2:
+        first_row = None
+        now_mt = db.now()
+        for title_c, content_c in multi_clean[:300]:
+            sid_m = db.uid()
+            db.execute("INSERT INTO scripts(id,project_id,title,content,created_at,updated_at) VALUES(?,?,?,?,?,?)",
+                       (sid_m, pid, title_c, content_c, now_mt, now_mt))
+            try:
+                kb_sync.sync_script(sid_m)
+            except Exception:
+                pass
+            if first_row is None:
+                first_row = db.one("SELECT * FROM scripts WHERE id=?", (sid_m,))
+            now_mt += 0.001
+        script_row = first_row
+        # 多集导入只建立各集正文，不批量拆镜头段，避免几十集瞬间生成数千段落
+        segs = []
+        script_row["imported_count"] = len(multi_clean[:300])
+    elif mode in ("import", "ai"):
         sid = db.uid()
         raw_title = str(script_in.get("title") or name).strip()
         title = _ep_title(raw_title)

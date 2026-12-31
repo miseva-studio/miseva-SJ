@@ -1,7 +1,9 @@
 """剧本按集标题本地切分（不调用大模型、不压缩原文）。
 
-只识别明确的集标题行（第N集/第N话/第N回、EP01/Episode 1 等），并用「连续递增集号链」
-剔除正文里孤立提到的「第三集……」之类的干扰行，避免误判或漏判。
+支持「第N集」/「第N话」/EP01 等标题，识别连续递增集号链防误判；
+合并同一集相邻的重复标题行（如「第1集：第 1 集」+「### 第1集｜附身」）；
+可识别文档末尾附带的「分集梗概附录」（编号顺延但副标题重复正文集、内容为短简介），
+避免把梗概附录误当成后续剧集正文。
 """
 import re
 
@@ -17,6 +19,8 @@ _PAT_EP = re.compile(
     r"^(?:EP|Episode)\s*[._\-]?\s*(\d{1,4})\s*(?:[：:、.．\-—|｜]\s*)?(.*)$",
     re.IGNORECASE,
 )
+_PLACEHOLDER_SUB = re.compile(r"^第\s*[" + _CN_NUM + r"]+\s*[集话回]$")
+_SCENE_MARK = re.compile(r"(?:^|\n)\s*(?:场景\s*\d|第\s*[0-9一二三四五六七八九十百]+\s*[场幕]|[内外]景[·｜|\s]|INT\.|EXT\.|△)")
 
 
 def cn_num_to_int(s: str):
@@ -53,7 +57,6 @@ def _clean_heading_line(line: str) -> str:
         s = s[2:].strip()
     if s.endswith("**"):
         s = s[:-2].strip()
-    # 支持【第1集 标题】 / [第1集] / ［第1集］ 形式
     m_wrap = re.match(r"^[【\[［](.+?)[】\]］](.*)$", s)
     if m_wrap and _PAT_EPISODE.match(m_wrap.group(1).strip()):
         inner, tail = m_wrap.group(1).strip(), m_wrap.group(2).strip(" ：:｜|-—")
@@ -82,24 +85,21 @@ def _candidate_at(lines, idx):
         kind = "ep_en"
     if not num or num <= 0 or num > 99999:
         return None
-    # 标题副标题不应是长句或带句末标点的大段正文
+    if _PLACEHOLDER_SUB.match(rest):
+        rest = ""
     if len(rest) > 36:
         return None
     if len(rest) > 12 and re.search(r"[。！？!?]$", rest):
         return None
-    if rest.startswith(("，", "、", "。", "；", "：")):
-        # 「第1集，天气晴朗……」这种逗号紧跟的多半是正文叙述，除非很短
-        if len(rest) > 14:
-            return None
+    if rest.startswith(("，", "、", "。", "；")) and len(rest) > 14:
+        return None
     return (idx, int(num), rest, s, kind)
 
 
 def _pick_heading_chain(cands):
-    """从候选中挑出最长的一条行号递增且集号连续 +1 的链；若不足 2 个则尝试集号递增链。"""
     n = len(cands)
     if n < 2:
         return []
-    # 1) 严格 num_prev + 1 == num_curr
     best_chain = []
     prev_for = [-1] * n
     dp = [1] * n
@@ -112,15 +112,13 @@ def _pick_heading_chain(cands):
                     dp[i] = dp[j] + 1
                     prev_for[i] = j
         if dp[i] > len(best_chain):
-            cur = []
-            k = i
+            cur, k = [], i
             while k != -1:
                 cur.append(cands[k])
                 k = prev_for[k]
             best_chain = list(reversed(cur))
     if len(best_chain) >= 2:
         return best_chain
-    # 2) 兼容漏了某一集标题或试看集跳号（num 严格递增，且同一集号只取一次）
     best_chain2 = []
     prev_for2 = [-1] * n
     dp2 = [1] * n
@@ -132,8 +130,7 @@ def _pick_heading_chain(cands):
                 if dp2[j] + 1 > dp2[i]:
                     dp2[i] = dp2[j] + 1
                     prev_for2[i] = j
-        cur = []
-        k = i
+        cur, k = [], i
         while k != -1:
             cur.append(cands[k])
             k = prev_for2[k]
@@ -144,41 +141,128 @@ def _pick_heading_chain(cands):
     return best_chain2 if len(best_chain2) >= 2 else []
 
 
-def split_episodes_by_headings(text: str):
+def _merge_adjacent_blocks(chain, lines, cands):
+    """把与链上切点同集号、相邻（中间仅空行）的其它候选标题行并成同一个标题块。"""
+    cand_by_line = {c[0]: c for c in cands}
+    blocks = []
+    for h in chain:
+        idx, num = h[0], h[1]
+        members = [h]
+        # 向前看最多 4 行找同 num 候选（中间只允许空行）
+        j = idx - 1
+        steps = 0
+        while j >= 0 and steps < 4:
+            if not lines[j].strip():
+                j -= 1
+                steps += 1
+                continue
+            cj = cand_by_line.get(j)
+            if cj and cj[1] == num:
+                members.append(cj)
+                j -= 1
+                continue
+            break
+        # 向后看最多 4 行
+        j = idx + 1
+        steps = 0
+        while j < len(lines) and steps < 4:
+            if not lines[j].strip():
+                j += 1
+                steps += 1
+                continue
+            cj = cand_by_line.get(j)
+            if cj and cj[1] == num:
+                members.append(cj)
+                j += 1
+                continue
+            break
+        members.sort(key=lambda x: x[0])
+        start_line = members[0][0]
+        end_line = members[-1][0]
+        # 选标题：优先副标题非空的；若有多个副标题取更长的
+        best_sub = ""
+        for m in members:
+            if len(m[2]) > len(best_sub):
+                best_sub = m[2]
+        blocks.append((start_line, end_line, num, best_sub))
+    # 按 start_line 去重并保持顺序
+    seen, out = set(), []
+    for b in sorted(blocks, key=lambda x: x[0]):
+        if b[0] not in seen:
+            seen.add(b[0])
+            out.append(b)
+    return out
+
+
+def _is_synopsis_like(content: str) -> bool:
+    c = (content or "").strip()
+    if len(c) >= 500:
+        return False
+    if _SCENE_MARK.search(c):
+        return False
+    paras = [p for p in c.split("\n") if p.strip()]
+    return len(paras) <= 4
+
+
+def separate_body_and_appendix(eps):
+    """返回 (body_eps, appendix_eps)：仅当文件前段是连续正文集、后段全为短梗概且标题/长度特征吻合时切分。"""
+    if len(eps) < 4:
+        return eps, []
+    # 只处理正文集连续编号的场景（不依赖具体 num 值，只看列表顺序）
+    split_at = None
+    for i, e in enumerate(eps):
+        if _is_synopsis_like(e["content"]):
+            split_at = i
+            break
+    if not split_at or split_at < 2:
+        return eps, []
+    body_eps = eps[:split_at]
+    tail_eps = eps[split_at:]
+    if len(tail_eps) < 2 or not all(_is_synopsis_like(e["content"]) for e in tail_eps):
+        return eps, []
+    def _sub(t):
+        return (t.get("title") or "").split(" ", 1)[1].strip() if " " in (t.get("title") or "") else ""
+    body_names = {_sub(e) for e in body_eps if _sub(e)}
+    tail_names = [_sub(e) for e in tail_eps if _sub(e)]
+    overlap = sum(1 for n in tail_names if n in body_names) / max(len(tail_names), 1)
+    avg_body = sum(len(e["content"]) for e in body_eps) / len(body_eps)
+    avg_tail = sum(len(e["content"]) for e in tail_eps) / len(tail_eps)
+    # 标题高度重复 或 字数悬殊到 1/4 以下（避免普通短剧集被误判为附录）
+    if overlap >= 0.5 or (avg_body > 0 and avg_tail < avg_body * 0.25):
+        return body_eps, tail_eps
+    return eps, []
+
+
+def split_episodes_by_headings(text: str, strip_appendix: bool = False):
     text = str(text or "").replace("\r\n", "\n").replace("\r", "\n")
     lines = text.split("\n")
     cands = []
-    for i, l in enumerate(lines):
+    for i in range(len(lines)):
         c = _candidate_at(lines, i)
         if c:
             cands.append(c)
     chain = _pick_heading_chain(cands)
     if len(chain) < 2:
         return []
-    # 去重：链已按行号严格递增，但不同 num 或同行去重保险
-    seen_idx = set()
-    hits = []
-    for h in chain:
-        if h[0] not in seen_idx:
-            seen_idx.add(h[0])
-            hits.append(h)
+    blocks = _merge_adjacent_blocks(chain, lines, cands)
+    if len(blocks) < 2:
+        return []
     eps = []
-    # 前言（剧本名/人物小传/梗概）若足够长，作为前置条目保留，避免原文丢失
-    pre = "\n".join(lines[:hits[0][0]]).strip()
+    pre = "\n".join(lines[:blocks[0][0]]).strip()
     if len(pre) >= 20:
         eps.append({"num": "0", "title": "故事简介与设定", "content": pre})
-    for hi, (idx, num, name, clean_s, kind) in enumerate(hits):
-        end = hits[hi + 1][0] if hi + 1 < len(hits) else len(lines)
-        body_lines = []
-        for l in lines[idx + 1:end]:
-            if re.match(r"^\s*第\s*[" + _CN_NUM + r"]+\s*集\s*[：:]\s*第\s*[" + _CN_NUM + r"]+\s*集\s*$", l):
-                continue
-            body_lines.append(l)
-        body = "\n".join(body_lines).strip()
+    for bi, (sline, eline, num, name) in enumerate(blocks):
+        end = blocks[bi + 1][0] if bi + 1 < len(blocks) else len(lines)
+        body = "\n".join(lines[eline + 1:end]).strip()
         if not body:
             continue
         title = f"第{num}集" + (f" {name}" if name else "")
         eps.append({"num": str(num), "title": title[:80], "content": body})
-    # 至少需要 2 个带正文的集正文，否则视为未成功分集
     non_preface = [e for e in eps if e["num"] != "0"]
-    return eps if len(non_preface) >= 2 else []
+    if len(non_preface) < 2:
+        return []
+    if strip_appendix and non_preface:
+        pre_list = [e for e in eps if e["num"] == "0"]
+        body_eps, _app = separate_body_and_appendix(non_preface)
+        return pre_list + body_eps
+    return eps

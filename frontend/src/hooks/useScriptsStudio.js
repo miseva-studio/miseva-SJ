@@ -383,7 +383,7 @@ export default function useScriptsStudio({ pid, now, query, settings }) {
       if (!String(j.content || '').trim()) throw new Error('文件里没有文字内容')
       const eps = Array.isArray(j.episodes) ? j.episodes.filter(x => x && String(x.content || '').trim()) : []
       if (eps.length >= 2) {
-        setImportPreview({ filename: j.filename || f.name, title: j.title || f.name, chars: j.chars || j.content.length, content: j.content, episodes: eps })
+        setImportPreview({ filename: j.filename || f.name, title: j.title || f.name, chars: j.chars || j.content.length, content: j.content, episodes: eps, body_episodes: Array.isArray(j.body_episodes) ? j.body_episodes : eps, has_appendix: !!j.has_appendix, appendix_count: j.appendix_count || 0 })
         setMsg(`已解析「${j.filename || f.name}」：识别到 ${eps.length} 个分集，请选择导入方式`)
         setUploading(false)
         return
@@ -396,15 +396,17 @@ export default function useScriptsStudio({ pid, now, query, settings }) {
     setUploading(false)
   }
 
-  const confirmImportSplit = async (asSingle) => {
+  const confirmImportSplit = async (modeOrBool) => {
     const pv = importPreview
     if (!pv || importBusy) return
+    const mode = (typeof modeOrBool === 'string') ? modeOrBool : (modeOrBool ? 'single' : 'split')
     setImportBusy(true)
     try {
-      if (asSingle) {
+      if (mode === 'single') {
         await commitSingleUpload({ title: pv.title, content: pv.content, chars: pv.chars, filename: pv.filename }, pv.filename)
       } else {
-        const r = await post(`/api/projects/${pid}/scripts/bulk-import`, { episodes: pv.episodes.map(x => ({ title: x.title, content: x.content })) })
+        const listToUse = (mode === 'body' && Array.isArray(pv.body_episodes) && pv.body_episodes.length >= 2) ? pv.body_episodes : pv.episodes
+        const r = await post(`/api/projects/${pid}/scripts/bulk-import`, { episodes: listToUse.map(x => ({ title: x.title, content: x.content })) })
         const created = (r && r.scripts) || []
         curRef.current = null
         setCur(null)

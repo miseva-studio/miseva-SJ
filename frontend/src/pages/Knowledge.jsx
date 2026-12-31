@@ -706,6 +706,13 @@ function PreviewModal({ doc, onClose, onDownload, onReload }) {
     const t = ln.trim()
     const m = t.match(/^(#{1,4})\s*(.+)$/)
     if (m) { heads.push({ line: i, text: m[2].trim() }); return { type: 'h', level: m[1].length, text: m[2].trim(), h: heads.length - 1 } }
+    const dupM = t.match(/^第\s*([0-9一二三四五六七八九十百千]+)\s*[集章回节][：:、\s]+第\s*([0-9一二三四五六七八九十百千]+)\s*[集章回节]\s*$/)
+    if (dupM && dupM[1] === dupM[2]) {
+      const nextTxt = lines.slice(i + 1, i + 5).map(x => x.trim()).filter(Boolean)[0] || ''
+      if (new RegExp('^#{1,4}\\s*第\\s*' + dupM[1] + '\\s*[集章回节]').test(nextTxt) || new RegExp('^第\\s*' + dupM[1] + '\\s*[集章回节][｜|:]').test(nextTxt)) {
+        return { type: 'dup' }
+      }
+    }
     if (/^第[0-9一二三四五六七八九十百千]+[集章回节]/.test(t)) { heads.push({ line: i, text: t }); return { type: 'h', level: 2, text: t, h: heads.length - 1 } }
     if (!t) return { type: 'gap' }
     return { type: 'p', text: ln }
@@ -859,6 +866,7 @@ function PreviewModal({ doc, onClose, onDownload, onReload }) {
           <div className="kb-pv-main" ref={mainRef}>
             {showLines.map(i => {
               const p = parsed[i]
+              if (p.type === 'dup') return null
               if (p.type === 'gap') return <div key={i} className="kb-pv-gap" />
               if (p.type === 'h') return <div key={i} data-h={i} className={'kb-pv-h lv' + Math.min(3, p.level)}>{p.text}</div>
               return <div key={i} className="kb-pv-p">{p.text}</div>

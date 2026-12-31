@@ -25,6 +25,8 @@ export default function useProjectSystem({ pid, project, settings, now, query })
   const [menuOpen, setMenuOpen] = useState(false)
   const [histOpen, setHistOpen] = useState('')
   const [uploading, setUploading] = useState(false)
+  const [importPreview, setImportPreview] = useState(null)
+  const [importBusy, setImportBusy] = useState(false)
   const [delTarget, setDelTarget] = useState(null)
   const [upNotice, setUpNotice] = useState(null)
   const upRef = useRef(null)
@@ -125,6 +127,13 @@ export default function useProjectSystem({ pid, project, settings, now, query })
       if (!r.ok) throw new Error(j.detail || '上传失败')
       // fix-F7: 解析不出文字的文档不建剧本
       if (!String(j.content || '').trim()) throw new Error('文件里没有文字内容')
+      const eps = Array.isArray(j.episodes) ? j.episodes.filter(x => x && String(x.content || '').trim()) : []
+      if (eps.length >= 2) {
+        setImportPreview({ filename: j.filename || f.name, title: j.title || f.name, chars: j.chars || j.content.length, content: j.content, episodes: eps, body_episodes: Array.isArray(j.body_episodes) ? j.body_episodes : eps, has_appendix: !!j.has_appendix, appendix_count: j.appendix_count || 0 })
+        say(`已解析「${j.filename || f.name}」：识别到 ${eps.length} 个分集标记，请在弹窗选择导入方式`)
+        setUploading(false)
+        return
+      }
       const s = await post('/api/projects/' + forPid + '/scripts', { title: j.title || f.name, content: j.content })
       try { await promptMergeToExistingNovel(j.title || f.name, { projectId: forPid }) } catch (e) {}
       if (pidRef.current !== forPid) { setUploading(false); return }
@@ -148,6 +157,42 @@ export default function useProjectSystem({ pid, project, settings, now, query })
     } catch (err) { if (pidRef.current === forPid) say('上传失败：' + (err.message || err)) }
     setUploading(false)
   }
+
+  const confirmImportSplit = async (mode) => {
+    const pv = importPreview
+    if (!pv || importBusy || !pv.episodes) return
+    const forPid = pid
+    setImportBusy(true)
+    try {
+      if (mode === 'single') {
+        const s = await post('/api/projects/' + forPid + '/scripts', { title: pv.title || pv.filename, content: pv.content })
+        try { await promptMergeToExistingNovel(pv.title || pv.filename, { projectId: forPid }) } catch (e) {}
+        await loadScripts()
+        setMode('script'); setViewId(s.id); setMenuOpen(false)
+        touchCanvas()
+        try {
+          const g = await post(`/api/scripts/${s.id}/segments/generate`, {})
+          await loadSegments(); setScriptTab('segments'); setSegEp(s.id)
+          say(`已整份作为 1 集导入「${pv.filename}」并拆为 ${g.count} 段`)
+        } catch (eg) { say(`已整份作为 1 集导入「${pv.filename}」`) }
+      } else {
+        const listToUse = (mode === 'body' && Array.isArray(pv.body_episodes) && pv.body_episodes.length >= 2) ? pv.body_episodes : pv.episodes
+        const r = await post(`/api/projects/${forPid}/scripts/bulk-import`, { episodes: listToUse.map(x => ({ title: x.title, content: x.content })) })
+        const created = (r && r.scripts) || []
+        await loadScripts(); loadShots(); loadHistory()
+        setMode('script')
+        const first = created.find(x => !String(x.title || '').startsWith('故事简介')) || created[0]
+        if (first) setViewId(first.id)
+        touchCanvas()
+        say(`已按集导入 ${created.length} 集剧本（原文完整保留，未混入末尾梗概），当前打开：${first ? first.title : ''}`)
+      }
+      setImportPreview(null)
+    } catch (err) {
+      say('导入失败：' + (err.message || err))
+    }
+    setImportBusy(false)
+  }
+
   const askDelete = (s, ep) => {
     if (!s) return
     setMenuOpen(false)
@@ -327,6 +372,7 @@ export default function useProjectSystem({ pid, project, settings, now, query })
   const outlineP = { outline, setOutline, queueOutlineSave }
 
   return {
+    importPreview, setImportPreview, importBusy, confirmImportSplit,
     mode, setMode, msg, onScrollBar, busy, uploading, upRef, onUploadScript,
     outlineTip, outlineBusy, saveOutline, outlineP,
     linkOpen, linkMap, linkConfirmed, confirmedScripts, linkBusy, linkTip, openLinks, closeLinks, cycleLink, autoLinks, setAllLinks, confirmLinks,

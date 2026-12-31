@@ -102,6 +102,7 @@ export default function NewProjectWizard({ open, onClose, onCreated }) {
 
   // 上传原文
   const [doc, setDoc] = useState(null)
+  const [importMode, setImportMode] = useState('body')
   const [paste, setPaste] = useState('')
   const [importParse, setImportParse] = useState(true)
 
@@ -231,7 +232,7 @@ export default function NewProjectWizard({ open, onClose, onCreated }) {
       const j = await r.json()
       if (!r.ok) throw new Error(j.detail || '上传失败')
       if (!String(j.content || '').trim()) throw new Error('文件里没有文字内容')
-      setDoc({ title: j.title || f.name, content: j.content, chars: j.chars || j.content.length, filename: j.filename || f.name })
+      setDoc({ title: j.title || f.name, content: j.content, chars: j.chars || j.content.length, filename: j.filename || f.name, episodes: Array.isArray(j.episodes) ? j.episodes : [], body_episodes: Array.isArray(j.body_episodes) ? j.body_episodes : (j.episodes || []), has_appendix: !!j.has_appendix, appendix_count: j.appendix_count || 0 })
       if (!name.trim()) setName(j.title || f.name)
       setSub(2)
     } catch (e2) { setErr('解析失败：' + (e2.message || e2)) }
@@ -258,9 +259,12 @@ export default function NewProjectWizard({ open, onClose, onCreated }) {
     setBusy('create'); setErr('')
     const nm = name.trim() || doc.title || '导入原文项目'
     try {
+      const epsOpt = (doc.episodes || []).length >= 2
+      const useEps = !epsOpt ? null : (importMode === 'single' ? null : ((importMode === 'body' && (doc.body_episodes || []).length >= 2) ? doc.body_episodes : doc.episodes))
       const res = await post('/api/wizard/create', {
         mode: 'import', name: nm, description: '',
-        script: { title: doc.title || nm, content: doc.content },
+        script: { title: doc.title || nm, content: useEps && useEps[0] ? useEps[0].content : doc.content },
+        ...(useEps ? { episodes: useEps.map(x => ({ title: x.title, content: x.content })) } : {}),
         parse: importParse,
         plan: { source: 'import', mode: 'quick', projectName: nm, text: doc.content.slice(0, 200000) },
       })
@@ -485,8 +489,27 @@ export default function NewProjectWizard({ open, onClose, onCreated }) {
                 <div className="npw-info-row"><span>字数</span><b>{Number(doc.chars || doc.content.length).toLocaleString()} 字</b></div>
                 <div className="npw-info-row"><span>预计分场</span><b>{sceneEstimate(doc.content)} 段</b></div>
               </div>
-              <label className={'npw-check' + (importParse ? ' on' : '')}>
-                <input type="checkbox" checked={importParse} onChange={e => setImportParse(e.target.checked)} />
+              {(doc.episodes || []).length >= 2 && (
+                <div className="npw-info-card" style={{ marginBottom: 12, padding: 12, borderRadius: 10, border: '1px solid rgba(139,92,246,.35)' }}>
+                  <div style={{ fontWeight: 600, marginBottom: 8 }}>已识别到 {doc.episodes.length} 个分集标记（原文保留，不经 AI 总结缩写）</div>
+                  {doc.has_appendix && (
+                    <label style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '4px 0', cursor: 'pointer' }}>
+                      <input type="radio" name="npw-imode" checked={importMode === 'body'} onChange={() => setImportMode('body')} />
+                      <span>只导入 <b>{(doc.body_episodes || []).length}</b> 集完整剧本正文（推荐：已排除末尾 {doc.appendix_count} 段重复梗概）</span>
+                    </label>
+                  )}
+                  <label style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '4px 0', cursor: 'pointer' }}>
+                    <input type="radio" name="npw-imode" checked={importMode === 'split'} onChange={() => setImportMode('split')} />
+                    <span>按全部 {doc.episodes.length} 个分集标记拆分导入</span>
+                  </label>
+                  <label style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '4px 0', cursor: 'pointer' }}>
+                    <input type="radio" name="npw-imode" checked={importMode === 'single'} onChange={() => setImportMode('single')} />
+                    <span>整份作为第 1 集导入</span>
+                  </label>
+                </div>
+              )}
+              <label className={'npw-check' + (importParse && (importMode === 'single' || (doc.episodes || []).length < 2) ? ' on' : '')} style={((doc.episodes || []).length >= 2 && importMode !== 'single') ? { opacity: .55, pointerEvents: 'none' } : {}}>
+                <input type="checkbox" checked={(doc.episodes || []).length >= 2 && importMode !== 'single' ? false : importParse} onChange={e => setImportParse(e.target.checked)} />
                 <span><b>创建后自动识别人物与分场</b><i>按「场景N / 第N场」或每约 80 字拆段，并为每段生成对应分镜（只做规则拆分，不调用模型；进工作室后可再「重新解析」让 AI 起标题）</i></span>
               </label>
               <div className="npw-foot">

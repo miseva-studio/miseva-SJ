@@ -12,6 +12,7 @@ import ProjectRail from '../components/ProjectRail.jsx'
 import DeliveryCenter from '../components/DeliveryCenter.jsx'
 import LinkPreviewModal from '../components/LinkPreviewModal.jsx'
 import ScriptDeleteModal from '../components/ScriptDeleteModal.jsx'
+import ImportSplitModal from '../components/ImportSplitModal.jsx'
 import ProjectScriptPane from '../components/ProjectScriptPane.jsx'
 import useProjectSystem from '../hooks/useProjectSystem.js'
 
@@ -73,6 +74,7 @@ export default function ProjectSystem({ pid, project, settings, now, query }) {
         />
       )}
       {delTarget && <ScriptDeleteModal delTarget={delTarget} onCancel={() => setDelTarget(null)} onConfirm={doDelete} />}
+      <ImportSplitModal preview={sys.importPreview} busy={sys.importBusy} onCancel={() => sys.setImportPreview(null)} onConfirm={sys.confirmImportSplit} />
       <LibraryModal {...{ libOpen: chatP.libOpen, setLibOpen: chatP.setLibOpen, libScope: chatP.libScope, switchLibScope: chatP.switchLibScope, libTab: chatP.libTab, setLibTab: chatP.setLibTab, libQ: chatP.libQ, setLibQ: chatP.setLibQ, libSel: chatP.libSel, setLibSel: chatP.setLibSel, toggleLib: chatP.toggleLib, libShown: chatP.libShown, libLoading: chatP.libLoading, libKind: chatP.libKind, confirmLib: chatP.confirmLib }} />
       {dcOpen && <DeliveryCenter pid={pid} open={dcOpen} onClose={() => setDcOpen(false)} />}
     </div>

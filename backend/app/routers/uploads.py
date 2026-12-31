@@ -43,11 +43,18 @@ async def upload_script_file(file: UploadFile = File(...)):
     if not text:
         raise HTTPException(400, "文件内容为空")
     title = os.path.splitext(os.path.basename(name))[0][:60] or "导入剧本"
+    from ..ep_split import separate_body_and_appendix
     eps = split_episodes_by_headings(text)
+    pre_eps = [e for e in eps if e.get("num") == "0"]
+    non_pre = [e for e in eps if e.get("num") != "0"]
+    body_non_pre, app_non_pre = separate_body_and_appendix(non_pre)
     ep_out = [{"title": e["title"], "content": e["content"]} for e in eps]
+    body_out = [{"title": e["title"], "content": e["content"]} for e in (pre_eps + body_non_pre)]
     return {
         "title": title, "content": text[:500000], "chars": len(text), "filename": name,
         "episodes": ep_out, "episode_count": len(ep_out),
+        "body_episodes": body_out, "has_appendix": len(app_non_pre) >= 2,
+        "appendix_count": len(app_non_pre),
     }
 
 

@@ -545,7 +545,8 @@ async def resplit_scripts(pid: str, req: Request):
         raise HTTPException(400, "剧本内容为空")
     _tid_rs = _llm_task(pid, "resplit", "重新分集", {"chars": len(content)})
     rules = _rules()
-    all_eps = _split_by_headings(content) if rules.get("split_headings", True) else []
+    strip_app = bool(b.get("strip_appendix", True))
+    all_eps = (split_episodes_by_headings(content, strip_appendix=strip_app) if rules.get("split_headings", True) else [])
     mode = "headings" if len(all_eps) >= 2 else "ai"
     if mode == "ai":
         provider, model = None, None
