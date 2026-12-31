@@ -820,6 +820,8 @@ export default function NovelSystem(props) {
   const [generating, setGenerating] = useState(false)
   const [modeBusy, setModeBusy] = useState(false)
   const [toastMsg, setToastMsg] = useState('')
+  const curCidRef = useRef('')
+  const missingChapRef = useRef(new Set())
 
   // AGENT 状态
   const [msgs, setMsgs] = useState([])
@@ -853,16 +855,19 @@ export default function NovelSystem(props) {
   }, [loadBooks, loadBookDetail])
 
   useEffect(() => { if (book?.id) localStorage.setItem('aistudio_novel_last_book', book.id) }, [book?.id])
+  useEffect(() => { curCidRef.current = curCid }, [curCid])
 
   // 加载当前章节正文 & 当前集剧本
   useEffect(() => {
     if (!book || !book.id) return
     const chs = book.chapters || []
     if (!chs.length) { setChapter(null); setCurCid(''); setDraftTitle(''); setDraftContent(''); setDirty(false); return }
+    const available = chs.filter(c => !missingChapRef.current.has(c.id))
+    if (!available.length) { setChapter(null); setCurCid(''); setDraftTitle(''); setDraftContent(''); setDirty(false); return }
     let targetId = curCid
-    if (!targetId || !chs.some(c => c.id === targetId)) {
+    if (!targetId || missingChapRef.current.has(targetId) || !available.some(c => c.id === targetId)) {
       const savedCid = localStorage.getItem('aistudio_novel_last_ch_' + book.id) || ''
-      targetId = chs.some(c => c.id === savedCid) ? savedCid : chs[0].id
+      targetId = available.some(c => c.id === savedCid) ? savedCid : available[0].id
     }
     if (targetId !== curCid) setCurCid(targetId)
     let cancelled = false
@@ -871,9 +876,17 @@ export default function NovelSystem(props) {
       book.mode === 'drama' ? get(`/api/novel/books/${book.id}/scripts/${chs.find(c => c.id === targetId)?.num || 1}`) : Promise.resolve({ script: null }),
     ]).then(([ch, sr]) => {
       if (cancelled) return
+      missingChapRef.current.delete(targetId)
       setChapter(ch); setDraftTitle(ch.title || ''); setDraftContent(ch.content || ''); setDirty(false); setSaveState('idle')
       setScriptObj(sr.script || null); setScriptDraft(sr.script?.content || ''); setScriptDirty(false)
-    }).catch(e => { if (!cancelled) toast(e.message || '读取章节失败') })
+    }).catch(e => {
+      if (cancelled) return
+      if (e && (e.status === 404 || e.message === '章节不存在')) {
+        handleMissingChapterRef.current(targetId, book.id)
+      } else {
+        toast(e.message || '读取章节失败')
+      }
+    })
     localStorage.setItem('aistudio_novel_last_ch_' + book.id, targetId)
     return () => { cancelled = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -912,9 +925,35 @@ export default function NovelSystem(props) {
     if (chatBoxRef.current) chatBoxRef.current.scrollTop = chatBoxRef.current.scrollHeight
   }, [msgs.length, msgs[msgs.length - 1]?.content])
 
+  const handleMissingChapterRef = useRef(() => {})
+  const handleMissingChapter = (deletedCid, bookId) => {
+    if (!deletedCid) return
+    missingChapRef.current.add(deletedCid)
+    if (curCidRef.current && curCidRef.current !== deletedCid) return
+    if (dirty && chapter && chapter.id === deletedCid) {
+      try { sessionStorage.setItem('aistudio_deleted_draft_' + deletedCid, JSON.stringify({ title: draftTitle, content: draftContent, ts: Date.now() })) } catch (e) {}
+    }
+    setDirty(false)
+    setSaveState('idle')
+    setChapter(null)
+    loadBookDetail(bookId).then(d => {
+      const chs = (d && d.chapters) || []
+      const avail = chs.filter(c => c.id !== deletedCid && !missingChapRef.current.has(c.id))
+      const nextId = avail.length ? avail[0].id : ''
+      setCurCid(nextId)
+      if (!nextId) { setDraftTitle(''); setDraftContent('') }
+      toast(nextId ? '该章节已被删除，已自动切换至其他章节' : '该章节已被删除，本书当前已无其他章节，可点击左侧「新建」添加')
+    }).catch(() => {
+      setCurCid('')
+      setDraftTitle(''); setDraftContent('')
+      toast('该章节已被删除')
+    })
+  }
+  handleMissingChapterRef.current = handleMissingChapter
+
   // 保存当前章（silent 时不弹提示）
   const saveChapterNow = useCallback(async (silent = false) => {
-    if (!chapter) return false
+    if (!chapter || missingChapRef.current.has(chapter.id)) return false
     setSaveState('saving')
     try {
       const saved = await patch('/api/novel/chapters/' + chapter.id, { title: draftTitle, content: draftContent, source: 'manual' })
@@ -926,7 +965,11 @@ export default function NovelSystem(props) {
       return true
     } catch (e) {
       setSaveState('idle')
-      uiAlert('保存失败：' + (e.message || e))
+      if (e && (e.status === 404 || e.message === '章节不存在')) {
+        handleMissingChapterRef.current(chapter.id, chapter.book_id || (book && book.id))
+      } else {
+        uiAlert('保存失败：' + (e.message || e))
+      }
       return false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1308,7 +1351,7 @@ export default function NovelSystem(props) {
                         <button type="button" className="nvs-btn xs primary" onClick={async () => { await saveChapterNow(true); window.dispatchEvent(new CustomEvent('novel-reader-open', { detail: { bookId: book.id, bookTitle: book.title, startChapterId: chapter.id } })) }} title="以书页视图预览阅读，支持自动翻页与有声朗读">👁 预览</button>
                         <span className={'nvs-save-tag st-' + saveState}>{saveState === 'saving' ? '⏳ 保存中…' : dirty ? '● 有未保存更改' : saveState === 'saved' ? '✓ 已自动保存并同步 MD' : '已同步项目库'}</span>
                         <button type="button" className="nvs-btn xs" onClick={() => saveChapterNow(false)} title="保存正文并立即同步项目库（Ctrl+S）">保存</button>
-                        <button type="button" className="nvs-btn xs" onClick={async () => { await saveChapterNow(true); await patch('/api/novel/chapters/' + chapter.id, { snapshot: true }); notify('已存一份历史版本快照') }} title="手动保存一份历史快照">存快照</button>
+                        <button type="button" className="nvs-btn xs" onClick={async () => { if (await saveChapterNow(true)) { try { await patch('/api/novel/chapters/' + chapter.id, { snapshot: true }); notify('已存一份历史版本快照') } catch (e) { if (e && e.status === 404) handleMissingChapterRef.current(chapter.id, book && book.id); else toast(e.message || '存快照失败') } } }} title="手动保存一份历史快照">存快照</button>
                         <button type="button" className="nvs-btn xs" onClick={() => setModal('versions')}>历史版本</button>
                         <button type="button" className={'nvs-btn xs' + (focusMode ? ' primary' : '')} onClick={() => setFocusMode(v => !v)}>{focusMode ? '退出专注' : '专注'}</button>
                       </div>

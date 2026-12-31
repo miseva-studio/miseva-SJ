@@ -32,6 +32,7 @@ export default function NovelReaderHost() {
   const cacheRef = useRef({})
   const tokenRef = useRef(0)
   const lastModeRef = useRef('tts')
+  const missingRef = useRef(new Set())
   const bookIdRef = useRef('')
   const paras = curContent.split(/\n+/).map(s => s.trim()).filter(Boolean)
 
@@ -67,11 +68,21 @@ export default function NovelReaderHost() {
     const list = stRef.current.meta
     if (!list[index]) return ''
     const m = list[index]
+    if (missingRef.current.has(m.id)) { const err = new Error('该章节已被删除'); err.status = 404; throw err }
     if (cacheRef.current[m.id] != null) return cacheRef.current[m.id]
-    const d = await get('/api/novel/chapters/' + encodeURIComponent(m.id))
-    const txt = d.content || ''
-    cacheRef.current[m.id] = txt
-    return txt
+    try {
+      const d = await get('/api/novel/chapters/' + encodeURIComponent(m.id))
+      const txt = d.content || ''
+      cacheRef.current[m.id] = txt
+      return txt
+    } catch (e) {
+      if (e && (e.status === 404 || e.message === '章节不存在' || e.message === '该章节已被删除')) {
+        missingRef.current.add(m.id)
+        const err = new Error('该章节已被删除'); err.status = 404; err.deleted = true
+        throw err
+      }
+      throw e
+    }
   }
 
   // 从指定集指定段开始连续朗读（递归排队下一段，token 防竞态）
@@ -90,7 +101,7 @@ export default function NovelReaderHost() {
     try {
       txt = await ensureChapter(chapterIdx)
     } catch (e) {
-      toast('章节加载失败：' + (e.message || e))
+      toast((e && e.status === 404) ? '该章节已被删除，已暂停朗读' : ('章节加载失败：' + (e.message || e)))
       setMode(''); setPaused(true)
       return
     }
@@ -138,15 +149,32 @@ export default function NovelReaderHost() {
   }, [voices])
 
   const goChapter = async (index, resetScroll = true) => {
-    if (index < 0 || index >= stRef.current.meta.length) return false
     setLoadingCh(true)
     try {
-      const txt = await ensureChapter(index)
-      setCi(index)
-      setCurContent(txt)
-      setSpeakIdx(0)
-      if (resetScroll && scrollRef.current) requestAnimationFrame(() => { scrollRef.current.scrollTop = 0 })
-      return true
+      if (index < 0 || index >= (stRef.current.meta || []).length) return false
+      let cur = index
+      const list = stRef.current.meta || []
+      // 自动跳过已被删除的章节，最多连续跳 50 章防止极端目录下死循环
+      for (let hop = 0; hop < 50; hop++) {
+        if (!list[cur]) return false
+        try {
+          const txt = await ensureChapter(cur)
+          setCi(cur); setCurContent(txt); setSpeakIdx(0)
+          stRef.current.ci = cur; stRef.current.curContent = txt
+          if (resetScroll && scrollRef.current) requestAnimationFrame(() => { if (scrollRef.current) scrollRef.current.scrollTop = 0 })
+          return true
+        } catch (e) {
+          if (e && e.status === 404) {
+            if (cur + 1 < list.length) { cur = cur + 1; continue }
+            setMode(''); setPaused(true)
+            toast('后续章节已被删除，预览已结束')
+            return false
+          }
+          throw e
+        }
+      }
+      toast('后续章节已被删除')
+      return false
     } catch (e) {
       toast('加载章节失败：' + (e.message || e))
       return false

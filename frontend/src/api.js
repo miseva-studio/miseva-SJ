@@ -22,7 +22,9 @@ export async function req(url, opts = {}) {
     let msg = r.statusText
     try { const j = await r.json(); msg = j.detail || JSON.stringify(j) } catch (e) {}
     if (r.status === 401 && !url.startsWith('/api/auth/')) notifyAuthRequired()
-    throw new Error(msg)
+    const err = new Error(msg)
+    err.status = r.status
+    throw err
   }
   return r.json()
 }
