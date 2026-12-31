@@ -520,6 +520,8 @@ export default function App() {
                       </div>
                     )) : <div className="snav-sub-empty">无项目</div>}
                     <button className="snav-new" onClick={openWizard}><span>＋</span>新建项目</button>
+                  </div>
+                )}
               </div>
               {link('canvas', '画布', '❖')}
               {link('knowledge', '项目库', '📚')}
