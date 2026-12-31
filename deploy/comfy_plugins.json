@@ -1,0 +1,150 @@
+[
+  {
+    "dir": "10S-Comfy-nodes",
+    "url": "https://github.com/TenStrip/10S-Comfy-nodes.git"
+  },
+  {
+    "dir": "ComfyUI-Custom-Scripts",
+    "url": "https://github.com/pythongosssss/ComfyUI-Custom-Scripts.git"
+  },
+  {
+    "dir": "ComfyUI-Easy-Use",
+    "url": "https://github.com/yolain/ComfyUI-Easy-Use.git"
+  },
+  {
+    "dir": "ComfyUI-Frame-Interpolation",
+    "url": "https://github.com/Fannovel16/ComfyUI-Frame-Interpolation.git"
+  },
+  {
+    "dir": "ComfyUI-GGUF",
+    "url": "https://github.com/city96/ComfyUI-GGUF.git"
+  },
+  {
+    "dir": "ComfyUI-Hyperflow",
+    "url": "https://github.com/Saganaki22/ComfyUI-Hyperflow.git"
+  },
+  {
+    "dir": "ComfyUI-Impact-Pack",
+    "url": "https://github.com/ltdrdata/ComfyUI-Impact-Pack.git"
+  },
+  {
+    "dir": "ComfyUI-KJNodes",
+    "url": "https://github.com/kijai/ComfyUI-KJNodes.git"
+  },
+  {
+    "dir": "ComfyUI-MMH3Tools",
+    "url": "https://github.com/ckinpdx/ComfyUI-MMH3Tools.git"
+  },
+  {
+    "dir": "ComfyUI-MOSS-Merge-Presets",
+    "url": "https://github.com/slmonker/ComfyUI-MOSS-Merge-Presets.git"
+  },
+  {
+    "dir": "ComfyUI-MiniMax-ContextIR",
+    "url": "https://github.com/oufeixinxinren/ComfyUI-MiniMax-ContextIR.git"
+  },
+  {
+    "dir": "ComfyUI-MiniMax-H3-PDD-Acc",
+    "url": "https://github.com/Jalen-Brunson/ComfyUI-MiniMax-H3-PDD-Acc.git"
+  },
+  {
+    "dir": "ComfyUI-MiniMax-H3-Turbo",
+    "url": "https://github.com/larryvrh/ComfyUI-MiniMax-H3-Turbo.git"
+  },
+  {
+    "dir": "ComfyUI-MiniMaxH3-Director-CS",
+    "url": "https://github.com/seesee75-commits/ComfyUI-MiniMaxH3-Director.git"
+  },
+  {
+    "dir": "ComfyUI-SeedVR2_VideoUpscaler",
+    "url": "https://github.com/numz/ComfyUI-SeedVR2_VideoUpscaler.git"
+  },
+  {
+    "dir": "ComfyUI-VideoHelperSuite",
+    "url": "https://github.com/Kosinkadink/ComfyUI-VideoHelperSuite.git"
+  },
+  {
+    "dir": "ComfyUI-Viggle-Animate-H3",
+    "url": "https://github.com/Saganaki22/ComfyUI-Viggle-Animate-H3.git"
+  },
+  {
+    "dir": "ComfyUI-WanVideoWrapper",
+    "url": "https://github.com/kijai/ComfyUI-WanVideoWrapper.git"
+  },
+  {
+    "dir": "ComfyUI-basic_data_handling",
+    "url": "https://github.com/StableLlama/ComfyUI-basic_data_handling.git"
+  },
+  {
+    "dir": "ComfyUI-llama-cpp",
+    "url": "https://github.com/lihaoyun6/ComfyUI-llama-cpp.git"
+  },
+  {
+    "dir": "ComfyUI_LC123_nodes",
+    "url": "https://github.com/lonecatone23/ComfyUI_LC123_nodes.git"
+  },
+  {
+    "dir": "ComfyUI_LC_AV_nodes",
+    "url": "https://github.com/lonecatone23/ComfyUI_LC_AV_nodes.git"
+  },
+  {
+    "dir": "ComfyUI_LC_Vision_nodes",
+    "url": "https://github.com/lonecatone23/ComfyUI_LC_Vision_nodes.git"
+  },
+  {
+    "dir": "ComfyUI_MiniMaxH3_Director",
+    "url": "https://github.com/AIMixer/ComfyUI_MiniMaxH3_Director.git"
+  },
+  {
+    "dir": "ComfyUI_StringOps",
+    "url": "https://github.com/MeeeyoAI/ComfyUI_StringOps.git"
+  },
+  {
+    "dir": "ComfyUI_Swwan",
+    "url": "https://github.com/aining2022/ComfyUI_Swwan.git"
+  },
+  {
+    "dir": "ComfyUI_essentials",
+    "url": "https://github.com/cubiq/ComfyUI_essentials.git"
+  },
+  {
+    "dir": "Comfyui_Minimax_h3_latent_Upscaler",
+    "url": "https://github.com/LBH-123-AI/Comfyui_Minimax_h3_latent_Upscaler.git"
+  },
+  {
+    "dir": "Goohai-MiniMax-H3_Integration",
+    "url": "https://github.com/goohai/Goohai-MiniMax-H3_Integration.git"
+  },
+  {
+    "dir": "Goohaitools-comfyui3",
+    "url": "https://github.com/goohai/Goohaitools-comfyui.git"
+  },
+  {
+    "dir": "comfyui-minimax-h3-audio-T8",
+    "url": "https://github.com/T8mars/comfyui-minimax-h3-audio-T8.git"
+  },
+  {
+    "dir": "comfyui-minimax-h3-prompt-enhancer-T8",
+    "url": "https://github.com/T8mars/comfyui-minimax-h3-prompt-enhancer-T8.git"
+  },
+  {
+    "dir": "comfyui-various",
+    "url": "https://github.com/jamesWalker55/comfyui-various.git"
+  },
+  {
+    "dir": "comfyui_controlnet_aux",
+    "url": "https://github.com/Fannovel16/comfyui_controlnet_aux.git"
+  },
+  {
+    "dir": "moss-image",
+    "url": "https://github.com/OpenMOSS/MOSS-Image.git"
+  },
+  {
+    "dir": "rgthree-comfy",
+    "url": "https://github.com/rgthree/rgthree-comfy.git"
+  },
+  {
+    "dir": "selflift-Avatar",
+    "url": "https://github.com/slmonker/selflift-Avatar.git"
+  }
+]
