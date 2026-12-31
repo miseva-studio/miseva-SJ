@@ -385,16 +385,188 @@ async def _ordered_pkg_sources(pkg_url, ph):
     return ordered, info, best
 
 
+_UPDATE_PROG_FILE = "/tmp/aistudio_update_progress.json"
+_BOOT_TS = time.time()
+_UPDATE_JOB = {"running": False}
+
+
+def _prog_write(**kw):
+    try:
+        base = {}
+        if os.path.isfile(_UPDATE_PROG_FILE):
+            try:
+                base = json.load(open(_UPDATE_PROG_FILE, encoding="utf-8")) or {}
+            except Exception:
+                base = {}
+        base.update(kw)
+        base["ts"] = int(time.time() * 1000)
+        t = _UPDATE_PROG_FILE + ".tmp"
+        with open(t, "w", encoding="utf-8") as f:
+            json.dump(base, f, ensure_ascii=False)
+        os.replace(t, _UPDATE_PROG_FILE)
+    except Exception:
+        pass
+
+
+@router.get("/api/update/progress")
+def update_progress():
+    try:
+        if os.path.isfile(_UPDATE_PROG_FILE):
+            d = json.load(open(_UPDATE_PROG_FILE, encoding="utf-8"))
+            if isinstance(d, dict):
+                if d.get("phase") == "restart" and os.path.getmtime(_UPDATE_PROG_FILE) < _BOOT_TS:
+                    return {"active": False, "phase": "done", "percent": 100, "msg": "升级完成，已运行新版本"}
+                return d
+    except Exception:
+        pass
+    return {"active": False, "phase": "idle", "percent": 0, "msg": ""}
+
+
+def _download_parts_sync(order_urls, pkg_url, expect_size, tmp_out):
+    """多源 Range 分块并发下载：失败分段自动换源重试，实时写进度文件。失败抛异常回退单流。"""
+    import concurrent.futures
+
+    cands = []
+    seen = set()
+    for nm, u in order_urls:
+        if u and u not in seen:
+            seen.add(u)
+            cands.append((nm, u))
+    for nm, u in _mirror_candidates(pkg_url):
+        if u and u not in seen:
+            seen.add(u)
+            cands.append((nm, u))
+    if pkg_url not in seen:
+        cands.append(("direct", pkg_url))
+
+    range_sources = []
+    total = expect_size or 0
+    for nm, u in cands:
+        if len(range_sources) >= 6:
+            break
+        try:
+            with httpx.Client(timeout=httpx.Timeout(8.0, read=8.0), follow_redirects=True) as client:
+                with client.stream("GET", u, headers={"Range": "bytes=0-2047"}) as r:
+                    if r.status_code == 206:
+                        cr = r.headers.get("content-range") or ""
+                        if "/" in cr and not total:
+                            try:
+                                total = int(cr.split("/")[-1])
+                            except Exception:
+                                pass
+                        cnt = 0
+                        for _ch in r.iter_bytes():
+                            cnt += len(_ch)
+                            if cnt >= 2048:
+                                break
+                        if cnt > 0:
+                            range_sources.append((nm, u))
+        except Exception:
+            continue
+
+    if not range_sources or total < 4 * 1024 * 1024:
+        raise RuntimeError("可用分块源不足，转单流下载")
+
+    import tempfile
+    part_dir = tempfile.mkdtemp(prefix="aistudio_parts_")
+    CHUNK = 2 * 1024 * 1024
+    tasks = []
+    pos = 0
+    idx = 0
+    while pos < total:
+        end = min(total, pos + CHUNK) - 1
+        tasks.append((idx, pos, end))
+        pos = end + 1
+        idx += 1
+
+    done_lock = threading.Lock()
+    done_bytes = [0]
+    finished_parts = [0]
+
+    def fetch_part(t):
+        i, s, e = t
+        want = e - s + 1
+        pf = os.path.join(part_dir, "part_%05d" % i)
+        max_tries = max(12, len(range_sources) * 3)
+        last_err = ""
+        for attempt in range(max_tries):
+            nm, u = range_sources[(i + attempt) % len(range_sources)]
+            try:
+                got = 0
+                with httpx.Client(timeout=httpx.Timeout(10.0, read=14.0), follow_redirects=True) as client:
+                    with client.stream("GET", u, headers={"Range": "bytes=%d-%d" % (s, e)}) as r:
+                        if r.status_code != 206:
+                            raise RuntimeError("HTTP %d" % r.status_code)
+                        with open(pf, "wb") as f:
+                            for ch in r.iter_bytes():
+                                f.write(ch)
+                                got += len(ch)
+                                if got > want + 65536:
+                                    raise RuntimeError("分段大小异常")
+                if got != want:
+                    raise RuntimeError("分段字节不符 %d/%d" % (got, want))
+                with done_lock:
+                    done_bytes[0] += got
+                    finished_parts[0] += 1
+                    pct = min(84, 5 + int(done_bytes[0] * 80 / max(total, 1)))
+                    _prog_write(active=True, phase="download", percent=pct,
+                                downloaded=done_bytes[0], total=total,
+                                source=nm, msg="多源并发下载升级包（%d/%d 分段）" % (finished_parts[0], len(tasks)))
+                return pf
+            except Exception as ex:
+                last_err = str(ex)[:80]
+                try:
+                    if os.path.exists(pf):
+                        os.remove(pf)
+                except Exception:
+                    pass
+                time.sleep(0.6)
+        raise RuntimeError("分段 %d 下载失败：%s" % (i, last_err))
+
+    try:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
+            futs = [ex.submit(fetch_part, t) for t in tasks]
+            for f in futs:
+                f.result()
+        _prog_write(active=True, phase="verify", percent=86, msg="分段合并完成，正在校验 sha256…")
+        with open(tmp_out, "wb") as out:
+            for t in sorted(tasks, key=lambda x: x[0]):
+                pf = os.path.join(part_dir, "part_%05d" % t[0])
+                with open(pf, "rb") as inf:
+                    shutil.copyfileobj(inf, out, 1024 * 512)
+        return {"mode": "parallel", "size": total}
+    finally:
+        shutil.rmtree(part_dir, ignore_errors=True)
+
+
 @router.post("/api/update/apply")
 async def update_apply(req: Request):
+    if _UPDATE_JOB["running"]:
+        return {"ok": True, "started": False, "running": True, "msg": "升级任务正在后台执行"}
+    _UPDATE_JOB["running"] = True
+    asyncio.create_task(_run_update_job())
+    return {"ok": True, "started": True, "running": True}
+
+
+async def _run_update_job():
+    try:
+        return await _update_apply_impl()
+    except HTTPException as e:
+        _prog_write(active=False, phase="error", percent=0, error=str(e.detail), msg="升级失败")
+        return {"ok": False, "error": str(e.detail)}
+    except Exception as e:
+        _prog_write(active=False, phase="error", percent=0, error=str(e)[:200], msg="升级失败")
+        return {"ok": False, "error": str(e)[:200]}
+    finally:
+        _UPDATE_JOB["running"] = False
+
+
+async def _update_apply_impl():
     app_s = db.get_setting("app", {}) or {}
     cur = app_s.get("version") or "0.1.0"
     from urllib.parse import urlparse
-    try:
-        b = await req.json()
-    except Exception:
-        b = {}
-    b = b if isinstance(b, dict) else {}
+    b = {}
+    _prog_write(active=True, phase="prepare", percent=2, downloaded=0, total=0, msg="正在解析更新清单并测速…")
     try:
         res = await _resolve_update(app_s, explicit_url=str(b.get("manifest") or ""))
     except Exception as e:
@@ -432,35 +604,51 @@ async def update_apply(req: Request):
         if pu.scheme != "https" or (ph not in _UPDATE_TRUSTED_HOSTS and ph != mh2):
             raise HTTPException(400, "清单中的升级包地址不受信任")
         order, pkg_sources, pkg_best = await _ordered_pkg_sources(pkg, ph)
+        _prog_write(active=True, phase="download", percent=4, downloaded=0, total=int(mm.get("size") or 0), msg="多源测速完成，启动并发分段下载…")
+        try:
+            await asyncio.to_thread(_download_parts_sync, order, pkg, int(mm.get("size") or 0), tmp)
+            used_src = "parallel-multi"
+        except Exception as _pe:
+            pass
         last_err = ""
         used_src = ""
         dl_ms = 0
-        for nm, u in order:
-            try:
-                total = 0
-                t0 = time.time()
-                async with httpx.AsyncClient(timeout=180, follow_redirects=True) as client:
-                    async with client.stream("GET", u) as r:
-                        if r.status_code >= 400:
-                            raise RuntimeError("HTTP %d" % r.status_code)
-                        with open(tmp, "wb") as f:
-                            async for chunk in r.aiter_bytes():
-                                total += len(chunk)
-                                if total > 200 * 1024 * 1024:
-                                    raise RuntimeError("升级包过大")
-                                if time.time() - t0 > 150 and total < 27 * 1024 * 1024:
-                                    raise RuntimeError("当前源下载过慢（150秒未完成），自动切换其他源")
-                                f.write(chunk)
-                h = await asyncio.to_thread(_sha256_file, tmp)
-                if h.lower() != sha_req:
-                    raise RuntimeError("升级包 sha256 与官方清单不一致")
-                used_src = nm
-                dl_ms = int((time.time() - t0) * 1000)
-                break
-            except Exception as e:
-                last_err = (str(e)[:140] or e.__class__.__name__)
-                try: os.remove(tmp)
-                except Exception: pass
+        if not used_src:
+            for nm, u in order:
+                try:
+                    total = 0
+                    t0 = time.time()
+                    _prog_write(active=True, phase="download", percent=5, downloaded=0, total=int(mm.get("size") or 0), source=nm, msg="单流下载升级包中…")
+                    last_w = [time.time(), 0]
+                    exp_sz = int(mm.get("size") or 0)
+                    async with httpx.AsyncClient(timeout=180, follow_redirects=True) as client:
+                        async with client.stream("GET", u) as r:
+                            if r.status_code >= 400:
+                                raise RuntimeError("HTTP %d" % r.status_code)
+                            if not exp_sz:
+                                try: exp_sz = int(r.headers.get("content-length") or 0)
+                                except Exception: exp_sz = 0
+                            with open(tmp, "wb") as f:
+                                async for chunk in r.aiter_bytes():
+                                    total += len(chunk)
+                                    if total - last_w[1] >= 262144 or time.time() - last_w[0] >= 2:
+                                        last_w[0] = time.time(); last_w[1] = total
+                                        _prog_write(active=True, phase="download", percent=(min(84, 5 + int(total * 80 / exp_sz)) if exp_sz else 15), downloaded=total, total=exp_sz, source=nm, msg="下载升级包中（%s）" % nm)
+                                    if total > 200 * 1024 * 1024:
+                                        raise RuntimeError("升级包过大")
+                                    if time.time() - t0 > 150 and total < 27 * 1024 * 1024:
+                                        raise RuntimeError("当前源下载过慢（150秒未完成），自动切换其他源")
+                                    f.write(chunk)
+                    h = await asyncio.to_thread(_sha256_file, tmp)
+                    if h.lower() != sha_req:
+                        raise RuntimeError("升级包 sha256 与官方清单不一致")
+                    used_src = nm
+                    dl_ms = int((time.time() - t0) * 1000)
+                    break
+                except Exception as e:
+                    last_err = (str(e)[:140] or e.__class__.__name__)
+                    try: os.remove(tmp)
+                    except Exception: pass
         if not used_src:
             if last_err.startswith("升级包 sha256"):
                 raise HTTPException(400, "升级包校验失败：%s（已尝试 %d 个源）" % (last_err, len(order)))
@@ -481,6 +669,7 @@ async def update_apply(req: Request):
         raise
     except Exception:
         pass
+    _prog_write(active=True, phase="extract", percent=90, msg="校验通过，正在备份并安装新版本…")
     backup_id = ""
     try:
         from .. import backup as _upbk
@@ -515,11 +704,14 @@ async def update_apply(req: Request):
     a["update_history"] = hist[:30]
     a["version"] = latest
     db.set_setting("app", a)
+    _prog_write(active=True, phase="restart", percent=100, msg="安装完成，服务正在重启…")
     threading.Timer(1.2, lambda: os._exit(0)).start()
     return {"ok": True, "changed": True, "version": latest, "restarting": True, "source": res.get("source") or "",
             "download_source": (used_src if res.get("source") != "public" else "public"),
             "download_sources": pkg_sources if res.get("source") != "public" else [], "download_ms": dl_ms if res.get("source") != "public" else 0,
             "history": hist[:30]}
+
+
 
 
 # ---------------- system status / control ----------------

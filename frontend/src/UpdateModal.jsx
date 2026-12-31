@@ -25,6 +25,8 @@ export default function UpdateModal({ open, onClose, upd, setUpd, settings }) {
   const [tab, setTab] = useState('app')
   const [busy, setBusy] = useState('')
   const [msg, setMsg] = useState('')
+  const [prog, setProg] = useState(null)
+  const progTimer = useRef(null)
   const [cvers, setCvers] = useState([])
   const [ccur, setCcur] = useState('')
   const [cbusy, setCbusy] = useState('')
@@ -40,8 +42,14 @@ export default function UpdateModal({ open, onClose, upd, setUpd, settings }) {
   useEffect(() => { aliveRef.current = true; return () => { aliveRef.current = false } }, [])
 
   useEffect(() => {
-    if (!open) return
+    if (!open) {
+      if (progTimer.current) { clearInterval(progTimer.current); progTimer.current = null }
+      return
+    }
     setMsg(''); setBusy(''); setTab('app'); setCmsg(''); setCbusy(''); setInstall(null); setOfAll(false)
+    get('/api/update/progress').then(p => {
+      if (p && p.active && p.phase !== 'idle') startProgWatch(false)
+    }).catch(() => {})
   }, [open])
 
   const loadVersions = async () => {
@@ -101,20 +109,57 @@ export default function UpdateModal({ open, onClose, upd, setUpd, settings }) {
     try { const d = await get('/api/update/check?force=1'); setUpd(d) } catch (e) { setMsg('检查失败：' + e.message) }
     setBusy('')
   }
+  const startProgWatch = (fromClick = true) => {
+    if (progTimer.current) clearInterval(progTimer.current)
+    setBusy('apply')
+    if (fromClick) { setMsg(''); setProg({ active: true, phase: 'prepare', percent: 1, downloaded: 0, total: 0, msg: '正在启动升级任务…' }) }
+    let lastBytes = 0, lastTime = Date.now(), speed = 0
+    progTimer.current = setInterval(async () => {
+      try {
+        const p = await get('/api/update/progress')
+        if (!aliveRef.current) return
+        const now = Date.now()
+        if (p.phase === 'download' && p.downloaded >= lastBytes) {
+          const dt = (now - lastTime) / 1000
+          if (dt >= 1) { speed = (p.downloaded - lastBytes) / dt; lastBytes = p.downloaded; lastTime = now }
+        }
+        const pct = Math.min(100, Math.max(0, Math.round(p.percent || 0)))
+        setProg({ ...p, percent: pct, _speed: speed })
+        if (p.phase === 'restart' && (p.percent || 0) >= 100) {
+          clearInterval(progTimer.current); progTimer.current = null
+          setMsg('文件安装完成，服务正在重启并同步环境，请稍候…')
+          await sleep(2500)
+          for (let i = 0; i < 90; i++) {
+            if (!aliveRef.current) return
+            try { const x = await fetch('/api/health', { cache: 'no-store' }); if (x.ok) { location.reload(); return } } catch (e) {}
+            await sleep(1000)
+          }
+          setBusy(''); setProg(null)
+        } else if (p.phase === 'error' || (p.phase === 'done' && !p.active)) {
+          clearInterval(progTimer.current); progTimer.current = null
+          setBusy('')
+          if (p.phase === 'error') {
+            setMsg(p.error || '升级失败')
+            setProg(null)
+          } else {
+            setProg({ active: false, percent: 100, phase: 'done', msg: '升级完成' })
+            await sleep(1500)
+            location.reload()
+          }
+        }
+      } catch (e) {}
+    }, 1000)
+  }
+
   const apply = async () => {
     if (busy || !hasUpd) return
-    if (!(await uiConfirm(`升级到 v${upd.latest}？将自动选择最快的可用更新源，升级完成后服务会自动重启。`))) return
-    setBusy('apply'); setMsg('正在探测更新源并下载升级包…')
+    if (!(await uiConfirm(`升级到 v${upd.latest}？将采用多源并发加速下载并显示实时进度，完成后服务会自动重启。`))) return
+    setBusy('apply'); setMsg('')
+    setProg({ active: true, phase: 'prepare', percent: 1, downloaded: 0, total: 0, msg: '正在启动升级任务…' })
     try {
-      const r = await post('/api/update/apply', {})
-      setMsg('升级完成，服务正在重启…')
-      await sleep(1800)
-      for (let i = 0; i < 90; i++) {
-        await sleep(1000)
-        try { const x = await fetch('/api/health', { cache: 'no-store' }); if (x.ok) break } catch (e) {}
-      }
-      location.reload()
-    } catch (e) { setMsg('升级失败：' + e.message); setBusy('') }
+      await post('/api/update/apply', {})
+      startProgWatch(true)
+    } catch (e) { setMsg('升级启动失败：' + e.message); setBusy(''); setProg(null) }
   }
 
   const waitSwitch = async (v) => {
@@ -222,6 +267,21 @@ export default function UpdateModal({ open, onClose, upd, setUpd, settings }) {
                 <button className="upd-btn primary" onClick={apply} disabled={!!busy || !hasUpd}>{busy === 'apply' ? '升级中…' : '立即升级'}</button>
               </div>
             </div>
+            {prog && (prog.active || busy === 'apply') && (
+              <div className="upd-section" style={{ marginTop: 10, padding: 12 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, fontSize: 13 }}>
+                  <span>{prog.msg || '处理中…'}</span>
+                  <span style={{ fontSize: 15, color: '#38bdf8' }}>{prog.percent || 0}%</span>
+                </div>
+                <div style={{ width: '100%', height: 8, borderRadius: 999, background: 'rgba(127,147,179,0.2)', overflow: 'hidden' }}>
+                  <div style={{ width: `${Math.min(100, Math.max(0, prog.percent || 0))}%`, height: '100%', borderRadius: 999, background: 'linear-gradient(90deg, #3b82f6, #22d3ee)', transition: 'width 0.4s ease' }} />
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 8, fontSize: 12, opacity: 0.85 }}>
+                  <span>{prog.total ? `${(prog.downloaded / 1048576).toFixed(1)} MB / ${(prog.total / 1048576).toFixed(1)} MB` : ''}</span>
+                  <span>{prog.phase === 'download' && prog._speed > 0 ? (prog._speed >= 1048576 ? `${(prog._speed / 1048576).toFixed(2)} MB/s` : `${(prog._speed / 1024).toFixed(0)} KB/s`) : ''}</span>
+                </div>
+              </div>
+            )}
             {msg && <div className="upd-msg">{msg}</div>}
 
             {hasUpd && (
