@@ -704,14 +704,14 @@ async def _update_apply_impl(force_run: bool = False):
                             with open(tmp, "wb") as f:
                                 async for chunk in r.aiter_bytes():
                                     total += len(chunk)
+                                    _cp = min(84, 5 + int(total * 80 / exp_sz)) if exp_sz else 15
                                     if total - last_w[1] >= 262144 or time.time() - last_w[0] >= 2:
                                         last_w[0] = time.time(); last_w[1] = total
-                                        _cp = min(84, 5 + int(total * 80 / exp_sz)) if exp_sz else 15
-                                    try:
-                                        _cur_p = json.load(open(_UPDATE_PROG_FILE, encoding="utf-8")).get("percent", 0) or 0
-                                        if _cp < _cur_p: _cp = _cur_p
-                                    except Exception: pass
-                                    _prog_write(active=True, phase="download", percent=_cp, downloaded=total, total=exp_sz, source=nm, msg="单流续速下载升级包中（%s）" % nm)
+                                        try:
+                                            _cur_p = json.load(open(_UPDATE_PROG_FILE, encoding="utf-8")).get("percent", 0) or 0
+                                            if _cp < _cur_p: _cp = _cur_p
+                                        except Exception: pass
+                                        _prog_write(active=True, phase="download", percent=_cp, downloaded=total, total=exp_sz, source=nm, msg="单流续速下载升级包中（%s）" % nm)
                                     if total > 200 * 1024 * 1024:
                                         raise RuntimeError("升级包过大")
                                     if time.time() - t0 > 150 and total < 27 * 1024 * 1024:
