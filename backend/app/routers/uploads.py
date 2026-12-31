@@ -12,30 +12,24 @@ router = APIRouter()
 # ---------------- script document upload ----------------
 @router.post("/api/uploads/script")
 async def upload_script_file(file: UploadFile = File(...)):
+    from ..doc_text import _extract_docx_text, _extract_doc_text
+    from ..ep_split import split_episodes_by_headings
     raw = await file.read()
-    if len(raw) > 8 * 1024 * 1024:
-        raise HTTPException(400, "文件过大（最大 8MB）")
+    if len(raw) > 12 * 1024 * 1024:
+        raise HTTPException(400, "文件过大（最大 12MB）")
     name = file.filename or "script.txt"
     ext = name.rsplit(".", 1)[-1].lower() if "." in name else "txt"
     text = ""
     if ext == "docx":
         try:
-            import io as _io, zipfile
-            from xml.etree import ElementTree as ET
-            with zipfile.ZipFile(_io.BytesIO(raw)) as z:
-                zi = z.getinfo("word/document.xml")
-                if zi.file_size > 40 * 1024 * 1024:
-                    raise HTTPException(400, "DOCX 内容过大")
-                xml = z.read("word/document.xml")
-            root = ET.fromstring(xml)
-            ns = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
-            paras = []
-            for pnode in root.iter(ns + "p"):
-                t = "".join(n.text or "" for n in pnode.iter(ns + "t"))
-                paras.append(t)
-            text = "\n".join(paras)
+            text = _extract_docx_text(raw)
         except Exception as e:
             raise HTTPException(400, "DOCX 解析失败：" + str(e)[:80])
+    elif ext == "doc":
+        try:
+            text = _extract_doc_text(raw)
+        except Exception as e:
+            raise HTTPException(400, "旧版 .doc 解析失败（" + str(e)[:60] + "），可在 Word/WPS 中另存为 .docx 或 .txt 后导入")
     elif ext in ("txt", "md", "markdown", "text", "fountain", "json"):
         for enc in ("utf-8-sig", "utf-8", "gb18030", "gbk", "utf-16"):
             try:
@@ -43,15 +37,18 @@ async def upload_script_file(file: UploadFile = File(...)):
                 break
             except Exception:
                 continue
-    elif ext == "doc":
-        raise HTTPException(400, "暂不支持旧版 .doc，请另存为 .docx 或 .txt 后再上传")
     else:
-        raise HTTPException(400, "仅支持 TXT / MD / DOCX 等文本剧本")
+        raise HTTPException(400, "仅支持 TXT / MD / DOC / DOCX 等文本剧本")
     text = text.replace("\r\n", "\n").replace("\r", "\n").strip()
     if not text:
         raise HTTPException(400, "文件内容为空")
     title = os.path.splitext(os.path.basename(name))[0][:60] or "导入剧本"
-    return {"title": title, "content": text[:500000], "chars": len(text), "filename": name}
+    eps = split_episodes_by_headings(text)
+    ep_out = [{"title": e["title"], "content": e["content"]} for e in eps]
+    return {
+        "title": title, "content": text[:500000], "chars": len(text), "filename": name,
+        "episodes": ep_out, "episode_count": len(ep_out),
+    }
 
 
 UPLOAD_DIR = os.path.join(cfg.ASSET_DIR, "uploads")

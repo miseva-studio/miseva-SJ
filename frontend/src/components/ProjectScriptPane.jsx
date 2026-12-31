@@ -20,7 +20,7 @@ export default function ProjectScriptPane(P) {
           <div className="psys-empty-d">可以新建一集剧本、上传现成剧本，或在右侧和短剧助手聊聊，从一个点子开始。</div>
           <div className="psys-empty-actions">
             <button className="psys-parse-btn" onClick={createScript}>＋ 新建第 1 集</button>
-            <button className="psys-ghost-btn" disabled={uploading} onClick={() => upRef.current && upRef.current.click()}>{uploading ? '上传中…' : '⤒ 上传剧本（TXT / MD / DOCX）'}</button>
+            <button className="psys-ghost-btn" disabled={uploading} onClick={() => upRef.current && upRef.current.click()}>{uploading ? '上传中…' : '⤒ 上传剧本（TXT / MD / DOC / DOCX）'}</button>
           </div>
         </div>
       )

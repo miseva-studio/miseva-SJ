@@ -4,7 +4,7 @@ import { get } from '../api.js'
 /* 短剧工作室 · 弹层组：重新分集确认 / 分集提示条 / 删除确认 / 上传问题提示 / 剧本历史版本与差异对比 */
 export default function ScriptsModals(P) {
   const {
-    content, cur, delTarget, doRemove, doResplit, list, mergeDuplicates, notice, resplitAsk, resplitTip, resplitting,
+    content, cur, delTarget, doRemove, doResplit, list, mergeDuplicates, notice, resplitAsk, resplitTip, resplitting, importPreview, setImportPreview, importBusy, confirmImportSplit,
     setDelTarget, setNotice, setResplitAsk, setResplitTip,
     scriptHistOpen, setScriptHistOpen, scriptHistList, scriptHistBusy, restoreScriptHistory,
   } = P
@@ -147,6 +147,31 @@ export default function ScriptsModals(P) {
               </>
             )}
             <div className="scr-notice-btns"><button className="sbx-btn" onClick={() => setScriptHistOpen(false)}>关闭</button></div>
+          </div>
+        </div>
+      )}
+
+      {importPreview && (
+        <div className="scr-notice-mask" data-testid="import-split-modal" onClick={() => !importBusy && setImportPreview(null)}>
+          <div className="scr-notice" style={{ maxWidth: 600, width: '92vw', textAlign: 'left' }} onClick={e => e.stopPropagation()}>
+            <div className="scr-notice-t">识别到 {importPreview.episodes.length} 集剧本</div>
+            <div className="scr-notice-sub" style={{ marginTop: 8, lineHeight: 1.7 }}>
+              文件「{importPreview.filename}」共 {importPreview.chars} 字，已识别出 <b>{importPreview.episodes.length}</b> 个分集段落。
+              选择拆分导入会把每一集保存为独立剧本，<b>原文完整保留，不经 AI 总结改写</b>，也不会覆盖项目里已有的剧本。
+            </div>
+            <div style={{ marginTop: 12, maxHeight: 240, overflowY: 'auto', border: '1px solid rgba(148,163,184,.22)', borderRadius: 8, padding: '6px 10px', fontSize: 13, lineHeight: 1.8 }}>
+              {importPreview.episodes.map((ep, i) => (
+                <div key={i} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '3px 0', borderBottom: i < importPreview.episodes.length - 1 ? '1px solid rgba(148,163,184,.1)' : 'none' }}>
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{i + 1}. {ep.title}</span>
+                  <span style={{ opacity: .7, flexShrink: 0 }}>{String(ep.content || '').length} 字</span>
+                </div>
+              ))}
+            </div>
+            <div className="scr-notice-btns" style={{ marginTop: 16, display: 'flex', gap: 10, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+              <button className="sbx-btn" disabled={importBusy} onClick={() => setImportPreview(null)}>取消</button>
+              <button className="sbx-btn" data-testid="import-as-single-btn" disabled={importBusy} onClick={() => confirmImportSplit(true)}>{importBusy ? '导入中…' : '整份作为 1 集导入'}</button>
+              <button className="sbx-btn primary" data-testid="import-split-confirm-btn" disabled={importBusy} onClick={() => confirmImportSplit(false)}>{importBusy ? '导入中…' : `按 ${importPreview.episodes.length} 集拆分导入`}</button>
+            </div>
           </div>
         </div>
       )}

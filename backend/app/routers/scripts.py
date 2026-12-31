@@ -10,6 +10,7 @@ from typing import Optional
 from fastapi import APIRouter, HTTPException, Request
 
 from .. import db, kb_sync, llm, seg_archive, skill_engine, stale
+from ..ep_split import split_episodes_by_headings
 from ..common import _chk_cancel, _llm_done, _llm_fail, _llm_task, create_task, extract_json
 from ..rules import _preset_prompt, _rules
 from ..preset_engine import compose_prompt_context, check_text, shot_check_ctx
@@ -151,6 +152,47 @@ async def create_script(pid: str, req: Request):
     except Exception:
         pass
     return db.one("SELECT * FROM scripts WHERE id=?", (sid,))
+
+
+@router.post("/api/projects/{pid}/scripts/bulk-import")
+async def bulk_import_scripts(pid: str, req: Request):
+    b = await req.json()
+    if not db.one("SELECT id FROM projects WHERE id=?", (pid,)):
+        raise HTTPException(404, "项目不存在")
+    raw_eps = b.get("episodes") or []
+    if not isinstance(raw_eps, list) or not raw_eps:
+        raise HTTPException(400, "导入分集列表为空")
+    if len(raw_eps) > 300:
+        raise HTTPException(400, "单次最多导入 300 集，请分批导入")
+    cleaned = []
+    total_chars = 0
+    for i, e in enumerate(raw_eps):
+        if not isinstance(e, dict):
+            continue
+        c = str(e.get("content") or "").strip()
+        if not c:
+            continue
+        total_chars += len(c)
+        if total_chars > 600000:
+            raise HTTPException(400, "导入正文总量过大（超过 60 万字），请分批导入")
+        title = str(e.get("title") or "").strip() or f"第{i + 1}集"
+        cleaned.append((title[:80], c))
+    if not cleaned:
+        raise HTTPException(400, "导入的分集正文均为空")
+    out = []
+    now_t = db.now()
+    for title, content in cleaned:
+        sid = db.uid()
+        db.execute("INSERT INTO scripts(id,project_id,title,content,created_at,updated_at) VALUES(?,?,?,?,?,?)",
+                   (sid, pid, title, content, now_t, now_t))
+        try:
+            kb_sync.sync_script(sid)
+        except Exception:
+            pass
+        out.append(db.one("SELECT * FROM scripts WHERE id=?", (sid,)))
+        now_t += 0.001  # 保证 created_at 微差保持插入顺序
+    db.execute("UPDATE projects SET updated_at=? WHERE id=?", (db.now(), pid))
+    return {"ok": True, "count": len(out), "scripts": out}
 
 
 @router.get("/api/projects/{pid}/script-history")
@@ -464,11 +506,13 @@ async def check_script(pid: str, req: Request):
     return {"duplicates": dups, "issues": dups + check_issues, "check_issues": check_issues, "repeated": repeated, "repeated_samples": samples, "chars": len(text)}
 
 
-RESPLIT_SYSTEM = """你是短剧编剧与分集编辑。用户给出的一部分短剧剧本（可能混有重复内容、重复分集或上传错集）。
-请按剧情节奏整理并分集：去除重复段落与重复剧情，保留本段全部关键剧情、对白、人物和场景，不遗漏内容。
+RESPLIT_SYSTEM = """你是短剧剧本的分集整理助手。用户给出一份剧本（可能混有重复段落、重复分集，或分集标题不规范）。
+请只做「分集切分与去重整理」，严禁缩写、概括或改写原文正文：
+- 保留本段全部剧情、场景、动作与人物对白，正文长度以原文为准（原文多少字就保留多少字），绝不把多集剧情压缩成摘要；
+- 若原文中已有明确的「第N集」分集标题，必须按原标题边界切分，一集标题对应一集，不要合并，也不要把单集正文压短；
+- 若原文确实没有分集标记，才按剧情场景转换的自然节点切分。
 严格只输出 JSON，不要任何解释，不要 markdown，格式：
-{"episodes":[{"title":"第1集 简短标题","content":"这一集完整剧本正文"}]}
-每集正文 300-1500 字；如果本段内容较短就只输出 1 集，内容较长可拆成多集。"""
+{"episodes":[{"title":"第1集 简短标题","content":"这一集完整剧本原文"}]}"""
 
 
 def _script_chunks(text: str, size: int = 9000):
@@ -489,42 +533,7 @@ _CN_NUM = "0-9一二三四五六七八九十百千零两"
 
 
 def _split_by_headings(text: str):
-    lines = text.split("\n")
-    def find(pat):
-        return [(i, re.match(pat, l)) for i, l in enumerate(lines) if re.match(pat, l)]
-    md_hits = find(r"^\s*#{1,4}\s*第\s*([" + _CN_NUM + r"]+)\s*集\s*[｜|：:\-—]?\s*(.*)$")
-    plain_hits = [(i, m) for i, m in find(r"^\s*第\s*([" + _CN_NUM + r"]+)\s*集\s*(?:[：:、.．\-—|｜]\s*)?(.{0,30})$") if len(lines[i].strip()) <= 44]
-    if len(md_hits) >= 2:
-        hits = md_hits
-    elif len(plain_hits) >= 2:
-        hits = plain_hits
-    else:
-        return []
-    eps = []
-    for hi, (idx, m) in enumerate(hits):
-        end = hits[hi + 1][0] if hi + 1 < len(hits) else len(lines)
-        num = m.group(1)
-        name = (m.group(2) or "").strip().strip("｜|:：-— ")
-        name = re.sub(r"^第\s*[" + _CN_NUM + r"]+\s*集\s*[：:｜|\-—]?\s*", "", name).strip()
-        body_lines = []
-        for l in lines[idx + 1:end]:
-            if re.match(r"^\s*第\s*[" + _CN_NUM + r"]+\s*集\s*[：:]\s*第\s*[" + _CN_NUM + r"]+\s*集\s*$", l):
-                continue
-            body_lines.append(l)
-        body = "\n".join(body_lines).strip()
-        if not body:
-            continue
-        title = (f"第{num}集" + (f" {name}" if name else ""))[:80]
-        eps.append({"num": num, "title": title, "content": body})
-    merged, order = {}, []
-    for e in eps:
-        k = e["num"]
-        if k not in merged:
-            merged[k] = e
-            order.append(k)
-        elif len(e["content"]) > len(merged[k]["content"]):
-            merged[k] = e
-    return [merged[k] for k in order]
+    return split_episodes_by_headings(text)
 
 
 @router.post("/api/projects/{pid}/scripts/resplit")
@@ -564,7 +573,7 @@ async def resplit_scripts(pid: str, req: Request):
             eps, last_err = [], ""
             for attempt in range(2):
                 try:
-                    text = await skill_engine.run_once(provider, model, msgs, _sk_rs, temperature=0.4, max_tokens=8000 if attempt == 0 else 4096)
+                    text = await skill_engine.run_once(provider, model, msgs, _sk_rs, temperature=0.4, max_tokens=12000 if attempt == 0 else 10000)
                     data = extract_json(text)
                     eps = [e for e in (data.get("episodes") or []) if isinstance(e, dict) and (e.get("content") or "").strip()]
                     if eps:

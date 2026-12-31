@@ -28,7 +28,7 @@ export default function ProjectSystem({ pid, project, settings, now, query }) {
   } = sys
   return (
     <div className="psys">
-      <input ref={upRef} type="file" accept=".txt,.md,.markdown,.docx,.text,.fountain" style={{ display: 'none' }} onChange={onUploadScript} />
+      <input ref={upRef} type="file" accept=".txt,.md,.markdown,.doc,.docx,.text,.fountain" style={{ display: 'none' }} onChange={onUploadScript} />
       {/* 图标导航栏 */}
       <ProjectRail {...railP} pid={pid} onDelivery={() => setDcOpen(true)} />
 

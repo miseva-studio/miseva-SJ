@@ -460,7 +460,7 @@ export default function NewProjectWizard({ open, onClose, onCreated }) {
                   {busy === 'doc' ? '正在解析文档…' : '选择剧本文件'}
                 </button>
                 <span className="npw-hint">TXT / MD / DOCX，最大 8 MB</span>
-                <input ref={docRef} type="file" accept=".txt,.md,.markdown,.docx,.text,.fountain" style={{ display: 'none' }} onChange={onPickDoc} />
+                <input ref={docRef} type="file" accept=".txt,.md,.markdown,.doc,.docx,.text,.fountain" style={{ display: 'none' }} onChange={onPickDoc} />
               </div>
               <div className="npw-field">
                 <label className="npw-lb">或直接粘贴原文</label>

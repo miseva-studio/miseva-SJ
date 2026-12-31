@@ -46,6 +46,8 @@ export default function useScriptsStudio({ pid, now, query, settings }) {
   const [linkTip, setLinkTip] = useState('')
   const [plan, setPlan] = useState('')
   const [uploading, setUploading] = useState(false)
+  const [importPreview, setImportPreview] = useState(null)
+  const [importBusy, setImportBusy] = useState(false)
   const [flow, setFlow] = useState({ uploaded: '', parsed: false, shots: 0, done: 0 })
   const [delTarget, setDelTarget] = useState(null)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -341,7 +343,32 @@ export default function useScriptsStudio({ pid, now, query, settings }) {
     if (now) now()
   }
 
-  /* ---------- 上传剧本 ---------- */
+  /* ---------- 上传剧本（支持多集自动识别拆分） ---------- */
+  const commitSingleUpload = async (j, filename) => {
+    let target = (cur && !cur.__draft) ? cur : null   // fix-F7: 草稿不能 PATCH
+    if (!target || content.trim()) {
+      const upTitle = epTitle((list || []).length + 1, j.title || filename)
+      target = await post(`/api/projects/${pid}/scripts`, { title: upTitle, content: j.content })
+    } else {
+      const curIdx = (list || []).findIndex(x => cur && x.id === cur.id)
+      target = await patch('/api/scripts/' + cur.id, { title: epTitle(curIdx >= 0 ? curIdx + 1 : 1, j.title || cur.title), content: j.content })
+    }
+    curRef.current = target
+    setCur(target); setTitle(target.title || ''); setContent(target.content || '')
+    setTab('script'); setFlow({ uploaded: j.filename || filename, parsed: false, shots: 0, done: 0 })
+    setMsg(`已上传「${j.filename || filename}」· ${j.chars} 字（作为 1 集导入），下一步点「一键解析剧本」`)
+    await load()
+    await loadProjectData()
+    if (settings?.rules?.auto_check_upload !== false) {
+      try {
+        const ck = await post(`/api/projects/${pid}/scripts/check`, { script_id: target.id, content: j.content })
+        if ((ck.duplicates || []).length || ck.repeated || (ck.check_issues || []).length) {
+          setNotice({ filename: j.filename || filename, content: j.content, targetId: target.id, title: target.title || '', dups: ck.duplicates || [], repeated: ck.repeated || 0, samples: ck.repeated_samples || [], checkIssues: ck.check_issues || [] })
+        }
+      } catch (e) {}
+    }
+  }
+
   const onPickFile = async (e) => {
     const f = e.target.files && e.target.files[0]
     e.target.value = ''
@@ -354,33 +381,54 @@ export default function useScriptsStudio({ pid, now, query, settings }) {
       const j = await r.json()
       if (!r.ok) throw new Error(j.detail || '上传失败')
       if (!String(j.content || '').trim()) throw new Error('文件里没有文字内容')
-      let target = (cur && !cur.__draft) ? cur : null   // fix-F7: 草稿不能 PATCH
-      if (!target || content.trim()) {
-        const upTitle = epTitle((list || []).length + 1, j.title || f.name)
-        target = await post(`/api/projects/${pid}/scripts`, { title: upTitle, content: j.content })
-      } else {
-        const curIdx = (list || []).findIndex(x => cur && x.id === cur.id)
-        target = await patch('/api/scripts/' + cur.id, { title: epTitle(curIdx >= 0 ? curIdx + 1 : 1, j.title || cur.title), content: j.content })
+      const eps = Array.isArray(j.episodes) ? j.episodes.filter(x => x && String(x.content || '').trim()) : []
+      if (eps.length >= 2) {
+        setImportPreview({ filename: j.filename || f.name, title: j.title || f.name, chars: j.chars || j.content.length, content: j.content, episodes: eps })
+        setMsg(`已解析「${j.filename || f.name}」：识别到 ${eps.length} 个分集，请选择导入方式`)
+        setUploading(false)
+        return
       }
-      curRef.current = target
-      setCur(target); setTitle(target.title || ''); setContent(target.content || '')
-      setTab('script'); setFlow({ uploaded: j.filename || f.name, parsed: false, shots: 0, done: 0 })
-      setMsg(`已上传「${j.filename || f.name}」· ${j.chars} 字，下一步点「一键解析剧本」`)
-      await load()
-      await loadProjectData()
-      if (settings?.rules?.auto_check_upload !== false) {
-        try {
-          const ck = await post(`/api/projects/${pid}/scripts/check`, { script_id: target.id, content: j.content })
-          if ((ck.duplicates || []).length || ck.repeated || (ck.check_issues || []).length) {
-            setNotice({ filename: j.filename || f.name, content: j.content, targetId: target.id, title: target.title || '', dups: ck.duplicates || [], repeated: ck.repeated || 0, samples: ck.repeated_samples || [], checkIssues: ck.check_issues || [] })
-          }
-        } catch (e) {}
-      }
+      await commitSingleUpload(j, f.name)
       if (now) now()
     } catch (err) {
       setMsg('上传失败：' + (err.message || err))
     }
     setUploading(false)
+  }
+
+  const confirmImportSplit = async (asSingle) => {
+    const pv = importPreview
+    if (!pv || importBusy) return
+    setImportBusy(true)
+    try {
+      if (asSingle) {
+        await commitSingleUpload({ title: pv.title, content: pv.content, chars: pv.chars, filename: pv.filename }, pv.filename)
+      } else {
+        const r = await post(`/api/projects/${pid}/scripts/bulk-import`, { episodes: pv.episodes.map(x => ({ title: x.title, content: x.content })) })
+        const created = (r && r.scripts) || []
+        curRef.current = null
+        setCur(null)
+        await load()
+        await loadProjectData()
+        const first = created.find(x => !String(x.title || '').startsWith('故事简介')) || created[0]
+        if (first) {
+          curRef.current = first
+          setCur(first); setTitle(first.title || ''); setContent(first.content || '')
+        }
+        setTab('script')
+        setFlow({ uploaded: pv.filename, parsed: false, shots: 0, done: 0 })
+        const msg = `已按集导入 ${created.length} 集剧本（原文完整保留，未做 AI 总结缩写），当前打开：${first ? first.title : ''}`
+        setMsg(msg)
+        try { toast(msg) } catch (_) {}
+        touchCanvas()
+        if (now) now()
+      }
+      setImportPreview(null)
+    } catch (err) {
+      setMsg('导入失败：' + (err.message || err))
+      try { toast('导入失败：' + (err.message || err)) } catch (_) {}
+    }
+    setImportBusy(false)
   }
 
   /* ---------- 一键解析剧本 ---------- */
@@ -611,7 +659,7 @@ export default function useScriptsStudio({ pid, now, query, settings }) {
     list, cur, title, setTitle, content, setContent, msg, setMsg, busy, toCvBusy, tab, setTab, assets, plan, createNext,
     uploading, delTarget, setDelTarget, menuOpen, setMenuOpen, notice, setNotice, resplitting, resplitTip, setResplitTip,
     resplitAsk, setResplitAsk, fileRef, menuRef, open, save, create, askRemove, doRemove, doResplit, mergeDuplicates,
-    onPickFile, toStoryboard, toCanvas, applyDoctor, myShots, allShots: shots, doneShots, chars, hasCanvas, exportShots, flowSteps, loadProjectData, load,
+    onPickFile, toStoryboard, toCanvas, applyDoctor, myShots, allShots: shots, doneShots, chars, hasCanvas, exportShots, flowSteps, loadProjectData, load, importPreview, setImportPreview, importBusy, confirmImportSplit,
     kbInfo, loadKbInfo, askResplit, needContent,
     segments, linkMap, linkConfirmed, linkConfirmedByScript, linkBusy, linkTip, cycleLink, autoLinks, setAllLinks, confirmLinks, refreshLinks, seamDone,
     scriptHistOpen, setScriptHistOpen, scriptHistList, scriptHistBusy, openScriptHistory, restoreScriptHistory,

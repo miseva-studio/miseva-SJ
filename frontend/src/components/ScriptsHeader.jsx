@@ -47,7 +47,7 @@ export default function ScriptsHeader(P) {
       <button className={'sbx-btn scr-fs-btn' + (fs ? ' on' : '')} onClick={onToggleFs} title={fs ? '关闭全屏（Esc）' : '开启全屏'} aria-label={fs ? '关闭全屏' : '开启全屏'}>
         <span className="scr-fs-tx">{fs ? '关闭全屏' : '开启全屏'}</span>
       </button>
-      <input ref={fileRef} type="file" accept=".txt,.md,.markdown,.docx,.text,.fountain" style={{ display: 'none' }} onChange={onPickFile} />
+      <input ref={fileRef} type="file" accept=".txt,.md,.markdown,.doc,.docx,.text,.fountain" style={{ display: 'none' }} onChange={onPickFile} />
     </div>
   )
 }
