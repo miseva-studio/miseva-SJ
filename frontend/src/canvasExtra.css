@@ -1617,3 +1617,8 @@ body.light .cxe-ai-trace-t { color: #1e293b; }
 body.light .cxe-ai-step-tag { color: #4338ca; background: rgba(99,102,241,.12); }
 body.light .cxe-ai-step-s { color: #334155; }
 body.light .cxe-ai-trace-step.fail .cxe-ai-step-s { color: #dc2626; }
+
+/* 项目子菜单内联展开：项目名省略号截断，图钉按钮固定显示不被挤出 */
+.snav-sub-item { width: 100%; box-sizing: border-box; }
+.snav-sub-item .snav-sub-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.snav-sub-item .snav-pin { flex: none; margin-left: auto; }

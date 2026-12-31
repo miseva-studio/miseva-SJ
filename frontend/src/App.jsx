@@ -497,45 +497,29 @@ export default function App() {
           <div className="snav-group">
             <div className="snav-group-t">创作工具</div>
             <div className="snav-group-b">
-              <div className={'snav-expand' + (projOpen ? ' open' : '')}
-                onMouseEnter={(e) => {
-                  if (flyTimer.current) { clearTimeout(flyTimer.current); flyTimer.current = null }
-                  if (!mobileNav) {
-                    const r = e.currentTarget.getBoundingClientRect()
-                    const top = Math.max(8, Math.min(Math.round(r.top), Math.max(8, window.innerHeight - 280)))
-                    const left = Math.round(r.right + 10)
-                    setProjFly({ top, left })
-                  } else setProjFly(null)
-                  setProjOpen(true)
-                }}
-                onMouseLeave={() => {
-                  if (!mobileNav) {
-                    flyTimer.current = setTimeout(() => { setProjFly(null); setProjOpen(false); setShowNew(false) }, 220)
-                  } else { setProjOpen(false); setShowNew(false) }
-                }}>
-                <a className={'snav-item snav-proj' + (projOpen ? ' open' : '')} title="项目">
+              <div className={'snav-expand' + (projOpen ? ' open' : '')}>
+                <a className={'snav-item snav-proj' + (projOpen ? ' open' : '')} title="项目"
+                  onClick={() => {
+                    if (flyTimer.current) { clearTimeout(flyTimer.current); flyTimer.current = null }
+                    if (collapsed && !mobileNav) {
+                      setCollapsed(false)
+                      try { localStorage.setItem('aistudio_side_collapsed', '0') } catch (e) {}
+                    }
+                    setProjOpen(v => !v)
+                  }}>
                   <span className="snav-ic">▤</span><span className="snav-tx">项目</span><span className="snav-caret">▸</span>
                 </a>
-                {projOpen && !projFly && mobileNav && (
+                {projOpen && (
                   <div className="snav-sub">
                     {projects.length ? projects.map(p => (
-                      <div key={p.id} className={'snav-sub-item' + (p.pinned ? ' pinned' : '')} onClick={() => openProject(p.id)} title={p.name}>
-                        <span className="snav-sub-dot" />{p.name}
+                      <div key={p.id} className={'snav-sub-item' + (p.pinned ? ' pinned' : '') + (String(p.id) === String(pid || '') ? ' active' : '')} onClick={() => openProject(p.id)} title={p.name}>
+                        <span className="snav-sub-dot" /><span className="snav-sub-name">{p.name}</span>
                         <button className={'snav-pin' + (p.pinned ? ' on' : '')} title={p.pinned ? '取消置顶' : '置顶'} onClick={e => togglePin(e, p)}>
                           <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 17v5" /><path d="M9 10.8V4h6v6.8l2 2.2H7l2-2.2z" /></svg>
                         </button>
                       </div>
                     )) : <div className="snav-sub-empty">无项目</div>}
                     <button className="snav-new" onClick={openWizard}><span>＋</span>新建项目</button>
-                    {false && (
-                      <div className="new-proj">
-                        <input autoFocus placeholder="项目名称" value={newName}
-                          onChange={e => setNewName(e.target.value)} onKeyDown={e => e.key === 'Enter' && createProject()} />
-                        <button className="btn small primary" onClick={() => createProject()}>创建</button>
-                      </div>
-                    )}
-                  </div>
-                )}
               </div>
               {link('canvas', '画布', '❖')}
               {link('knowledge', '项目库', '📚')}
@@ -572,30 +556,6 @@ export default function App() {
         </div>
       </aside>
       {mobileNav && <div className="side-mask" onClick={() => setMobileNav(false)} />}
-      {projFly && projOpen && (
-        <div className="snav-fly" style={{ top: projFly.top, left: projFly.left }}
-          onMouseEnter={() => { if (flyTimer.current) { clearTimeout(flyTimer.current); flyTimer.current = null } }}
-          onMouseLeave={() => { setProjFly(null); setProjOpen(false); setShowNew(false) }}>
-          <div className="snav-fly-t">项目</div>
-          {projects.length ? projects.map(p => (
-            <div key={p.id} className={'snav-sub-item' + (p.pinned ? ' pinned' : '')} onClick={() => openProject(p.id)} title={p.name}>
-              <span className="snav-sub-dot" />{p.name}
-              <button className={'snav-pin' + (p.pinned ? ' on' : '')} title={p.pinned ? '取消置顶' : '置顶'} onClick={e => togglePin(e, p)}>
-                <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 17v5" /><path d="M9 10.8V4h6v6.8l2 2.2H7l2-2.2z" /></svg>
-              </button>
-            </div>
-          )) : <div className="snav-sub-empty">无项目</div>}
-          <button className="snav-new" onClick={openWizard}><span>＋</span>新建项目</button>
-          {false && (
-            <div className="new-proj">
-              <input autoFocus placeholder="项目名称" value={newName}
-                onChange={e => setNewName(e.target.value)} onKeyDown={e => e.key === 'Enter' && createProject()} />
-              <button className="btn small primary" onClick={() => createProject()}>创建</button>
-            </div>
-          )}
-        </div>
-      )}
-
       <div className="right">
         <header className="topbar">
           <div className="tb-left">
