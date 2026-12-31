@@ -147,8 +147,8 @@ export default function Scripts({ pid, now, query, projects, project, setProject
               <h1>短剧工作室</h1>
               <p>剧本创作 · 故事设定 · 分镜导演 · 后期制作 · 审片交付 —— 全流程短剧创作中枢</p>
               <div className="ssp-pills">
-                <span className="ssp-pill">当前项目：{project?.name || String(pid).slice(0, 8)}</span>
-                <span className="ssp-pill">剧本集数：{(studio.list || []).length} 集</span>
+                <span className="ssp-pill">当前项目：{project?.name || '暂无项目'}</span>
+                <span className="ssp-pill">剧本集数：{project ? (studio.list || []).length + ' 集' : '—'}</span>
                 <span className="ssp-pill">当前阶段：{curStage.title}</span>
               </div>
             </div>

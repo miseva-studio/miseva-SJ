@@ -754,7 +754,7 @@ export default function MV({ pid, project, setProject, ensureProject, now }) {
               </button>
               <div className="mvs-row" style={{ justifyContent: 'flex-end' }}>
                 <button className="mvs-btn mvs-btn-sm" onClick={() => { loadAudios(); loadMv() }}>刷新</button>
-                {pid && <span className="mvs-hint">项目：{project?.name || pid.slice(0, 8)}</span>}
+                {pid && <span className="mvs-hint">项目：{project?.name || '暂无项目'}</span>}
               </div>
             </div>
           </div>

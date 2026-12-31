@@ -1,0 +1,1 @@
+import{r as u,g as s}from"./index-BCApHV-U.js";let r=null;function f(){return r||(r=s("/api/workflows").then(e=>Array.isArray(e)?e.length:0).catch(()=>(r=null,0))),r}function c(){const[e,l]=u.useState(0);return u.useEffect(()=>{let o=!0,t=null;try{t=f()}catch{t=null}return t&&t.then&&t.then(n=>{o&&n&&l(n)}),()=>{o=!1}},[]),e}export{c as u};

@@ -1,4 +1,4 @@
-import{g as G,e as H,p as J,t as K,r as B,j as i}from"./index-DohLIAGf.js";async function V(N,h={}){const x=String(N||"").trim().replace(/\.(txt|md|markdown|docx)$/i,"");if(!x)return!1;try{const l=((await G("/api/novel/name-conflicts?title="+encodeURIComponent(x))).novel_matches||[])[0];if(!l)return!1;const d=h.projectId||"",f=h.scriptIds||[];return await H(`检测到书架上已有同名小说《${l.title}》（共 ${l.chapter_count} 集）。
+import{g as G,e as H,p as J,t as K,r as B,j as i}from"./index-BCApHV-U.js";async function V(N,h={}){const x=String(N||"").trim().replace(/\.(txt|md|markdown|docx)$/i,"");if(!x)return!1;try{const l=((await G("/api/novel/name-conflicts?title="+encodeURIComponent(x))).novel_matches||[])[0];if(!l)return!1;const d=h.projectId||"",f=h.scriptIds||[];return await H(`检测到书架上已有同名小说《${l.title}》（共 ${l.chapter_count} 集）。
 
 是否将这个剧本并入关联到该小说？
 • 确定【并入关联】：本剧本保留在原处不受影响，仅与小说建立关联并共用项目库；小说的简介、大纲、人物、文风将以剧本内设定为准。
