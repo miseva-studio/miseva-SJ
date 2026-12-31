@@ -1,0 +1,32 @@
+name: reset-tags-once
+on:
+  push:
+    paths:
+      - '.github/workflows/_reset_tags_once.yml'
+permissions:
+  contents: write
+jobs:
+  clean:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete all releases and all tags in this repo only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -e
+          echo "Repo=$REPO"
+          # safety guard: never touch the audit repo
+          if [ "$REPO" != "miseva-studio/miseva-SJ" ]; then
+            echo "Refuse to run on $REPO"
+            exit 1
+          fi
+          for id in $(gh api "repos/$REPO/releases?per_page=100" --paginate --jq '.[].id'); do
+            echo "Deleting release id=$id"
+            gh api -X DELETE "repos/$REPO/releases/$id" || true
+          done
+          for ref in $(gh api "repos/$REPO/git/refs/tags?per_page=100" --paginate --jq '.[].ref'); do
+            echo "Deleting tag ref=$ref"
+            gh api -X DELETE "repos/$REPO/git/refs/${ref#refs/}" || true
+          done
+          echo "Cleanup finished."
