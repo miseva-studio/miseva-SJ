@@ -1504,7 +1504,6 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
         if (matrixOpen) { setMatrixOpen(false); return }
         if (outSetOpen) { setOutSetOpen(false); return }
         if (advOpen) { setAdvOpen(false); return }
-        if (cardPreview) { setCardPreview(null); return }
         if (topMenu) { setTopMenu(''); return }
         if (hoverAsset) { setHoverAsset(null); return }
         return

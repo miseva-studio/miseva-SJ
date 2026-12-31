@@ -618,7 +618,7 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
       }
       case 'delete_episodes': {
         const ids = (args.script_ids || []).map(resolveScriptIdLocal).filter(Boolean)
-        const ownedRows = scripts.filter(s => owned.includes(s.id))
+        const ownedRows = scripts.filter(s => ids.includes(s.id))
         if (!ownedRows.length) return { ok: false, error: '未找到可删除的剧集' }
         const okDel = await uiTypeConfirm(`AGENT 请求永久删除 ${ownedRows.length} 集剧本：${ownedRows.map(x => x.title || '未命名').join('、')}。该操作会连同分镜、生成素材一并彻底删除。请输入当前项目完整名称确认：`, project?.name || '当前项目', '确认永久删除')
         if (!okDel) return { ok: false, cancelled: true, error: '用户取消了删除操作' }

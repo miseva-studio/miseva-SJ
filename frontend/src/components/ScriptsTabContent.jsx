@@ -58,6 +58,7 @@ function DeliverShot({ s, pad2, assets }) {
 }
 
 /* 交付预检列表用：按段关键帧缩略图（已采用成片 → 后端 ffmpeg 抽帧缓存 /api/shots/{id}/thumb；无成片回退参考图 / 资产图，最后占位） */
+const abParse = (v) => { try { return typeof v === 'string' ? JSON.parse(v || '{}') : (v || {}) } catch (e) { return {} } }
 const _isVideoLike = (a) => a && (String(a.kind || '').toLowerCase() === 'video' || /\.(mp4|mov|mkv|webm)$/i.test(String(a.url || a.path || a.name || '')))
 function PfThumb({ s, assets }) {
   const [thumbBad, setThumbBad] = useState(false)
