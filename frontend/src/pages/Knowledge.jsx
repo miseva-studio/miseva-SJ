@@ -20,14 +20,13 @@ const fmtTime = (ts) => {
 const extOf = (name) => ((name || '').split('.').pop() || '').toUpperCase()
 const KB_LOCKED_DIRS = new Set(['剧本', '小说', '分镜', '素材', '设定与大纲', '故事档案', '剧本档案', '故事圣经'])
 const KB_LOCKED_KINDS = new Set(['script', 'storyboard', 'bible', 'asset', 'novel', 'outline'])
-const kbDocLockedLocal = (d, folderName) => {
+const kbDocLockedLocal = (d) => {
   if (!d) return false
   if (d.locked) return true
   if ((d.project_id || '').trim() || (d.script_id || '').trim()) return true
   const src = (d.source || '').trim()
   if (src && src !== 'chat') return true
   if (KB_LOCKED_KINDS.has((d.kind || '').trim())) return true
-  if (KB_LOCKED_DIRS.has((folderName || d.folder_name || '').trim())) return true
   return false
 }
 
@@ -321,17 +320,7 @@ export default function Knowledge() {
     const files = [...(e.dataTransfer.files || [])]
     if (files.length) onPickFiles({ target: { files, value: '' } })
   }
-  const isLockedDoc = (d) => {
-    if (!d) return false
-    if (kbDocLockedLocal(d, d.folder_name)) return true
-    let fname = d.folder_name || ''
-    if (!fname && d.folder_id) {
-      const f = (folders || []).find(x => x.id === d.folder_id)
-      if (f) fname = f.name || ''
-      else if ((crumbs || []).length && crumbs[crumbs.length - 1].id === d.folder_id) fname = crumbs[crumbs.length - 1].name || ''
-    }
-    return kbDocLockedLocal(d, fname)
-  }
+  const isLockedDoc = (d) => kbDocLockedLocal(d)
   const openDoc = async (d, mode) => {
     try {
       const full = await get('/api/kb/docs/' + encodeURIComponent(d.id))

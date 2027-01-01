@@ -209,6 +209,8 @@ def _kb_folder_name(fid, ctx=None):
 
 
 def _kb_doc_locked(d, ctx=None):
+    # 严格按「文件自身是否关联」判定，不因所在项目库或所在文件夹一刀切：
+    # 用户自己上传到项目库任意目录的文件（无 project_id/script_id、source 为空或 chat、无业务 kind）均可重命名/编辑/删除。
     if not d or not isinstance(d, dict):
         return False
     if (str(d.get("project_id") or "").strip() or str(d.get("script_id") or "").strip()):
@@ -218,26 +220,13 @@ def _kb_doc_locked(d, ctx=None):
         return True
     if str(d.get("kind") or "").strip() in _KB_LOCKED_KINDS:
         return True
-    fname = _kb_folder_name(d.get("folder_id"), ctx).strip()
-    return fname in _KB_LOCKED_DIRS
+    return False
 
 
 def _kb_doc_out(d, ctx=None):
     if isinstance(d, dict):
         d["folder_name"] = _kb_folder_name(d.get("folder_id"), ctx)
         d["locked"] = _kb_doc_locked(d, ctx)
-        if d.get("locked") and not (str(d.get("project_id") or "").strip()):
-            did = str(d.get("id") or "").strip()
-            fname = (d.get("folder_name") or "").strip()
-            if did and fname in _KB_LOCKED_DIRS:
-                kbrow = db.one("SELECT project_id FROM kb_bases WHERE id=?", (d.get("kb_id"),))
-                bpid = (kbrow or {}).get("project_id") or ""
-                if bpid:
-                    try:
-                        db.execute("UPDATE kb_docs SET project_id=? WHERE id=?", (bpid, did))
-                        d["project_id"] = bpid
-                    except Exception:
-                        pass
     return d
 
 
