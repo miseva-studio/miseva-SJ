@@ -302,7 +302,7 @@ def _plan_visual_brief_block(_plan, is_asset):
         lines.append(
             f"影视画幅比例：{_asp}（{_asp_dir or '按方案比例'}）。所有资产提示词的构图、景别、留白与空间朝向必须适配该画幅；"
             "若下方预设、模板或图片参数中出现与本画幅不同的写死比例词（例如 3:4、9:16、1:1 等），一律以本方案画幅为准，"
-            "只采纳其背景、光效、材质与质感建议（人物四视图/三视图等设定版式本身的并排结构除外）。"
+            "只采纳其背景、光效、材质与质感建议（明确要求多视图设定版式的除外）。"
         )
     _aes = str(_plan.get("aesthetic") or "").strip()
     if _aes and _aes.lower() not in ("free", "custom", "auto"):
@@ -1121,14 +1121,25 @@ def negative_prompts(rules=None, kind=None):
                     arr.append(t)
     else:
         try:
-            byid = {p.get("id"): p for p in _all_presets(r)}
-            default_map = {"人物": "bp_083", "场景": "bp_084", "道具": "bp_085", "视觉特效": "bp_086"}
-            did = default_map.get(k_lbl)
-            for pid0 in ("bp_087", did):
-                if pid0 and pid0 in byid:
-                    t = _p_neg_text(byid[pid0])
-                    if t:
-                        arr.append(t)
+            all_items = _all_presets(r)
+            # 动态按名称/标签精确匹配，绝不依赖 bp_xx 自动编号（新增预设会导致后续编号漂移）
+            def _find_neg(keyword, want_lbl=None):
+                for it in all_items:
+                    if it.get("cat") != "资产卡负面词" or keyword not in str(it.get("name") or ""):
+                        continue
+                    lbls = []
+                    for tg in (it.get("tags") or []):
+                        lb = _asset_type_label(tg)
+                        if lb in ("人物", "场景", "道具", "视觉特效") and lb not in lbls:
+                            lbls.append(lb)
+                    if want_lbl is None or not lbls or want_lbl in lbls:
+                        return _p_neg_text(it)
+                return ""
+            t_gen = _find_neg("通用质量负面", None) or _find_neg("通用", None)
+            t_kind = _find_neg(k_lbl, k_lbl) if k_lbl else ""
+            for t in (t_gen, t_kind):
+                if t:
+                    arr.append(t)
         except Exception:
             pass
     return ", ".join(dict.fromkeys(arr))[:1200]
@@ -1194,3 +1205,17 @@ def asset_preset_hint(rules=None, exclude_ids=None, kinds=None):
             continue
         lines.append("- %s（%s，适用：%s）：%s" % (p.get("name") or p.get("id"), p.get("cat"), "、".join(lbls) if lbls else "全部资产通用", txt))
     return ("\n\n【已启用资产预设补充（必须按适用范围与细节要求写描述/提示词）】\n" + "\n".join(lines)) if lines else ""
+
+
+def asset_detail_guide_block(kinds=None):
+    """按资产类型注入高细节物理细节词库保底块（不依赖 enabled_presets 勾选状态，不受旧快照覆盖）。"""
+    from .preset_pack import ASSET_DETAIL_GUIDE
+    want = []
+    for k in (kinds or []):
+        lbl = _asset_type_label(k)
+        if lbl in ASSET_DETAIL_GUIDE and lbl not in want:
+            want.append(lbl)
+    if not want:
+        want = list(ASSET_DETAIL_GUIDE.keys())
+    lines = ["- 【%s类细节词库】%s" % (lbl, ASSET_DETAIL_GUIDE[lbl]) for lbl in want]
+    return "\n\n【资产高细节保底刻画规范（必须按对应资产类型写全以下细节维度，只写该类型出现的维度）】\n" + "\n".join(lines)

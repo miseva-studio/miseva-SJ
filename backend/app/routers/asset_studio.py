@@ -11,7 +11,7 @@ from .. import assets_lib, comfy, config as cfg, db, kb_sync, llm, skill_engine
 from ..aspect_util import norm_aspect, plan_aspect_of, dims_for_aspect
 from ..common import _llm_done, _llm_fail, _llm_task, create_task, update_task
 from ..rules import _rules
-from ..preset_engine import asset_preset_hint, compose_prompt_context, negative_prompts
+from ..preset_engine import asset_preset_hint, asset_detail_guide_block, compose_prompt_context, negative_prompts
 from . import images as images_router
 
 router = APIRouter()
@@ -155,16 +155,20 @@ async def extract_assets(pid: str, req: Request):
         "你是影视制片与美术统筹。请阅读本集剧本与分镜，提取本集需要制作的全部素材清单（人物、场景、道具、视觉特效、音色素材）。"
         "只输出 JSON，不要任何解释。JSON 格式：\n"
         '{"assets":[{"type":"人物|场景|道具|视觉特效|音色素材","name":"简洁名称","desc":"一句话说明（外貌/用途/材质/风格）",'
-        '"prompt":"用于 AI 生成该素材图的详细提示词（人物含性别年龄发型服饰气质；场景含时间天气环境氛围构图；道具含外观材质；特效含视觉风格），中文 80-160 字",'
+        '"prompt":"用于 AI 生图的精修中文提示词（必须 220-320 字，严禁只写一两句简短概括！按顺序写全七层细节：1主体核心结构精确特征 2材质纹理与工艺细节(微观肌理/光泽/磨损/工艺文字) 3光影塑造(主光方向/明暗过渡/高光与接触阴影) 4色彩与质感层次 5镜头光学参数(具体焦段mm数/景深/机位角度) 6构图与干净简洁背景关系 7画风与物理质感收尾)，一段连贯专业生图描述",'
         '"shots":[用到该素材的分镜序号整数数组，如 [1,3,5]]}]}\n'
         "规则：name 要简洁唯一（人物用角色名；场景用「地点+时间」如 出租屋清晨；道具用道具名；音色素材用「角色名音色」）；"
         "shots 必须填【本集分镜】中真正出现/需要该素材的镜号（对应分镜列表前面的数字 1、2、3…，可多个）；没提到分镜时按剧本正文推断；"
         "不要重复、不要输出镜头本身、不要输出画面里出现的小物件以外无关内容；总数不超过 40 项。"
+        "【出图细节与适配硬纪律】："
+        "①按类型区分背景与构图：人物=背景简洁干净衬托主体、写透五官骨相/发丝/服装织纹刺绣与气质；场景=严格无人空镜、写全空间纵深结构/陈设材质/光源介质与空气透视；道具=单件完整入画不裁切、背景为干净简洁浅色纯色背景、写透结构比例/材质肌理/工艺篆刻与使用痕迹，绝不写剧情环境陈设或手持人物；特效=深黑背景衬托、写透能量形态/内中外三层辉光/粒子层次与体积光。"
+        "②提示词正文严禁写任何画幅比例数字（如16:9、1:1、3:4等），画幅由系统按创作方案自动控制；美学风格或局部色调预设只采纳其色彩倾向、影调光比与材质质感，禁止把其中的场景名词（如霓虹街道、雨夜、古堡等）强加到无关道具或人物背景。"
+        "③多写具体物理细节，少堆空洞废词：「超清/高清/杰作/8k」类画质词全文最多出现1次；道具或器物若设定带有特定文字铭文，必须在提示词中写明文字内容、位置与字体，不要遗漏。"
     )
     _r_ext = _rules()
     _ctx_ex = compose_prompt_context("asset_extract", rules=_r_ext, script=script, extra={"pid": pid, "script_id": script_id, "kinds": ["CHR", "SCN", "PRP", "VFX"], "text": (script.get("title") or "")}) 
     _ex_ids = {p.get("id") for p in (_ctx_ex.get("trace", {}).get("presets") or [])}
-    sys_prompt = sys_prompt + _ctx_ex["text"] + asset_preset_hint(_r_ext, exclude_ids=_ex_ids, kinds=["CHR", "SCN", "PRP", "VFX"])
+    sys_prompt = sys_prompt + _ctx_ex["text"] + asset_preset_hint(_r_ext, exclude_ids=_ex_ids, kinds=["CHR", "SCN", "PRP", "VFX"]) + asset_detail_guide_block(["CHR", "SCN", "PRP", "VFX"])
     _sk_ex = skill_engine.prepare("asset_extract", pid, (script.get("title") or "") + " " + content[:1500])
     if _sk_ex:
         sys_prompt += "\n\n" + _sk_ex["text"]
@@ -322,17 +326,19 @@ async def optimize_assets(pid: str, req: Request):
 
     updated = 0
     sys_prompt = (
-        "你是 AI 影视美术指导，擅长为出图写高质量提示词。请为每个资产写一段可直接用于生图的中文提示词（80-160 字）："
-        "具体描述主体外观、服饰、材质、光线、构图景别与画风；不要出现「参考」「如图」「保持」等字眼，不要解释。"
+        "你是资深 AI 影视美术指导与概念设计师，擅长写高细节、高完成度的专业生图提示词。请为每个资产写一段可直接用于出图的中文精修提示词（必须 220-320 字，严禁只有一两句话的概括）："
+        "提示词必须连贯地按七层顺序写足物理细节：①主体核心结构与精确特征比例 → ②材质纹理与工艺细节（具体面料织纹/金属锻造或氧化肌理/石纹木纹/釉面/篆刻铭文内容与位置字体等） → ③光影塑造（具体主光方向与光比、明暗交界过渡、高光反射形态与底部接触阴影） → ④色彩与质感层次（固有色与冷暖受光变化） → ⑤镜头光学参数（具体焦段如85mm或100mm微距/光圈景深/机位角度） → ⑥构图与背景关系 → ⑦画风与细腻物理质感收尾。"
+        "不要出现「参考」「如图」「保持」等字眼，不要解释；「超清/杰作/8k」类空洞词全文最多1次；提示词正文严禁写任何画幅比例数字（16:9、1:1、3:4等比例由系统按创作方案自动控制）。"
         "必须保持资产原有的身份与核心设定（人物年龄段/发型/服装主色、场景地点属性、道具功能）不变，只能补全和精修细节；"
         "不同资产类型只套用该类型适用的模板（人物用人物版式、场景用无人空间构图、道具用单品展示，绝不混用）。"
+        "【分类细节适配硬纪律】：人物重点扩充五官骨相/皮肤次表面散射质感/发丝层次/服装织纹刺绣褶皱与人物布光，背景简洁干净衬托人物；场景严格无人空镜，扩充空间结构/陈设材质磨损/光影体积感与大气透视；道具扩充结构比例/材质微表面肌理/工艺雕刻铭文与边角磨损包浆，用单件完整入画、干净简洁浅色纯色背景与细腻棚拍主辅光，严禁混入人物手持、服装布料词或剧情场景环境光（如烛火侧光街巷背景）；视觉特效用纯黑深背景衬托，扩充能量几何形态/内中外三层辉光衰减/大小虚实粒子与介质体积光。若创作方案/美学预设偏冷调或特定色调，只取色彩倾向不破坏道具材质显色。"
         '只输出 JSON：{"items":[{"id":"资产id","prompt":"提示词"}]}'
     )
     _r_opt = _rules()
     _opt_hay = (script_row.get("title") or "") + " " + " ".join(f"{a.get('name') or ''} {(db.jload(a.get('meta'), {}) or {}).get('desc') or ''}" for a in targets)
     _ctx_opt = compose_prompt_context("asset_optimize", rules=_r_opt, script=script_row, extra={"pid": pid, "script_id": script_id, "kinds": _opt_kinds, "text": _opt_hay[:2500]})
     _opt_ids = {p.get("id") for p in (_ctx_opt.get("trace", {}).get("presets") or [])}
-    sys_prompt = sys_prompt + _ctx_opt["text"] + asset_preset_hint(_r_opt, exclude_ids=_opt_ids, kinds=_opt_kinds)
+    sys_prompt = sys_prompt + _ctx_opt["text"] + asset_preset_hint(_r_opt, exclude_ids=_opt_ids, kinds=_opt_kinds) + asset_detail_guide_block(_opt_kinds)
     _sk_opt = skill_engine.prepare("asset_optimize", pid, " ".join(((a.get("name") or "") + " " + ((db.jload(a.get("meta"), {}) or {}).get("desc") or "")) for a in targets)[:1500])
     if _sk_opt:
         sys_prompt += "\n\n" + _sk_opt["text"]
@@ -349,7 +355,7 @@ async def optimize_assets(pid: str, req: Request):
             text = await skill_engine.run_once(
                 provider, model,
                 [{"role": "system", "content": sys_prompt}, {"role": "user", "content": ("【资产列表】\n" + json.dumps(arr, ensure_ascii=False)) + (("\n\n【本集剧本参考（仅用于核对人物外貌/服装/场景陈设细节，不要新增剧本外设定）】\n" + (script_row.get("content") or "")[:3500]) if script_row else "")}],
-                _sk_opt, temperature=0.4, max_tokens=10000,
+                _sk_opt, temperature=0.4, max_tokens=16000,
             )
             data = _parse_json(text)
         except Exception as e:

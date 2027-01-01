@@ -108,38 +108,44 @@ _add("默认写作纪律", "对白口语化", "短句有潜台词", "对白像�
 _add("默认写作纪律", "画面可拍", "不要写不可拍内容", "只写可被镜头拍出来的动作、表情、环境与声音；不写内心分析、背景设定旁白或无法视觉化的抽象概念。", ["画面", "拍"])
 
 # ---------------- 局部色调 ----------------
-_add("局部色调", "冷蓝夜景", "青蓝冷调", "夜景统一冷蓝青调，高光偏青白，暗部偏深蓝，肤色保留自然不泛灰。", ["夜", "冷", "蓝"])
-_add("局部色调", "暖金黄昏", "金色时刻", "黄昏统一暖金色侧逆光，长阴影，高光柔和不刺眼，空气带轻微暖雾。", ["黄昏", "夕阳", "暖", "金"])
-_add("局部色调", "高对比黑白", "硬朗", "高对比黑白影调，深黑与亮白分明，硬光塑形，保留皮肤与布料纹理。", ["黑白", "硬"])
-_add("局部色调", "青绿冷调", "医院/实验室冷感", "青绿色冷调，冷白顶光，金属与玻璃反光偏绿，氛围专业冷静。", ["医院", "实验", "办公", "冷"])
-_add("局部色调", "霓虹洋红", "夜店/赛博洋红", "洋红与青紫霓虹主导，高饱和，雨夜反光地面倒映灯牌色彩。", ["霓虹", "夜店", "赛博"])
+_add('局部色调', '冷蓝夜景', '青蓝冷调 · 冷暖层次', '色彩影调参考：整体色温偏冷（约 7500K–9000K 的月光感），主色为深青蓝与雾蓝，暗部保留藏蓝与墨青的深浅层次不死黑，受光边缘与高光带青白色调；若出现暖色点缀则控制在极小面积形成冷暖对比。材质在冷光下依然要呈现真实固有色倾向与表面反射质感，不要整体蒙上一层灰蓝色滤镜导致材质发闷发灰。局部色调只作用于主体的受光颜色与明暗过渡，不要把夜景街道、雨丝、霓虹灯牌等具体夜景元素强加到无关的道具或人物背景里；提示词中不写画幅比例数字。', ['夜', '冷', '蓝'])
+_add('局部色调', '暖金黄昏', '金色时刻 · 暖光层次', '色彩影调参考：色温偏暖（约 2800K–3800K 的夕照或烛暖感），受光面呈琥珀金与蜜糖橙，过渡面呈柔和暖棕，背光暗部带少量暖紫灰或青灰形成自然冷暖对比，高光柔和带金色光晕而不发白过曝；强调暖光下金属、皮肤、织物或木质的温润光泽与细腻显色。局部色调只作用于主体受光色彩与光影冷暖，不要强行加入夕阳街道、窗外景色等场景背景；提示词中不写画幅比例数字。', ['黄昏', '夕阳', '暖', '金'])
+_add('局部色调', '高对比黑白', '硬朗黑白 · 银盐层次', '色彩影调参考：纯正黑白摄影影调，不是简单去饱和的灰片——高光呈银白细腻过渡，亮部保留材质纹理细节；中间调层次丰富有明度阶梯；暗部深邃浓墨黑但边缘轮廓依然可辨；强调硬朗的明暗交界线、长投影与材质表面在黑白下的肌理反差。局部色调只影响明暗与灰阶质感，不改变主体固有结构与背景简洁规范；提示词中不写画幅比例数字。', ['黑白', '硬'])
+_add('局部色调', '青绿冷调', '青绿冷感 · 洁净清透', '色彩影调参考：主色温偏冷青绿（约 6500K–7500K 的冷白荧光感），高光呈青白、中间调带清透薄荷青或翡翠青倾向，暗部为沉稳的深青灰；色彩通透干净不发黄不发脏，金属与硬质表面反射出清冷的青绿色泽，同时保留主体局部本色点缀避免单调。局部色调只作用于受光色彩与光感，不把实验室、走廊、办公桌椅等场景背景带入道具或人物特写；提示词中不写画幅比例数字。', ['医院', '实验', '办公', '冷'])
+_add('局部色调', '霓虹洋红', '洋红青紫 · 高饱和光色', '色彩影调参考：以洋红、品红与电光青紫为主色光，辅以深邃蓝紫暗部，形成强烈的高饱和冷暖撞色；受光面与轮廓边缘呈现鲜明的霓虹染色与渐变过渡，金属或漆面高光处反射出明亮的青/粉色高光带；注意控制饱和度的层次，亮部仍要保留材质细节不被色光糊死。局部色调只提供色彩与光色参考，不要把霓虹招牌、雨夜街道、人群等元素写进道具或人物的背景描述；提示词中不写画幅比例数字。', ['霓虹', '夜店', '赛博'])
 
 # ---------------- 资产卡模板 ----------------
-_add("资产卡模板", "人物四视图", "角色设定四视图", "人物设定图：同一角色的正面、侧面、背面、四分之三侧全身站姿四视图并排，统一中性浅灰背景，中景全身，服装发型配饰一致，写实电影质感，不带文字与边框。", ["人物", "角色", "CHR"])
-_add("资产卡模板", "场景母版", "场景空镜母版图", "场景母版图：该地点无人空镜，广角展示完整空间结构、主要陈设、时间天气与光线方向，画面干净无人物、无文字、无水印。", ["场景", "SCN"])
-_add("资产卡模板", "道具卡", "道具单件展示", "道具设定图：单件道具居中摆放，正面略俯视，浅灰纯色背景，柔和棚拍光，材质与细节清晰，无人物、无文字。", ["道具", "PRP"])
-_add("资产卡模板", "视觉特效卡", "特效形态参考", "视觉特效参考图：纯黑/深色背景上展示该特效的形态、颜色、粒子与光效层次，中心单主体，无人物无文字，便于合成参考。", ["特效", "VFX"])
-_add("资产卡模板", "音色卡", "音色说明卡", "音色素材卡：描述该角色声线特征（年龄感、音色冷暖、语速、口音、情绪基线），无需生成图片。", ["音色", "AUD"])
+_add('资产卡模板', '人物四视图', '角色设定四视图 · 完整规范', '人物设定图规范：同一角色的正面、侧面、背面、四分之三侧全身站姿四视图并排展示，四个视角必须保持同一人物脸型五官、年龄感、发型发色、身高比例、服装款式剪裁、颜色与所有配饰细节严格一致，不可换脸换装。提示词需详细写清角色的面部骨相与五官特征、皮肤质感与年龄纹理、发丝走向与发饰细节、领口袖口与衣摆的剪裁结构、布料织纹刺绣与垂坠褶皱、腰带鞋履兵器等随身物件的材质与磨损、自然站姿与体态气质；配均匀柔和的棚拍主辅光，受光均匀明暗过渡细腻，干净中性浅灰纯色背景衬托轮廓，不带任何文字标注、边框或水印。画幅构图比例交给系统创作方案控制，提示词正文不要写比例数字（四视图并排结构本身除外）。', ['人物', '角色', 'CHR'])
+_add('资产卡模板', '场景母版', '场景空镜母版图 · 空间纵深规范', '场景母版图规范：该地点严格无人空镜（连远景人影、剪影、人形立牌都不要出现），完整呈现空间结构与场所特征。提示词必须详细展开：空间尺度与层高进深、建筑风格与年代工艺、承重结构与门窗梁柱造型、前景中景远景的陈设布局与视觉动线引导、地面墙面天花板的材质肌理与岁月磨损痕迹（木纹、砖缝、灰泥剥落、石阶包浆、金属锈迹等）、主要家具器物的造型材质与摆放细节、时间与天气带来的光影状态（主光源方向、色温、光束投射位置与形状、柔和反射光与接触阴影、空气中的薄雾水汽或光尘介质）、镜头视角与焦段透视感（如广角自然透视不畸变、平视或微俯机位、对称或纵深构图）。背景信息要丰富有序但不杂乱堆砌，无文字、无水印、无标识招牌乱码。画幅比例跟随创作方案，正文不写比例数字。', ['场景', 'SCN'])
+_add('资产卡模板', '道具卡', '道具单件展示 · 微距材质规范', '道具设定图规范：单件道具作为唯一视觉主体完整入画，居中摆放、正面略俯视（或最能展示结构特征的角度），道具整体轮廓与最细微部件边缘完整不被画面裁切。提示词必须把重点放在道具本身的极致细节而非剧情环境：精确的几何造型与各部分比例、核心材质物理质感（如金属的锻造纹拉丝肌理氧化包浆、木材的导管木纹与开裂、陶瓷的釉面温润与开片、玉石的温润通透与沁色、皮革的毛孔与折痕）、表面工艺（雕刻浮雕深浅、篆刻铭文内容与字体位置清晰端正、镶嵌包边、鎏金错银或漆面工艺）、使用痕迹（边角磕碰缺口、握持处包浆发亮、细微划痕、锈斑与灰尘附着）、光影塑造（细腻柔和的棚拍主光勾勒立体感、材质高光点与反射面、柔和过渡的明暗交界、底部自然接触阴影与浅投影）、镜头质感（微距或中长焦镜头、浅景深但主体关键细节全部清晰合焦、背景干净简洁浅色纯色背景不抢主体）。严禁写入手持人物、桌面杂物或剧情场景背景，不要画幅比例数字。', ['道具', 'PRP'])
+_add('资产卡模板', '视觉特效卡', '特效形态参考 · 能量粒子规范', '视觉特效参考图规范：单一核心特效主体居中完整呈现、边缘光晕不被裁切，采用纯黑或深邃深色背景以最大对比度衬托光效，无人物、无无关实物、无文字水印。提示词需具体描述：特效的核心能量形态与几何结构（球状能量核、螺旋流光、环形冲击波、剑气光刃、电弧裂纹等具体形状）、发光核心亮度与向外逐层衰减的辉光层次（内芯炽白高光、中层高饱和主色发光、外层柔和半透明色晕）、粒子细节（大小疏密分布的发光微尘、飞溅火星、能量碎屑或冰晶颗粒的形态与运动瞬间凝固感）、光效轨迹与张力方向（螺旋上升、横向放射、向下倾泻等明确动势）、色彩渐变关系（冷暖撞色或单色多层次色阶）、空气介质交互（能量周围被照亮的薄烟雾、扭曲热空气、电弧细微分叉）。画面干净通透不脏不乱，提示词正文不写比例数字。', ['特效', 'VFX'])
+_add('资产卡模板', '音色卡', '音色说明卡 · 声线细节', '音色素材卡规范（仅用于声线文本描述，不用于出图）：详细描述该角色声线的年龄感与音色冷暖、音高区间与共鸣位置（胸腔共鸣低沉或头腔清亮）、嗓音质感（磁性沙哑、清亮通透、醇厚温润、尖细清脆等）、语速节奏与咬字习惯、口音特征与情绪基线、说话气息与尾音特点，使其能直接指导语音合成。', ['音色', 'AUD'])
 
 # ---------------- 资产图片参数 ----------------
-_add("资产图片参数", "人物半身设定", "正面半身 · 干净背景", "出图参数建议：人物正面半身、中性浅灰背景、柔光、3:4 竖构图，保留完整发型与肩部服饰细节。", ["人物"])
-_add("资产图片参数", "场景空镜 16:9", "横屏空镜 · 广角", "出图参数建议：16:9 横屏、广角空镜、无人物、展示主要空间区域与光线方向。", ["场景"])
-_add("资产图片参数", "道具居中白底", "居中 · 白底 · 细节清晰", "出图参数建议：1:1 方形、道具居中、浅色纯背景、柔和棚拍光、边缘完整不裁切。", ["道具"])
-_add("资产图片参数", "特效黑底", "深黑底 · 高对比", "出图参数建议：16:9 或 1:1、纯黑背景、高对比发光、粒子清晰，主体居中。", ["特效"])
+_add('资产图片参数', '人物半身设定', '正面半身 · 干净背景', '人物半身设定出图参数参考：正面或微侧（约 15–30 度）半身构图，主体完整保留头顶发型到腰部或胸下的服饰结构，头顶与四周留有适度呼吸空间不顶边。光学参数建议：85mm 或 105mm 人像定焦镜头质感，f/2.8–f/4 适中景深使面部五官与衣领细节锐利清晰、背景柔和虚化成干净浅灰或低饱和纯色块；机位与人物眼睛平视。布光建议：柔和主光从侧前方约 45 度打来塑造面部立体骨相，辅以低强度反光补光柔化眼窝与下颌阴影，再加一道细腻轮廓光分离发丝与肩线背景；避免生硬顶光黑眼窝或死白无阴影平光。画幅比例严格以创作方案设定为准，提示词正文不要写 3:4 或任何比例数字。', ['人物'])
+_add('资产图片参数', '场景空镜 16:9', '广角空镜 · 纵深构图', '场景空镜出图参数参考：采用广角自然透视（等效 24mm–35mm 镜头视角，透视横平竖直不鱼眼畸变、边缘建筑线条不弯折），平视或轻微俯视机位展现空间层次。构图建议：用前景一处有质感的陈设或门框形成画框式前景、中景主体区域清晰展开、远景交代空间尽头与光源出口，引导视线自然深入；地面反光与墙面纹理随距离产生空气透视衰减。布光建议：明确单一主光源方向（窗光、门洞光、天顶光或主灯），搭配符合场所逻辑的次级点光源，光比自然立体、阴影方向统一。画幅比例严格以创作方案设定为准（本预设名称里的尺寸仅为历史命名，不要在提示词里写 16:9 或任何比例数字）。', ['场景'])
+_add('资产图片参数', '道具居中白底', '居中单品 · 细腻棚拍光', '道具单品出图参数参考：单件道具居中完整摆放，主体约占画面六成至七成面积，四周留有均匀干净的留白边距，任何边缘、尖端、挂绳或底座都不得被画面裁切。光学参数建议：100mm 微距镜头质感，焦点精准落在道具最核心工艺细节处（如篆刻铭文、雕花纹路或金属纹理），f/5.6–f/8 光圈让整件主体结构清晰锐利而背景柔和均匀；正面略俯 15–25 度机位展示顶面与立面结构。布光建议：大型柔光箱从侧上方提供细腻渐变的主光，正面低强度补光提亮暗部细节，背后加微弱分离光勾勒边缘轮廓；底部只有柔和真实的接触阴影，不要生硬黑边。背景为干净均匀的浅色纯色背景；画幅比例严格跟随创作方案，正文不要写 1:1 或任何比例数字。', ['道具'])
+_add('资产图片参数', '特效黑底', '深黑底 · 高对比发光', '特效形态出图参数参考：特效核心主体居中完整呈现，深黑或极深暗背景无任何杂物干扰，让发光主体的高光与色彩层次最大化凸显。光学与后期质感参考：电影级 HDR 高动态范围质感，发光核心有明亮的白炽高光但不死白一片，外圈辉光（bloom）柔和衰减不糊成一团，光晕边缘干净无锯齿方块伪影；长焦压缩或标准透视视角，主体形态结构清晰可读，粒子分布有大小虚实变化而非均匀噪点。画幅比例严格以创作方案设定为准，提示词正文不要写 16:9、1:1 或任何比例数字。', ['特效'])
 
 # ---------------- 资产细节优化 ----------------
-_add("资产细节优化", "人物外貌细节", "固定年龄发型服饰", "人物描述补充：年龄段、脸型、发型发色、服装款式与颜色、配饰、体型气质；保持原设定数字与颜色不变。", ["人物", "角色"])
-_add("资产细节优化", "服装材质", "布料与磨损质感", "补充服装材质（棉麻/丝绸/皮革/盔甲）、褶皱与磨损细节，颜色描述具体，便于跨镜头保持一致。", ["服装", "衣"])
-_add("资产细节优化", "场景环境细节", "时间天气+陈设+光源", "场景描述补充：时间、天气、季节、地面材质、主要陈设、光源方向与色温、空气介质（雾/尘/雨）。", ["场景", "环境"])
-_add("资产细节优化", "道具材质", "材质尺寸与磨损", "道具描述补充：材质、尺寸比例、颜色、表面纹理与使用痕迹，避免与其他道具混淆。", ["道具"])
-_add("资产细节优化", "特效形态", "颜色形态与运动", "特效描述补充：颜色、形态（火焰/流光/裂纹/粒子）、发光层次、运动方向与消散方式。", ["特效"])
+_add('资产细节优化', '人物外貌细节', '五官骨相与气质精修', '人物细节写作规范（只用于人物类资产）：提示词需把抽象人设落成可视化的具体特征——年龄段与对应皮肤状态（如二十多岁紧致饱满带细微光泽、中年眼角细纹与法令纹走向）；脸型轮廓（鹅蛋脸、方下颌、高颧骨、瘦削清癯等）与骨相立体度；眉形浓密与眉峰角度、眼型（丹凤眼/桃花眼/深邃双眼皮）与眼神光位置、鼻梁高度与鼻尖形态、唇形厚薄与唇色自然感；发型具体长度与束法、刘海碎发走向、发丝高光与发饰材质；服装领口形制、衣襟叠压方式、袖型宽窄、刺绣纹样位置与线色；体态（挺拔、微佝、肩线紧绷）与整体气质。所有年龄、颜色、款式等原有核心设定严格保持不变，只用具体细节丰富它。', ['人物', '角色'])
+_add('资产细节优化', '服装材质', '布料织纹与垂坠磨损', '服装面料细节写作规范（用于人物服装描写）：写明具体面料而非笼统的「古装」——棉麻的粗纤维织纹与自然褶皱、丝绸锦缎的柔滑反光与暗纹提花、丝绒的绒面吸光质感、皮革的荔枝纹或磨砂面与边缘油蜡处理、盔甲金属的锻打锤纹铆钉接缝与抛光镜面；补充面料克重带来的垂坠感与物理褶皱位置（肘部弯曲褶、腰部束带挤压褶、肩部自然垂褶、裙摆重力垂坠）；细节处加内衬包边、缝线针脚、盘扣材质或磨损起毛、尘土沾染与旧化痕迹。所有面料细节必须贴合该人物原有身份与服装主色，不得随意改变款式颜色，也不要给道具写服装布料词。', ['人物', '服装'])
+_add('资产细节优化', '场景环境细节', '空间陈设与光影介质', '场景细节写作规范（只用于场景类资产）：按「空间骨架→硬装材质→软装陈设→光影介质」四层展开。空间骨架写清开间进深比例、层高、梁柱门窗位置与视线纵深方向；硬装写墙面地面天花具体材料与状态（青砖勾缝、老木地板接缝翘曲、石灰墙斑驳水渍、大理石抛光倒影）；软装陈设写主要家具器物的款式、材质、摆放组合与生活/年代痕迹（茶具热气、书卷摊开、烛台蜡泪、墙角杂物堆叠有序）；光影介质写主光源具体入射点、光束体积感、空气尘埃微粒、窗外或门外远处环境的层次虚化。所有陈设符合场所功能，不出现人物，不堆砌无关杂物。', ['场景', '环境'])
+_add('资产细节优化', '道具材质', '工艺肌理与使用痕迹', '道具材质细节写作规范（只用于道具类资产）：按「整体结构→主体材质→局部工艺→岁月使用痕迹」四层展开到微距级别。整体结构写清长宽高比例感、各部件连接关系与边缘厚度；主体材质写物理光学特性（金属的冷硬高光与漫反射差异、古铜的暗绿锈蚀与露铜底色、玉石的油脂光泽与内部棉絮纹理、木质的年轮纹与导管孔、竹器的纤维纵纹、纸张纤维与泛黄边缘、陶瓷釉面的玻璃光感与针孔棕眼）；局部工艺写锻造/铸造缝、打磨抛光程度、雕刻刀工深浅、篆刻文字内容与排列位置（若原设定指定了文字如「剑皇殿」，必须明确写出牌面正中镌刻的这几个字且笔画清晰，不要漏字也不要添加其他文字）；使用痕迹写边角圆润包浆、细微发丝划痕、局部氧化暗沉与磕碰小缺口，让道具真实有分量感而非塑料 CGI。', ['道具'])
+_add('资产细节优化', '特效形态', '能量结构与共色阶', '特效细节写作规范（只用于视觉特效类资产）：写清能量的物理形态而非抽象的「很炫的光」——核心体的凝聚状态（高密度光球、锐利锋刃、旋转气旋、液态金属流光）、边缘形态（锋利整齐、火焰跳动锯齿、电弧分支爆裂、水墨晕染扩散）；发光层次从内到外分三层描述（最内层高亮白芯、中间层高饱和主色主体、最外层半透明渐变辉光）；粒子系统写颗粒形状大小与分布密度（细密星尘、大块飞溅碎石、闪烁火星尾迹）；光效与周围介质的相互作用（照亮附近烟雾形成丁达尔体积光束、在地面或雾气上的反射染色、热浪扭曲空气感）；运动动势（旋转、冲击、向上汇聚、斜向切割）用画面冻结瞬间描述清楚，不要写「持续运动」这类静态图无法表现的过程词。', ['特效'])
+
+# ---------------- 资产细节优化（渲染质感补充） ----------------
+_add('资产细节优化', '人物光影与皮肤质感', '次表面散射与电影布光', '人物光影与渲染质感补充规范（仅人物适用）：皮肤质感要写真实生理特征——皮下组织的柔和透光感（次表面散射，颧骨鼻尖耳垂透光微红）、T区自然皮脂高光与面颊细腻毛孔纹理、避免磨成塑料假面；布光写出具体光比（如主辅光比约 4:1 或 2:1 的自然戏剧光比）与光影方向名称（伦勃朗光在暗侧颧骨形成倒三角光斑、蝴蝶光鼻尖下柔和蝶形影、侧逆轮廓光勾勒发丝金边）；眼球写清澈虹膜纹理与明确的眼神光反射点、睫毛投影与眉毛毛流感；服装暗部也要有织物纹理细节不糊成一片黑。背景保持简洁低干扰以突出人物主体质感。', ['人物'])
+_add('资产细节优化', '场景大气透视与材质光', '空气介质与间接反射', '场景光影与大气细节补充规范（仅场景适用）：写出光的传播路径与物理反馈——主光束穿过窗棂或门缝形成的清晰体积光柱、光束中悬浮微尘的微弱反光；地面水渍或抛光石材对暖色灯光的倒影拉伸与柔化；暗部区域并非纯黑而是被墙面地面反弹的间接漫射光照亮、带有环境固有色的微弱染色（如红墙反射暖红光、青砖反射冷青光）；前景物件细节锐利清晰、中景主体陈设对比度最高、远景在薄雾水汽中对比度柔和降低的空气透视层次。整体材质表面有粗糙度差异带来的高光强弱变化（湿处反光强、干处哑光、木面半哑光）。', ['场景'])
+_add('资产细节优化', '道具微距肌理与边缘光', '微表面反射与接触阴影', '道具微距质感补充规范（仅道具适用）：微距出图重点在于「微表面细节」——金属边缘被打磨圆滑的倒角高光带、电镀层细微橘皮纹、磨砂面的细密颗粒漫反射；非金属材质如木纹导管凹陷、石纹裂隙深浅、织物经纬线交织凹凸、漆面细微橘纹与高光清晰度；所有棱角边缘都有符合物理的极细高光倒角线而非刀切死板边缘；接触面有深浅自然的 AO 环境光遮蔽暗部使物体稳稳落在背景上而不悬浮；主光高光形状与光源形态一致（柔光箱形成柔和矩形高光、点光形成圆润星芒小高光），明暗交界线柔和且带有材质次表面透光。背景为纯净柔和的浅灰/米白等中性纯色，避免纹理干扰道具轮廓。', ['道具'])
+_add('资产细节优化', '特效辉光衰减与粒子细节', 'HDR辉光与光效层次', '特效渲染质感补充规范（仅特效适用）：光效要有电影级光学镜头反馈——发光体周围自然的光学眩光（柔和的径向光晕或细微横向镜头光斑，克制不遮挡主体形态）、光在薄雾中的散射体积感（光晕内实外虚呈指数衰减）；粒子分为三层：近景少量大而虚化带光斑的散景颗粒、中景清晰明亮的主力发光颗粒群、远景细密融入辉光的微光尘埃；光效色彩遵循黑体辐射或能量色温逻辑（如高能核心白蓝炽热、外层橙红余温），暗部背景保持深邃纯净不被杂光污染成灰雾；特效与承载面（地面、剑身、空气）交界处有强烈的局部照明高光与地面投影遮罩感。', ['特效'])
 
 # ---------------- 资产卡负面词 ----------------
-_add("资产卡负面词", "人物负面", "避免畸形与塑料感", "deformed hands, extra fingers, fused limbs, plastic skin, waxy face, blurry face, asymmetric eyes, inconsistent identity, text, watermark, logo", [], negative="deformed hands, extra fingers, fused limbs, plastic skin, waxy face, blurry face, inconsistent identity, text, watermark, logo")
-_add("资产卡负面词", "场景负面", "避免杂乱与变形", "distorted architecture, warped lines, melting walls, cluttered composition, overexposed, low quality, people, text, watermark", [], negative="distorted architecture, warped lines, melting walls, cluttered composition, overexposed, low quality, people, text, watermark")
-_add("资产卡负面词", "道具负面", "避免融化与失真", "melting object, broken geometry, wrong scale, floating object, low detail, duplicate object, text, watermark", [], negative="melting object, broken geometry, wrong scale, floating object, low detail, duplicate object, text, watermark")
-_add("资产卡负面词", "特效负面", "避免脏乱与遮挡", "muddy colors, over-bloomed glow, noisy particles, cropped effect, random objects, text, watermark", [], negative="muddy colors, over-bloomed glow, noisy particles, cropped effect, random objects, text, watermark")
-_add("资产卡负面词", "通用质量负面", "清晰度与结构", "lowres, blurry, jpeg artifacts, bad anatomy, bad proportions, extra limbs, cropped, worst quality, low quality, text, watermark, logo", [], negative="lowres, blurry, jpeg artifacts, bad anatomy, bad proportions, extra limbs, cropped, worst quality, low quality, text, watermark, logo")
+_add('资产卡负面词', '人物负面', '避免畸形与塑料感', 'deformed hands, bad hands, extra fingers, missing fingers, fused fingers, extra digits, mutated fingers, fused limbs, extra limbs, missing limbs, twisted arms, bad anatomy, bad proportions, elongated neck, distorted face, asymmetric eyes, cross-eyed, lazy eye, blurry eyes, dead eyes, plastic skin, waxy face, doll face, smooth featureless skin, uncanny valley, deformed ears, misshapen lips, duplicate face, inconsistent identity, oversaturated skin, harsh beauty filter, lowres, blurry, jpeg artifacts, watermark, text, signature, logo', ['人物', 'CHR'], negative='deformed hands, bad hands, extra fingers, missing fingers, fused fingers, extra digits, mutated fingers, fused limbs, extra limbs, missing limbs, twisted arms, bad anatomy, bad proportions, elongated neck, distorted face, asymmetric eyes, cross-eyed, lazy eye, blurry eyes, dead eyes, plastic skin, waxy face, doll face, smooth featureless skin, uncanny valley, deformed ears, misshapen lips, duplicate face, inconsistent identity, oversaturated skin, harsh beauty filter, lowres, blurry, jpeg artifacts, watermark, text, signature, logo')
+_add('资产卡负面词', '场景负面', '避免杂乱与变形', 'distorted architecture, warped lines, bent walls, melting walls, broken perspective, impossible geometry, floating furniture, misplaced doors, cluttered composition, chaotic background, people, human figure, human silhouette, crowd, cartoon, anime, flat color, overexposed, blown out highlights, pitch black shadows, muddy colors, fisheye distortion, extreme wide angle warp, lowres, blurry, jpeg artifacts, text, watermark, signage letters, logo', ['场景', 'SCN'], negative='distorted architecture, warped lines, bent walls, melting walls, broken perspective, impossible geometry, floating furniture, misplaced doors, cluttered composition, chaotic background, people, human figure, human silhouette, crowd, cartoon, anime, flat color, overexposed, blown out highlights, pitch black shadows, muddy colors, fisheye distortion, extreme wide angle warp, lowres, blurry, jpeg artifacts, text, watermark, signage letters, logo')
+_add('资产卡负面词', '道具负面', '避免融化与失真', 'melting object, deformed geometry, broken geometry, warped shape, asymmetrical structure, bent edges, wrong scale, floating object, levitating, duplicate object, two items, extra parts, detached parts, missing parts, plastic texture, flat texture, featureless surface, cgi look, low detail, blurry texture, harsh aliasing, jagged edges, messy cluttered background, scene background, hands holding, cropped object, cut off edge, illegible scribbles, random letters, text, watermark, logo', ['道具', 'PRP'], negative='melting object, deformed geometry, broken geometry, warped shape, asymmetrical structure, bent edges, wrong scale, floating object, levitating, duplicate object, two items, extra parts, detached parts, missing parts, plastic texture, flat texture, featureless surface, cgi look, low detail, blurry texture, harsh aliasing, jagged edges, messy cluttered background, scene background, hands holding, cropped object, cut off edge, illegible scribbles, random letters, text, watermark, logo')
+_add('资产卡负面词', '特效负面', '避免脏乱与遮挡', 'muddy colors, muddy gray glow, over-bloomed glow, blown out white blob, flat sprite, flat circle, pixelated particles, blocky squares, noisy particles, uniform noise dots, messy smudge, harsh rectangle edges, cropped effect, cut off glow, low contrast glow on white, random objects, random debris, people, character, scene background, text, watermark, logo', ['特效', 'VFX'], negative='muddy colors, muddy gray glow, over-bloomed glow, blown out white blob, flat sprite, flat circle, pixelated particles, blocky squares, noisy particles, uniform noise dots, messy smudge, harsh rectangle edges, cropped effect, cut off glow, low contrast glow on white, random objects, random debris, people, character, scene background, text, watermark, logo')
+_add('资产卡负面词', '通用质量负面', '清晰度与结构', 'lowres, low resolution, blurry, out of focus, motion blur, jpeg artifacts, compression artifacts, bad anatomy, bad proportions, deformed, mutated, disfigured, extra limbs, cropped, cut off, worst quality, low quality, normal quality, watermark, text, signature, logo, oversaturated, undersaturated, overexposed, underexposed, grainy noise, plastic cgi, 3d render cartoonish', [], negative='lowres, low resolution, blurry, out of focus, motion blur, jpeg artifacts, compression artifacts, bad anatomy, bad proportions, deformed, mutated, disfigured, extra limbs, cropped, cut off, worst quality, low quality, normal quality, watermark, text, signature, logo, oversaturated, undersaturated, overexposed, underexposed, grainy noise, plastic cgi, 3d render cartoonish')
 
 # ---------------- 写法配方（按镜头文本关键词自动挑 top3 注入） ----------------
 _SNIPS = [
@@ -288,3 +294,41 @@ for _p in MODEL_PROFILES:
     _p["rec_presets"] = [_BY_NAME[n] for n in _p.get("rec_names", []) if n in _BY_NAME]
 
 BUILTIN_PRESETS_PACK = _ITEMS
+
+
+# ---------------- 资产高细节保底细节词库（无论 enabled_presets 勾选状态如何，提取/优化资产提示词时按类型必注入） ----------------
+ASSET_DETAIL_GUIDE = {
+    "人物": (
+        "人物高细节刻画维度（必须自然融入一段连贯提示词，不要写成条列清单）："
+        "①骨相五官：具体脸型轮廓、颧骨下颌线条、眉形浓淡与眉峰转折、眼型与眼尾走向、虹膜清澈度与眼神光落点、鼻梁与鼻尖形态、唇形厚度与唇纹血色；"
+        "②皮肤与年龄肌理：符合年龄的细腻纹理、T区自然皮脂光泽与面颊微毛孔、颧骨鼻尖皮肤的次表面散射红润透光感，拒绝蜡像塑料皮；"
+        "③发型发丝：发色层次、发束分组走向、鬓角与颈后碎发、发丝高光带、发冠发簪或头巾的材质与磨损；"
+        "④服装剪裁与面料：领口服帖方式、衣襟叠压层次、袖型与束带、具体面料（粗麻织纹/丝绸提花反光/皮革毛孔/金属甲片锻打铆钉）、重力垂坠褶与关节挤压褶、刺绣纹样针脚、边缘起毛或尘土旧化；"
+        "⑤体态与随身配饰：肩背站姿、惯用手势、腰带玉佩兵器鞘柄细节；"
+        "⑥人物布光与镜头：明确主光方向（如侧前45度柔光）与辅光补光光比、下颌与眼窝柔和过渡阴影、发丝与肩线轮廓分离光、85mm或105mm人像镜头虚化干净低干扰背景。"
+    ),
+    "场景": (
+        "场景高细节刻画维度（只写无人空镜，必须自然融入一段连贯提示词）："
+        "①空间骨架与透视：开间进深尺度、层高、梁柱跨度与门窗开洞位置、地面引导线与视线纵深灭点、等效24-35mm广角自然透视横平竖直不畸变；"
+        "②硬装肌理与年代工艺：地面砖缝勾灰或石板磨损坑洼、木地板接缝与起翘、墙面灰泥剥落露砖或水渍烟熏痕、柱身漆皮开裂与金属包角氧化、木雕窗棂刀工；"
+        "③陈设材质与组合逻辑：核心家具器物具体造型尺寸比例与摆放秩序、台面器物细部（茶盏釉色、烛台凝蜡、书卷纸张泛黄卷曲、帷幔织物垂感）、墙角或层架细节丰富但不乱堆杂物；"
+        "④光影路径与介质：明确时间天气对应的主光入口、光束体积柱形状、光线在地面与器物的落点高光、暗部由墙面地面反弹的间接漫射色染（环境色反光）、局部点光源色温冷暖对比；"
+        "⑤空气透视与景深：前景质感锐利、中景主体陈设细节最饱满、远景在薄雾烟尘水汽中柔和降低对比度，空气浮尘微粒在光束中的微反光。"
+    ),
+    "道具": (
+        "道具高细节刻画维度（单件完整展示，必须自然融入一段连贯提示词）："
+        "①几何结构精确比例：整体长宽厚度比例、各组件衔接方式与嵌合缝隙、棱线锐度或圆角倒角、底座握柄挂环等附属结构完整性；"
+        "②材质微表面物理肌理：金属（锻造锤纹、拉丝方向、抛光镜面高光与氧化哑光对比、露铜或暗绿铜锈）、木质（年轮导管纹理、干裂细纹、包浆温润感）、玉石（油脂光泽、内部棉絮沁色、雕痕抛光差异）、陶瓷（釉面玻璃光泽、开片冰裂纹、针孔棕眼）、皮革织物（纤维编织与折痕）；"
+        "③工艺与铭文文字：雕刻深浅刀工、镂空或浮雕层次、镶嵌包边材质；若道具带指定文字（如「剑皇殿」），必须写明在道具正中/牌面镌刻这几个确切汉字、古朴篆隶字体、笔画深峻清晰端正，严禁生成乱码或多余文字；"
+        "④使用痕迹与岁月感：边角磕碰小缺口、握持部位被手摩挲出的发亮包浆、细微发丝划痕、缝隙积尘与局部暗沉；"
+        "⑤微距布光与阴影：100mm微距镜头、f/5.6-f/8景深使整件主体锐利合焦、柔光箱主光形成柔和渐变矩形高光与倒角亮线、暗部补光保留暗纹细节、底部真实AO环境光遮蔽接触阴影、干净简洁均匀浅色纯色背景衬托轮廓、正面略俯15-25度机位完整入画。"
+    ),
+    "视觉特效": (
+        "视觉特效高细节刻画维度（纯黑深背景衬托，必须自然融入一段连贯提示词）："
+        "①能量几何形态：核心凝聚体的形状与结构（锐利剑气刃、螺旋法阵光环、爆裂雷球、液态火流）、边缘轮廓特征（电弧分叉、火焰舌状跳动、能量丝缕抽离）；"
+        "②三层辉光色阶：最内层炽热白亮核心、中间层高饱和主色发光主体、最外层柔和半透明渐变色晕（指数级向外衰减，不糊成一片死白）；"
+        "③粒子三层分布：近景少量大颗粒带镜头散景虚化的光斑、中景清晰可辨的主力火星/冰晶/符文碎屑、远景细密融入辉光的星尘微光；"
+        "④介质与光学交互：光效照亮周围薄烟雾形成丁达尔体积光束、在附近空气或地面上的二次染色反射、光晕边缘柔和镜头眩光克制自然、高动态范围HDR质感；"
+        "⑤冻结动势与构图：用静态瞬间的形态与尾迹方向表现冲击/旋转/升腾的动势，中心主体完整不被裁切，深黑纯净背景不被灰雾杂光污染。"
+    ),
+}
