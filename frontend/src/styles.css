@@ -6239,3 +6239,28 @@ body.light .sk-panel .sk-item .sk-name { color: #1c2333; }
 /* 提示词优化简化标签：标签区单行不折行 */
 .sta-tags { flex-wrap: nowrap; overflow: hidden; }
 .sta-tags .sta-tag { flex-shrink: 0; }
+
+/* 资产卡底部统一单行贴底对齐：人物卡音色按钮居中，无音色卡下方不留空行 */
+.sta-card .sta-card-f { margin-top: auto; width: 100%; align-items: stretch; }
+.sta-aud-foot { width: 100%; position: relative; }
+.sta-fbtn.sta-mid-voice { flex: 1 1 0; min-width: 0; height: 26px; padding: 0 7px; font-size: 11px; font-weight: 400; border-radius: 6px; border: 1px solid rgba(34, 211, 238, .28); background: rgba(34, 211, 238, .06); color: #9bd9ea; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; }
+.sta-fbtn.sta-mid-voice:hover:not(:disabled) { border-color: #22d3ee; color: #eafcff; }
+.sta-fbtn.sta-mid-voice.has-voice { border-color: rgba(52, 211, 153, .45); background: rgba(16, 185, 129, .12); color: #6ee7b7; }
+.sta-aud-foot-r1 .sta-fbtn.more { height: 26px; font-size: 11px; }
+
+/* 资产卡底部单行：左生成/重生成，中间音色，右更多；紧凑不挤且全排贴底对齐 */
+.sta-card .sta-card-f { margin-top: auto; width: 100%; align-items: center; }
+.sta-aud-foot-r1 { gap: 4px; width: 100%; flex-wrap: nowrap; }
+.sta-aud-foot-r1 .sta-fbtn.gen { flex: 1 1 0; min-width: 40px; height: 27px; padding: 0 5px; font-size: 11px; overflow: hidden; white-space: nowrap; }
+.sta-fbtn.sta-mid-voice { flex: 1.15 1 0; min-width: 0; height: 27px; padding: 0 4px; font-size: 11px; font-weight: 400; border-radius: 6px; border: 1px solid rgba(34, 211, 238, .28); background: rgba(34, 211, 238, .06); color: #9bd9ea; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; line-height: 25px; }
+.sta-fbtn.sta-mid-voice:hover:not(:disabled) { border-color: #22d3ee; color: #eafcff; }
+.sta-fbtn.sta-mid-voice.has-voice { border-color: rgba(52, 211, 153, .45); background: rgba(16, 185, 129, .12); color: #6ee7b7; }
+.sta-aud-foot-r1 .sta-fbtn.more { flex-shrink: 0; height: 27px; padding: 0 3px; font-size: 11px; font-weight: 400; }
+
+/* 短剧工作室素材网格自适应列宽：每卡保底约205px，避免侧栏挤压出省略号；音色按钮文字完整显示 */
+.scr-page .sta-grid { grid-template-columns: repeat(auto-fill, minmax(205px, 1fr)); }
+.scr-page.scr-fs .sta-grid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+.sta-aud-foot-r1 { gap: 4px; flex-wrap: nowrap; }
+.sta-aud-foot-r1 .sta-fbtn.gen { flex: 1 1 0; min-width: 52px; padding: 0 6px; font-size: 11.5px; }
+.sta-fbtn.sta-mid-voice { flex: 1 1 0; min-width: 58px; padding: 0 5px; font-size: 11.5px; }
+.sta-aud-foot-r1 .sta-fbtn.more { flex-shrink: 0; padding: 0 4px; font-size: 11.5px; }

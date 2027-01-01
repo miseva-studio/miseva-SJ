@@ -485,6 +485,7 @@ export default function StudioAssets({ pid, cur, shots, assets, reload, setTab }
                 const isChr = c === 'CHR'
                 const isAud = c === 'AUD'
                 const voiceName = m.voice || ''
+                const voiceLabel = (() => { const t = String(voiceName || '').trim().replace(/\s*音色$/, '').trim(); return t || String(voiceName || '').trim() })()
                 const isLocked = !!m.locked
                 const layoutChosen = m.layout || ''
                 const moreItems = (
@@ -556,11 +557,11 @@ export default function StudioAssets({ pid, cur, shots, assets, reload, setTab }
                         <div className="sta-aud-foot">
                           <div className="sta-aud-foot-r1">
                             <button className="sta-fbtn gen" disabled={st === 'generating'} onClick={() => oneGen(a)}>
-                              {st === 'generating' ? '生成中…' : (ready ? '↻ 重生成' : '✦ 生成')}
+                              {st === 'generating' ? '生成中…' : (ready ? '重生成' : '生成')}
                             </button>
+                            {isChr ? <button className={'sta-fbtn sta-mid-voice' + (voiceName ? ' has-voice' : '')} onClick={() => setVoiceFor(a)} title={voiceName ? `当前音色：${voiceName}（点击更换或清除）` : '为角色选择音色素材'}>{voiceName ? `♪ ${voiceLabel}` : '♪ 选音色'}</button> : null}
                             <button className="sta-fbtn more" onClick={() => setMenuId(menuId === a.id ? '' : a.id)}>更多</button>
                           </div>
-                          {isChr ? <button className={'sta-fbtn sta-aud-up' + (voiceName ? ' has-voice' : '')} onClick={() => setVoiceFor(a)} title={voiceName ? `当前音色：${voiceName}（点击更换或清除）` : '为角色选择音色素材'}>{voiceName ? `♪ ${voiceName}` : '♪ 选音色'}</button> : null}
                           {menuId === a.id && <div className="sta-menu sta-aud-menu">{moreItems}</div>}
                         </div>
                       ) : (
