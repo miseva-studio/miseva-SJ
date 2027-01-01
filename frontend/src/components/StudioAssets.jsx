@@ -173,7 +173,7 @@ export default function StudioAssets({ pid, cur, shots, assets, reload, setTab }
 
   useEffect(() => {
     if (!menuId) return
-    const close = (e) => { if (!(e.target.closest && e.target.closest('.sta-more-wrap'))) setMenuId('') }
+    const close = (e) => { if (!(e.target.closest && e.target.closest('.sta-menu, .sta-more-wrap, .sta-fbtn.more'))) setMenuId('') }
     document.addEventListener('mousedown', close)
     return () => document.removeEventListener('mousedown', close)
   }, [menuId])
