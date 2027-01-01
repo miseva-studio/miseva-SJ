@@ -179,7 +179,7 @@ export default function ScriptsModals(P) {
         <div className="scr-notice-mask" onClick={() => setDelTarget(null)}>
           <div className="scr-notice" onClick={e => e.stopPropagation()}>
             <div className="scr-notice-t">确认删除</div>
-            <div className="scr-notice-sub">将删除：第 {(list.findIndex(x => x.id === delTarget.id) + 1) || '?'} 集 · {delTarget.title || '未命名'}（分镜、生成素材及历史记录会一并永久删除，不可恢复）</div>
+            <div className="scr-notice-sub">将删除：第 {(list.findIndex(x => x.id === delTarget.id) + 1) || '?'} 集 · {delTarget.title || '未命名'}（分镜、生成素材及历史记录会一并永久删除，不可恢复；小说与剧本分开删除，不会删除小说系统中关联的小说正文）</div>
             <div className="scr-notice-sub" style={{ marginTop: 6 }}>请输入完整名称「{delName}」以确认：</div>
             <input
               className="delproj-input"

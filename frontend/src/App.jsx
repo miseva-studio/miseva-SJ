@@ -117,6 +117,7 @@ export default function App() {
   const [mobileNav, setMobileNav] = useState(false)
   const [delProj, setDelProj] = useState(null)
   const [delName, setDelName] = useState('')
+  const [delProjNovels, setDelProjNovels] = useState([])
   const [restarting, setRestarting] = useState(false)
   const [newName, setNewName] = useState('')
   const [showNew, setShowNew] = useState(false)
@@ -325,7 +326,8 @@ export default function App() {
     e.stopPropagation()
     const p = projects.find(x => x.id === id)
     if (!p) return
-    setDelProj(p); setDelName('')
+    setDelProj(p); setDelName(''); setDelProjNovels([])
+    get('/api/novel/linked-novels?pid=' + encodeURIComponent(id)).then(d => { if (d && Array.isArray(d.novels)) setDelProjNovels(d.novels) }).catch(() => {})
   }
   const confirmDelProj = async () => {
     if (!delProj || delName.trim() !== delProj.name) return
@@ -809,7 +811,14 @@ export default function App() {
             <div className="delproj-modal" onClick={e => e.stopPropagation()}>
               <div className="delproj-title">删除项目</div>
               <div className="delproj-desc">
-                即将彻底删除项目「<b>{delProj.name}</b>」，并联动清除：关联项目库（文档 / 文件夹 / 历史版本）、该项目及关联项目库的全部会话记录与消息、剧本 / 分镜 / 素材文件 / 画布 / 任务。删除后不可恢复。<br />请输入完整项目名称以确认：
+                即将彻底删除项目「<b>{delProj.name}</b>」，并联动清除：关联项目库（文档 / 文件夹 / 历史版本）、该项目及关联项目库的全部会话记录与消息、剧本 / 分镜 / 素材文件 / 画布 / 任务。删除后不可恢复。<br />
+                {delProjNovels.length > 0 ? (
+                  <span style={{ display: 'block', margin: '8px 0', padding: '8px 10px', borderRadius: 8, background: 'rgba(16,185,129,.12)', border: '1px solid rgba(16,185,129,.35)', color: '#6ee7b7' }}>
+                    ⚠ 该项目当前关联了小说：{delProjNovels.map(n => `《${n.title}》（${n.chapter_count}集）`).join('、')}。<br />
+                    小说与剧本分开删除：本次只删项目与项目剧本，<b>不会删除上述小说</b>——小说正文将完整保留并自动解除关联转为独立小说。如需删除小说，请到「小说系统」单独输入完整书名删除。
+                  </span>
+                ) : null}
+                请输入完整项目名称以确认：
               </div>
               <input className="delproj-input" autoFocus value={delName} onChange={e => setDelName(e.target.value)} placeholder={delProj.name}
                 onKeyDown={e => { if (e.key === 'Enter' && delName.trim() === delProj.name) confirmDelProj() }} />

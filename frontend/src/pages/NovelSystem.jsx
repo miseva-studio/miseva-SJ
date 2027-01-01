@@ -789,46 +789,42 @@ function ExportModal({ book, onClose }) {
 /* ---------------- 防误删确认弹窗 ---------------- */
 function DeleteBookModal({ book, onClose, onDone }) {
   const [name, setName] = useState('')
-  const [scope, setScope] = useState('all')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [preview, setPreview] = useState(null)
   useEffect(() => { get(`/api/novel/books/${book.id}/delete-preview`).then(setPreview).catch(() => {}) }, [book.id])
-  const scCount = preview ? (preview.script_count || 0) : (book.script_count || 0)
+  const linked = book.linked_script || {}
+  const linkedName = linked.linked ? (linked.project_name || '') : ''
+  const linkedScripts = linked.linked ? (linked.script_count || 0) : (preview?.script_count || 0)
   const okMatch = name.trim() !== '' && name.trim() === (book.title || '').trim()
   const submit = async () => {
     if (!okMatch || busy) return
     setBusy(true); setErr('')
     try {
-      await del(`/api/novel/books/${encodeURIComponent(book.id)}?confirm_name=${encodeURIComponent(name.trim())}&scope=${scope}`)
-      onDone(scope)
+      await del(`/api/novel/books/${encodeURIComponent(book.id)}?confirm_name=${encodeURIComponent(name.trim())}&scope=single`)
+      onDone('single')
     } catch (e) { setErr(e.message || '删除失败'); setBusy(false) }
   }
   return (
-    <Modal title="永久删除小说（不可恢复）" sub="必须输入完整书名确认 · 直接彻底删除，不进入回收站" onClose={onClose} className="nvs-modal-danger" footer={<><div className="nvs-err">{err}</div><div className="nvs-btns-r"><button type="button" className="nvs-btn" onClick={onClose}>取消</button><button type="button" className="nvs-btn danger" disabled={!okMatch || busy} onClick={submit}>{busy ? '正在删除…' : (scope === 'single' ? '确认仅删除小说' : '确认整个永久删除')}</button></div></>}>
-      {scCount > 0 && (
-        <div style={{ marginBottom: 14 }}>
-          <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>该小说已生成剧本（{scCount} 集），请选择删除范围：</div>
-          <label style={{ display: 'flex', gap: 10, padding: '10px 12px', border: `1px solid ${scope === 'single' ? '#8b6cff' : 'rgba(140,150,180,.25)'}`, borderRadius: 10, marginBottom: 8, cursor: 'pointer', background: scope === 'single' ? 'rgba(139,108,255,.10)' : 'transparent' }}>
-            <input type="radio" checked={scope === 'single'} onChange={() => setScope('single')} style={{ marginTop: 3 }} />
-            <div><b style={{ fontSize: 13 }}>单方面删除（只删小说，保留剧本与分镜）</b><div style={{ fontSize: 12, opacity: .78, marginTop: 3 }}>只删除这本小说的正文、历史版本与「小说」文件夹 MD；已生成的剧本、分镜、素材与项目库「剧本」「分镜」文件夹完整保留。</div></div>
-          </label>
-          <label style={{ display: 'flex', gap: 10, padding: '10px 12px', border: `1px solid ${scope === 'all' ? '#ef5a6f' : 'rgba(140,150,180,.25)'}`, borderRadius: 10, cursor: 'pointer', background: scope === 'all' ? 'rgba(239,90,111,.10)' : 'transparent' }}>
-            <input type="radio" checked={scope === 'all'} onChange={() => setScope('all')} style={{ marginTop: 3 }} />
-            <div><b style={{ fontSize: 13, color: '#ff8b98' }}>整个删除（小说 + 剧本 + 分镜 + 素材 + 项目库全部删除）</b><div style={{ fontSize: 12, opacity: .78, marginTop: 3 }}>连同外部承载项目、全部分镜、全部生成素材（含文件）、专属项目库文件夹与所有 MD 一起彻底清除。</div></div>
-          </label>
-        </div>
-      )}
-      <div className="nvs-warn-box">
-        <p><b>{scCount === 0 || scope === 'all' ? '永久删除范围：' : '本次只删除小说的内容：'}</b></p>
-        {scope === 'single' ? (
-          <ul><li>《{book.title}》全部 <b>{preview ? preview.chapter_count : book.chapter_count}</b> 集小说正文、历史快照、作品设定与对话；</li><li>项目库中「小说」与「设定与大纲」文件夹及其 MD 文档；</li><li><b>保留</b>外部承载项目里的剧本、分镜与生成素材，以及项目库里的「剧本」「分镜」文件夹（项目库将改名为「{book.title}（剧本分镜留存）」）。</li></ul>
+    <Modal title="永久删除小说（不可恢复）" sub="小说与剧本分开删除 · 必须输入完整小说名称 · 直接彻底删除不进入回收站" onClose={onClose} className="nvs-modal-danger"
+      footer={<><div className="nvs-err">{err}</div><div className="nvs-btns-r"><button type="button" className="nvs-btn" onClick={onClose}>取消</button><button type="button" data-testid="confirm-delete-book-only" className="nvs-btn danger" disabled={!okMatch || busy} onClick={submit}>{busy ? '正在删除…' : '确认仅删除小说（不影响剧本）'}</button></div></>}>
+      <div data-testid="delete-book-scope-hint" style={{ marginBottom: 14, padding: '12px 14px', borderRadius: 10, background: 'rgba(16,185,129,.10)', border: '1px solid rgba(16,185,129,.35)', fontSize: 13, lineHeight: 1.65 }}>
+        <div style={{ fontWeight: 600, color: '#34d399', marginBottom: 4 }}>✅ 本次只删除小说《{book.title}》，剧本与项目不受影响</div>
+        {linkedName ? (
+          <div>该小说当前与剧本项目《<b>{linkedName}</b>》关联{linkedScripts ? `（该项目现有 ${linkedScripts} 集剧本）` : ''}。删除后，<b>剧本项目的项目、全部剧本、分镜、生成素材及项目库均完整保留</b>。如需删除剧本项目或其中某集剧本，请到「项目 / 短剧工作室」中单独操作并输入对应完整名称确认。</div>
         ) : (
-          <ul><li>全部 <b>{preview ? preview.chapter_count : book.chapter_count}</b> 集小说正文、历史版本与 AGENT 对话记录；</li><li>已生成的 <b>{scCount}</b> 集剧本、全部分镜镜头及其<b>全部生成的图片 / 视频 / 音频素材（含服务器文件）</b>；</li><li>项目库专属项目库（{preview?.kb_name || book.title}）、全部文件夹与 MD 文档。</li></ul>
+          <div>即使书库中存在同名或同项目的剧本/内容，本次也<b>只删除小说本体</b>，项目中的剧本、分镜与素材一律保留。如需删除剧本或项目，请到对应入口单独删除并输入完整名称确认。</div>
         )}
       </div>
-      <label className="nvs-field"><span className="nvs-label">请输入完整小说名称「<b>{book.title}</b>」以确认</span>
-        <input className="nvs-in" autoFocus value={name} onChange={e => setName(e.target.value)} placeholder={book.title} />
+      <div className="nvs-warn-box">
+        <p><b>本次永久删除的小说范围（不可恢复）：</b></p>
+        <ul>
+          <li>《{book.title}》全部 <b>{preview ? preview.chapter_count : book.chapter_count}</b> 集小说正文、历史版本快照与作品设定；</li>
+          <li>项目库中属于本小说的 MD 归档文件（「小说」文件夹中《{book.title}》系列文档）及小说专属对话记录。</li>
+        </ul>
+      </div>
+      <label className="nvs-field"><span className="nvs-label">请输入完整小说名称「<b>{book.title}</b>」以确认（剧本名称无需填写）</span>
+        <input data-testid="delete-book-confirm-input" className="nvs-in" autoFocus value={name} onChange={e => setName(e.target.value)} placeholder={book.title} />
       </label>
     </Modal>
   )

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { FEED_TABS } from '../homeConstants.js'
-import { post, patch, del } from '../api.js'
+import { post, patch, del, get } from '../api.js'
 import { uiTypeConfirm } from '../ui.js'
 import '../homeFeedPro.css'
 
@@ -125,9 +125,16 @@ export default function HomeFeed(P) {
   }
   const delProject = async (p) => {
     setMenuId('')
-    const label = p.kind === 'novel' ? '删除小说' : '删除剧本'
+    const label = p.kind === 'novel' ? '删除小说项目' : '删除项目与剧本'
     const pname = p.name || '未命名项目'
-    const ok = await uiTypeConfirm(`确定彻底${label}「${pname}」吗？关联项目库（文档 / 文件夹 / 历史版本）、剧本 / 分镜 / 素材文件 / 画布 / 任务，以及该项目和关联项目库的全部会话记录与消息将一并删除，不可恢复。`, pname, label)
+    let extra = ''
+    try {
+      const lr = await get('/api/novel/linked-novels?pid=' + encodeURIComponent(p.id || ''))
+      if (lr && Array.isArray(lr.novels) && lr.novels.length) {
+        extra = `\n\n⚠ 注意：该项目同时关联了小说 ${lr.novels.map(n => '《' + n.title + '》').join('、')}。小说与剧本分开删除——本次只删项目与剧本，小说正文完整保留并自动转为独立小说，不会被删除；如需删小说请到「小说系统」单独输入完整书名删除。`
+      }
+    } catch (e) {}
+    const ok = await uiTypeConfirm(`确定彻底${label}「${pname}」吗？关联项目库（文档 / 文件夹 / 历史版本）、剧本 / 分镜 / 素材文件 / 画布 / 任务，以及该项目和关联项目库的全部会话记录与消息将一并删除，不可恢复。${extra}`, pname, label)
     if (!ok) return
     try {
       const r = await del(`/api/projects/${encodeURIComponent(p.id)}?confirm_name=${encodeURIComponent(pname)}`)
