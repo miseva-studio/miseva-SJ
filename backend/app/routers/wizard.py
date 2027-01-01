@@ -54,14 +54,7 @@ def _strip_fence(text):
 
 
 def _llm_pair():
-    allp = db.get_setting("purposes", {}) or {}
-    for key in ("script", "storyboard", "agent"):
-        pp = allp.get(key) or {}
-        if pp.get("provider_id"):
-            p, m = llm.resolve_llm(pp.get("provider_id"), pp.get("model"))
-            if p and m:
-                return p, m
-    return llm.resolve_llm()
+    return llm.resolve_purpose_llm("script")
 
 
 async def _ask(msgs, temperature=0.5, max_tokens=4096):

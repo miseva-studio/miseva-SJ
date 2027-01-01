@@ -226,21 +226,18 @@ def _cn_translate_candidates(provider=None, model=None):
         seen.add(key)
         out.append((p, m))
 
-    add(provider, model)
     try:
         from . import llm as _llm
-        allp = db.get_setting("purposes", {}) or {}
-        for k in ("storyboard", "script", "agent"):
-            pp = allp.get(k) or {}
-            if pp.get("provider_id"):
-                p, m = _llm.resolve_llm(pp.get("provider_id"), pp.get("model"))
-                add(p, m)
-        act = db.get_setting("active_llm", {}) or {}
-        if act.get("provider_id"):
-            p, m = _llm.resolve_llm(act.get("provider_id"), act.get("model"))
-            add(p, m)
+        tp, tm = _llm.resolve_purpose_llm("translate")
+        if tp and tm:
+            add(tp, tm)
+        else:
+            dp, dm = _llm.resolve_llm()
+            if dp and dm:
+                add(dp, dm)
     except Exception:
         pass
+    add(provider, model)
     return out
 
 

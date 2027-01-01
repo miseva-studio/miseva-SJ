@@ -1688,9 +1688,8 @@ def _local_script_from_novel(ep_num, ch):
 async def _ai_convert_one_script(b, ch):
     """单集小说转剧本：优先用配置的公网 AGENT 模型改编，未配置或失败时回退本地结构化改编并标注来源。"""
     ep_num = int(ch.get("num") or 1)
-    pp = db.get_setting("purposes", {}) or {}
-    ag = pp.get("agent") or {}
-    provider, model = llm.resolve_agent_llm(ag.get("provider_id"), ag.get("model"))
+    provider, model = llm.resolve_purpose_llm("script")
+
     if provider and model:
         sysp = (
             "你是资深短剧编剧，擅长把小说改编成高节奏、强冲突的竖屏短剧剧本。"
@@ -1831,21 +1830,9 @@ async def sync_script_from_chapter(bid: str, req: Request):
     ep_scripts = _project_ep_scripts(spid)
     if ep in ep_scripts and not body.get("overwrite"):
         return {"ok": True, "ep_num": ep, "skipped": True, "chars": len(ep_scripts[ep].get("content") or "")}
-    pp = db.get_setting("purposes", {}) or {}
-    wr = pp.get("writing") or {}
-    provider, model = llm.resolve_llm(wr.get("provider_id"), wr.get("model"))
+    provider, model = llm.resolve_purpose_llm("script")
     if not provider or not model:
-        wr = pp.get("writing") or {}
-        provider, model = llm.resolve_llm(wr.get("provider_id"), wr.get("model"))
-        if not provider or not model:
-            ag = pp.get("agent") or {}
-            provider, model = llm.resolve_agent_llm(ag.get("provider_id"), ag.get("model"))
-        if not provider or not model:
-            provider, model = llm.resolve_llm()
-    if not provider or not model:
-        provider, model = llm.resolve_llm()
-    if not provider or not model:
-        raise HTTPException(400, "尚未设置可用的写作或 AGENT 模型接口，请先到「服务与接口」配置后再转换")
+        raise HTTPException(400, "尚未设置可用的写作或 AGENT 模型接口，请到「服务与接口 → 写作与分镜」配置默认写作接口后再转换")
     from .. import plan_store as _ps
     _wl = _ps.word_limit(_ps.load(spid) or {})
     _mt_ch = min(24000, max(6000, int(max(_wl["min"], _wl["max"]) * 2.6) + 1800))
@@ -1895,22 +1882,7 @@ async def sync_chapter_from_script(bid: str, req: Request):
     title_c = _drama_title(ep, sr.get("title") or f"第{ep}集")
     via = "ai"
     prose = ""
-    provider, model = None, None
-    try:
-        pp = db.get_setting("purposes", {}) or {}
-        wr = pp.get("writing") or {}
-        if wr.get("provider_id") and wr.get("model"):
-            provider, model = llm.resolve_llm(wr.get("provider_id"), wr.get("model"))
-        if (not provider or not model) and (pp.get("agent") or {}).get("provider_id"):
-            ag = pp.get("agent") or {}
-            provider, model = llm.resolve_agent_llm(ag.get("provider_id"), ag.get("model"))
-    except Exception:
-        provider, model = None, None
-    if not provider or not model:
-        try:
-            provider, model = llm.resolve_llm()
-        except Exception:
-            provider, model = None, None
+    provider, model = llm.resolve_purpose_llm("script")
     if provider and model:
         sysp = (
             "你是资深网文作家，请把用户提供的短剧剧本第N集改编整理为对应的小说章节正文。"
@@ -2490,11 +2462,9 @@ async def generate_script_one(bid: str, req: Request):
     ch = db.one("SELECT * FROM novel_chapters WHERE book_id=? AND num=?", (bid, ep_num))
     if not ch or not (ch.get("content") or "").strip():
         raise HTTPException(400, f"第{ep_num}集小说正文为空，请先编写小说内容再生成剧本")
-    pp = db.get_setting("purposes", {}) or {}
-    ag = pp.get("agent") or {}
-    provider, model = llm.resolve_agent_llm(ag.get("provider_id"), ag.get("model"))
+    provider, model = llm.resolve_purpose_llm("script")
     if not provider or not model:
-        raise HTTPException(400, "尚未设置可用的 AGENT 模式通用接口，请先到「服务与接口 → AGENT 通用接口」选择公网 API 模型")
+        raise HTTPException(400, "尚未设置可用写作模型，请先到「服务与接口 → 写作与分镜」配置默认写作接口（或指定剧本写作模型）")
     sysp = (
         "你是资深短剧编剧，擅长把小说改编成高节奏、强冲突的竖屏短剧剧本。"
         "请把用户提供的小说章节正文改编为可直接拍摄的剧本。格式要求：\n"

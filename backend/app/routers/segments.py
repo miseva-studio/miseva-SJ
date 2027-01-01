@@ -203,17 +203,7 @@ def _seg_build(content: str):
 
 
 def _seg_llm_cfg():
-    provider, model = None, None
-    try:
-        _allp = db.get_setting("purposes", {}) or {}
-        pp = _allp.get("script") or {}
-        if pp.get("provider_id"):
-            provider, model = llm.resolve_llm(pp.get("provider_id"), pp.get("model"))
-    except Exception:
-        pass
-    if not provider or not model:
-        provider, model = llm.resolve_llm()
-    return provider, model
+    return llm.resolve_purpose_llm("storyboard")
 
 
 SEG_TITLE_SYS = ("你是短剧剪辑师。下面给出按顺序切好的剧情片段（编号、场景、正文摘要）。"
@@ -866,13 +856,7 @@ async def auto_transitions(pid: str, req: Request):
     mode_used = "rule"
     note = ""
     if b.get("mode", "llm") == "llm" and rows:
-        provider, model = None, None
-        _allp = db.get_setting("purposes", {}) or {}
-        pp = _allp.get("script") or {}
-        if pp.get("provider_id"):
-            provider, model = llm.resolve_llm(pp.get("provider_id"), pp.get("model"))
-        if not provider or not model:
-            provider, model = llm.resolve_llm()
+        provider, model = llm.resolve_purpose_llm("storyboard")
         if not provider or not model:
             note = "未配置写作模型，已用规则判定"
         else:
@@ -1035,16 +1019,7 @@ async def shot_prompt_generate(sid: str, req: Request):
             a["_ref"] = ""
             assets.append(a)
             _seen_pg.add(aid)
-    provider, model = None, None
-    try:
-        _allp = db.get_setting("purposes", {}) or {}
-        pp = _allp.get("storyboard") or _allp.get("script") or {}
-        if pp.get("provider_id"):
-            provider, model = llm.resolve_llm(pp.get("provider_id"), pp.get("model"))
-    except Exception:
-        pass
-    if not provider or not model:
-        provider, model = llm.resolve_llm()
+    provider, model = llm.resolve_purpose_llm("optimize" if instruction else "vprompt")
     if not provider or not model:
         raise HTTPException(400, "请先在「接口配置 → 写作与分镜」配置大模型")
     _pg_title = (s.get("title") or seg.get("title") or ("第%s段" % (s.get("idx") or ""))).strip()
@@ -1230,16 +1205,7 @@ async def shot_prompt_translate(sid: str, req: Request):
     text = (b.get("prompt") or s.get("prompt") or "").strip()[:6000]
     if not text:
         raise HTTPException(400, "没有可翻译的提示词")
-    provider, model = None, None
-    try:
-        _allp = db.get_setting("purposes", {}) or {}
-        pp = _allp.get("storyboard") or _allp.get("script") or {}
-        if pp.get("provider_id"):
-            provider, model = llm.resolve_llm(pp.get("provider_id"), pp.get("model"))
-    except Exception:
-        pass
-    if not provider or not model:
-        provider, model = llm.resolve_llm()
+    provider, model = llm.resolve_purpose_llm("translate")
     if not provider or not model:
         raise HTTPException(400, "请先在「接口配置 → 写作与分镜」配置大模型")
     _tid_pt = _llm_task(s.get("project_id"), "prompt_translate",

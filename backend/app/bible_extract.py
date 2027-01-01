@@ -4,7 +4,7 @@
 - 每集单独抽取「本集增量 delta JSON」（长集按场景/段落切块，每块 ≤ ~6000 字）；
 - 本地确定性合并进现有档案（复用 _merge_bible；人物 state 允许按后续集更新，其它字段只补空）；
 - 每集按内容 hash + 抽取版本缓存（bible_episodes 表）：重复点击只抽新增/变更的集，可中断续跑；
-- 抽取模型默认优先本机轻量写作模型（无 API 的镜像开箱可用），其次 purposes.bible，其次写作接口；
+- 抽取模型严格按「服务与接口」配置：优先 purposes.bible 单独指定，否则用默认写作接口 active_llm，仅默认接口未配置时才用本机轻量模型兜底；
 - 后台任务化（任务中心可见、可取消），逐集落缓存，定期保存档案。
 """
 import asyncio
@@ -40,51 +40,18 @@ def content_hash(text):
 
 
 def extract_model_pair():
-    """选抽取模型：purposes.bible → 本机轻量写作模型（跳过 Qwen4/识图）→ 写作用途/默认。返回 (provider, model, source)。"""
-    try:
-        allp = db.get_setting("purposes", {}) or {}
-    except Exception:
-        allp = {}
-    pb = allp.get("bible") if isinstance(allp.get("bible"), dict) else None
-    if pb and pb.get("provider_id"):
-        p, m = llm.resolve_llm(pb.get("provider_id"), pb.get("model"))
-        if p and m:
-            return p, m, "bible-purpose"
-    try:
-        rows = db.query("SELECT * FROM providers WHERE COALESCE(enabled,1)=1 ORDER BY created_at") or []
-    except Exception:
-        rows = []
-    for r in rows:
-        try:
-            if not llm.is_local_url(r.get("base_url") or ""):
-                continue
-            ms = [str(x) for x in (db.jload(r.get("models"), []) or [])]
-        except Exception:
-            continue
-        for m in ms:
-            low = m.lower()
-            if "qwen4" in low or "vl" in low or "vision" in low or "embed" in low:
-                continue
-            if any(k in low for k in ("4b", "3b", "1.5b", "0.5b", "mini", "small", "qwen3", "qwen2.5")):
-                return r, m, "local-light"
-    for key in ("script", "storyboard", "agent"):
-        pp = allp.get(key) if isinstance(allp.get(key), dict) else None
-        if pp and pp.get("provider_id"):
-            p, m = llm.resolve_llm(pp.get("provider_id"), pp.get("model"))
-            if p and m:
-                return p, m, "purpose:" + key
-    p, m = llm.resolve_llm()
-    if p and m:
-        return p, m, "default"
-    return None, None, ""
+    """选抽取模型：purposes.bible 单独指定 → 默认写作接口 active_llm → 本机轻量兜底（仅默认未配时）。"""
+    p, m, src = llm.resolve_purpose_llm_detail("bible", allow_local_light=True)
+    return p, m, src
 
 
 def model_info():
     p, m, src = extract_model_pair()
     label = {
-        "bible-purpose": "故事档案抽取（指定模型）",
-        "local-light": "本机轻量写作模型（自动）",
-    }.get(src) or ("默认写作接口" if src else "未配置")
+        "purpose": "故事档案抽取（单独指定）",
+        "default": "默认写作接口（跟随默认）",
+        "local-fallback": "本机轻量兜底（未设默认接口）",
+    }.get(src) or "未配置"
     return {"provider_id": (p or {}).get("id") or "", "provider": (p or {}).get("name") or "",
             "model": m or "", "source": src or "", "label": (label + (" · " + m if m else "")) if m else label,
             "configured": bool(p and m)}

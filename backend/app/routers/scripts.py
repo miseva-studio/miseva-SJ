@@ -430,11 +430,9 @@ async def gen_storyboard(pid: str, req: Request):
     pid_s = b.get("provider_id")
     model_s = b.get("model")
     if not pid_s:
-        _allp = db.get_setting("purposes", {}) or {}
-        pp = _allp.get("script") or _allp.get("storyboard") or {}
-        if pp.get("provider_id"):
-            pid_s, model_s = pp.get("provider_id"), (model_s or pp.get("model"))
-    provider, model = llm.resolve_llm(pid_s, model_s)
+        provider, model = llm.resolve_purpose_llm("storyboard")
+    else:
+        provider, model = llm.resolve_llm(pid_s, model_s)
     if not provider or not model:
         _llm_fail(_tid_sb, "未配置写作模型")
         raise HTTPException(400, "请先在「接口配置 → 写作与分镜」配置大模型")
@@ -610,13 +608,7 @@ async def resplit_scripts(pid: str, req: Request):
     all_eps = (split_episodes_by_headings(content, strip_appendix=strip_app) if rules.get("split_headings", True) else [])
     mode = "headings" if len(all_eps) >= 2 else "ai"
     if mode == "ai":
-        provider, model = None, None
-        _allp = db.get_setting("purposes", {}) or {}
-        pp = _allp.get("script") or _allp.get("storyboard") or {}
-        if pp.get("provider_id"):
-            provider, model = llm.resolve_llm(pp.get("provider_id"), pp.get("model"))
-        if not provider or not model:
-            provider, model = llm.resolve_llm()
+        provider, model = llm.resolve_purpose_llm("script")
         if not provider or not model:
             _llm_fail(_tid_rs, "未配置写作模型")
             raise HTTPException(400, "请先在「接口配置 → 写作与分镜」配置写作模型（或给剧本加上「第N集」分集标题）")
@@ -873,15 +865,8 @@ def _seq_ep_of_title(t):
 
 
 def _seq_model():
-    pp = db.get_setting("purposes", {}) or {}
-    wr = pp.get("writing") or {}
-    provider, model = llm.resolve_llm(wr.get("provider_id"), wr.get("model"))
-    if not provider or not model:
-        ag = pp.get("agent") or {}
-        provider, model = llm.resolve_llm(ag.get("provider_id"), ag.get("model"))
-    if not provider or not model:
-        provider, model = llm.resolve_llm()
-    return provider, model
+    # 续写属剧本写作：严格 purposes.script 单独指定 → 默认写作接口 active_llm（不偷用 AGENT 接口）
+    return llm.resolve_purpose_llm("script")
 
 
 def _seq_plan_summary(pid):

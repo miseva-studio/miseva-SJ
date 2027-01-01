@@ -46,6 +46,51 @@ def resolve_llm(provider_id=None, model=None):
     return p, m
 
 
+def resolve_purpose_llm_detail(purpose_key, allow_local_light=False):
+    """非 AGENT 任务统一按用途解析：(provider, model, source)。
+    优先级严格为：
+      1. purposes[purpose_key] 单独指定（前端「按用途单独指定」对应项）；
+      2. 默认写作接口 active_llm（即用户在服务与接口设置的默认接口）；
+      3. 仅当 allow_local_light=True 且以上都未配置时，才用本机轻量写作模型兜底（绝不抢占默认接口）。
+    source: purpose / default / local-fallback / ""。"""
+    allp = db.get_setting("purposes", {}) or {}
+    if not isinstance(allp, dict):
+        allp = {}
+    pp = allp.get(purpose_key)
+    if isinstance(pp, dict) and str(pp.get("provider_id") or "").strip():
+        try:
+            p, m = resolve_llm(pp.get("provider_id"), pp.get("model"))
+            if p and m:
+                return p, m, "purpose"
+        except Exception:
+            pass
+    p, m = resolve_llm()
+    if p and m:
+        return p, m, "default"
+    if allow_local_light:
+        try:
+            rows = db.query("SELECT * FROM providers WHERE COALESCE(enabled,1)=1 ORDER BY created_at") or []
+        except Exception:
+            rows = []
+        for r in rows:
+            if not is_local_url(r.get("base_url") or ""):
+                continue
+            ms = db.jload(r.get("models"), []) or []
+            for m0 in ms:
+                low = str(m0).lower()
+                if "qwen4" in low or "vl" in low or "vision" in low or "embed" in low:
+                    continue
+                if any(k in low for k in ("4b", "3b", "1.5b", "0.5b", "mini", "small", "qwen3", "qwen2.5")):
+                    return r, m0, "local-fallback"
+    return None, None, ""
+
+
+def resolve_purpose_llm(purpose_key):
+    """非 AGENT 任务按用途解析，返回 (provider, model)。"""
+    p, m, _ = resolve_purpose_llm_detail(purpose_key, allow_local_light=False)
+    return p, m
+
+
 def _is_internal_host(h) -> bool:
     """本机 / 内网 / 非公网主机名或 IP。"""
     h = str(h or "").strip("[]").lower()

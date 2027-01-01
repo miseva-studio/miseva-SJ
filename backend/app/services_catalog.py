@@ -238,7 +238,9 @@ async def catalog(include_probe=True):
         models = _models_of(p)
         has_key = bool(str(p.get("api_key") or "").strip())
         local = _is_local_url(base)
-        roles = [str(k) for k, v in purposes.items() if isinstance(v, dict) and str(v.get("provider_id") or "") == pid]
+        _rk_map = {"script": "剧本写作", "storyboard": "分镜拆解", "vprompt": "视频提示词", "optimize": "提示词优化",
+                   "translate": "翻译对照", "asset_list": "素材分析", "bible": "故事档案", "agent": "AGENT", "vision": "资产识图"}
+        roles = [_rk_map.get(str(k), str(k)) for k, v in purposes.items() if isinstance(v, dict) and str(v.get("provider_id") or "") == pid]
         ok_test = str(p.get("test_ok") or "") == "ok"
         test_at = int(p.get("test_at") or 0)
         vision = any(("vl" in m.lower() or "vision" in m.lower() or "omni" in m.lower()) for m in models)
@@ -311,7 +313,7 @@ async def catalog(include_probe=True):
     active_image = db.get_setting("active_image", {}) or {}
     active_video = db.get_setting("active_video", {}) or {}
     uses = {
-        "write": _purpose_view(purposes.get("agent"), providers),
+        "write": _purpose_view((purposes.get("script") or purposes.get("storyboard")) or None, providers) or {"provider_id": (db.get_setting("active_llm", {}) or {}).get("provider_id", "")},
         "storyboard": _purpose_view(purposes.get("storyboard"), providers),
         "purposes": {str(k): _purpose_view(v, providers) for k, v in purposes.items()},
         "image": {"service_id": str(active_image.get("provider_id") or ""), "model": str(active_image.get("model") or ""),

@@ -1,6 +1,6 @@
 import React from 'react'
 import { post } from '../api.js'
-import ProviderManager, { PURPOSES, isLocalProvider } from './ProviderManager.jsx'
+import ProviderManager, { PURPOSES, PURPOSE_DESC, isLocalProvider } from './ProviderManager.jsx'
 
 /* 接口配置 · 03 写作与分镜：默认写作接口 / 按用途单独指定 / 写作服务商 */
 export default function ApiConfigWriter(P) {
@@ -69,7 +69,7 @@ export default function ApiConfigWriter(P) {
       </div>
 
       <div className="ac-section">
-        <h3>按用途单独指定 <span className="hint">默认跟随本页接口；需要时单独改（本机 / API 均可，AGENT 模式仅 API）。</span></h3>
+        <h3>按用途单独指定 <span className="hint">默认全部「跟随默认」= 严格使用上方默认写作接口，不会自动改用 AGENT 或本机模型；需要单独指定某项时再下拉修改。</span></h3>
         <div className="ac-purposes">
           {PURPOSES.map(([key, label]) => {
             // 与默认写作接口相同的用途项（旧数据里“跟随默认”被存成了默认接口 id）按「跟随默认」展示；
@@ -92,7 +92,8 @@ export default function ApiConfigWriter(P) {
             }
             return (
               <div className="ac-purpose" key={key}>
-                <label>{label} {effP && <span className={'ac-tag' + (isLocalProvider(effP) ? ' local' : '')}>{selP ? (isLocalProvider(selP) ? '本机模型' : 'API 模型') : ('跟随默认 · ' + pTag(effP))}</span>}</label>
+                <label>{label} {effP && <span className={'ac-tag' + (isLocalProvider(effP) ? ' local' : '')}>{selP ? (isLocalProvider(selP) ? '已指定 · ' + (isLocalProvider(selP) ? '本机' : 'API') : '') : '跟随默认'}</span>}</label>
+                {PURPOSE_DESC[key] && <div className="hint" style={{ fontSize: 11, margin: '2px 0 4px', opacity: 0.8 }}>{PURPOSE_DESC[key]}</div>}
                 <select title={curVal ? (selP ? `${selP.name} · ${sel.model}` : '') : followLabel} value={curVal} onChange={e => {
                   const v = e.target.value
                   const hit = opts.find(o => `${o.pid}|${o.model}` === v)

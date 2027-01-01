@@ -135,7 +135,7 @@ async def extract_assets(pid: str, req: Request):
     content = (script.get("content") or "").strip()
     if not content and not shots:
         raise HTTPException(400, "当前集还没有剧本正文或分镜，无法提取资产清单")
-    provider, model = _pick_llm(("asset_list", "script", "storyboard", "agent"))
+    provider, model = llm.resolve_purpose_llm("asset_list")
     if not provider or not model:
         raise HTTPException(400, "还没有配置「素材清单分析」接口：请到「接口配置 → 写作与分镜 → 按用途单独指定 → 素材清单分析」选择模型并保存")
     _tid_ex = _llm_task(pid, "asset_extract", "提取资产清单（当前集）：" + (script.get("title") or "").strip()[:30], {"script_id": script_id})
@@ -303,7 +303,7 @@ async def optimize_assets(pid: str, req: Request):
     targets = [a for a in targets if (a.get("kind") or "").upper() in ("CHR", "SCN", "PRP", "VFX")][:30]
     if not targets:
         raise HTTPException(400, "没有需要优化提示词的资产（人物 / 场景 / 道具 / 视觉特效）")
-    provider, model = _pick_llm(("optimize", "asset_list", "script", "agent"))
+    provider, model = llm.resolve_purpose_llm("optimize")
     if not provider or not model:
         raise HTTPException(400, "还没有可用的文本模型：请到「接口配置 → 写作与分镜」配置模型")
     _tid_opt = _llm_task(pid, "asset_optimize", "优化资产卡提示词：%d 项" % len(targets), {"count": len(targets)})

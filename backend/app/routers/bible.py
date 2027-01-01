@@ -987,21 +987,9 @@ def _scan_rule(pid, bible):
 
 
 def _llm_pair():
-    try:
-        from .. import bible_extract as _be
-        p, m, _src = _be.extract_model_pair()
-        if p and m:
-            return p, m
-    except Exception:
-        pass
-    allp = db.get_setting("purposes", {}) or {}
-    for key in ("script", "storyboard", "agent"):
-        pp = allp.get(key) or {}
-        if pp.get("provider_id"):
-            p, m = llm.resolve_llm(pp.get("provider_id"), pp.get("model"))
-            if p and m:
-                return p, m
-    return llm.resolve_llm()
+    """故事档案 AI 扫描：与故事档案抽取一致（purposes.bible → 默认写作接口 → 本机兜底）。"""
+    p, m, _ = llm.resolve_purpose_llm_detail("bible", allow_local_light=True)
+    return p, m
 
 
 def _strip_fence(text):

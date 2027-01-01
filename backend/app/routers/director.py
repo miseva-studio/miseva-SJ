@@ -315,16 +315,7 @@ async def prompt_fix(sid: str, req: Request):
     if not prompt:
         raise HTTPException(400, "请先填写提示词")
     params = b.get("params") if isinstance(b.get("params"), dict) else _params(shot)
-    provider, model = None, None
-    try:
-        _allp = db.get_setting("purposes", {}) or {}
-        pp = _allp.get("storyboard") or _allp.get("script") or _allp.get("agent") or {}
-        if pp.get("provider_id"):
-            provider, model = llm.resolve_llm(pp.get("provider_id"), pp.get("model"))
-    except Exception:
-        pass
-    if not provider or not model:
-        provider, model = llm.resolve_llm()
+    provider, model = llm.resolve_purpose_llm("vprompt")
     if not provider or not model:
         raise HTTPException(400, "请先在「接口配置」配置写作/分镜模型")
     _tid_pf = _llm_task(shot.get("project_id"), "prompt_fix",

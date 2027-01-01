@@ -291,9 +291,9 @@ async def vs_prompt_fix(req: Request):
         raise HTTPException(400, "请先填写提示词")
     wid = str(b.get("workflowId") or "")
     project_id = str(b.get("project_id") or "")
-    provider, model = llm.resolve_llm()
+    provider, model = llm.resolve_purpose_llm("optimize")
     if not provider or not model:
-        raise HTTPException(400, "请先在「接口配置」配置写作模型")
+        raise HTTPException(400, "请先在「服务与接口 → 写作与分镜」配置默认写作接口（或指定提示词优化模型）")
     wf = _wf_info(wid) if wid else {}
     slots = _slot_counts((wf.get("mapping") or {})) if wf else {"images": 0, "audios": 0, "videos": 0}
     counts = b.get("counts") or {}

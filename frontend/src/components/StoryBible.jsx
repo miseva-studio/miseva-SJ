@@ -353,7 +353,7 @@ export default function StoryBible({ pid, project, cur, list = [], plan, assets 
           {exInfo.changed > 0 && <span style={{ color: '#ffcc66' }}>待抽 / 已变更 {exInfo.changed} 集</span>}
           {(busy === 'llm' || exInfo.running) && <span>抽取中 {exPct || 0}%{exTask && exTask.result && exTask.result.total ? `（${(exTask.result.processed || 0) + (exTask.result.reused || 0) + (exTask.result.failed || 0)}/${exTask.result.total} 集）` : ''}</span>}
           {(busy === 'llm' || exInfo.running) && <span style={{ flex: '1 1 120px', height: 4, background: '#1a2740', borderRadius: 3, overflow: 'hidden', minWidth: 100, maxWidth: 260 }}><i style={{ display: 'block', height: '100%', width: (exPct || 0) + '%', background: 'linear-gradient(90deg,#4c8dff,#3aa6e0)' }} /></span>}
-          <span style={{ opacity: .75 }}>默认本机轻量模型优先（无 API 也能用）；可在「服务与接口 → 写作与分镜 → 按用途单独指定 → 故事档案抽取」改指定模型</span>
+          <div className="hint" style={{ flexBasis: '100%', width: '100%', marginTop: 2 }}>默认严格使用「服务与接口 → 写作与分镜」的默认写作接口；若在「按用途单独指定 → 故事档案抽取」指定了模型则优先用指定模型，仅默认接口未配置时才用本机模型兜底。</div>
         </div>
       )}
 

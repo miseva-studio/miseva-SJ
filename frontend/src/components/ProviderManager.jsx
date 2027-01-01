@@ -45,14 +45,24 @@ const KIND_TAG = { video: '视频', image: '图片', audio: '音频' }
 const EMPTY_FORM = { id: '', name: '', kind: 'llm', base_url: '', api_key: '', model: '', models: [], thinking: '' }
 
 export const PURPOSES = [
-  ['script', '剧本写作与拆段'],
+  ['script', '剧本写作与续写'],
+  ['storyboard', '分镜拆解与衔接'],
   ['vprompt', '视频提示词生成'],
   ['optimize', '提示词优化与修正'],
   ['translate', '中文对照与翻译'],
   ['asset_list', '素材清单分析'],
   ['bible', '故事档案抽取'],
-  ['vision', '资产识图（看图写描述）'],
 ]
+/* 每项用途对应的真实功能范围（与后端 resolve_purpose_llm 一一对应） */
+export const PURPOSE_DESC = {
+  script: '管：小说↔剧本改编、AI 续写、AI 重分集、新建向导规划',
+  storyboard: '管：剧本拆镜头、段落切分与标题、镜头衔接判定',
+  vprompt: '管：段落提示词新生成、导演台提示词生成',
+  optimize: '管：提示词智能优化与定向修正、资产提示词优化、AI 润色',
+  translate: '管：提示词中文对照生成与自动翻译',
+  asset_list: '管：按集提取人物/场景/道具等素材清单',
+  bible: '管：故事档案 AI 抽取、AI 扫描档案',
+}
 
 export default function ProviderManager({ providers, reloadProviders, settings, reloadSettings, mode = 'llm' }) {
   const [form, setForm] = useState(() => ({ ...EMPTY_FORM, kind: mode === 'audio' ? 'audio' : 'llm' }))

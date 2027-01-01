@@ -1470,48 +1470,13 @@ __TOOLS_GUIDE__
 
 
 def _canvas_agent_resolve_models():
-    """返回候选 [(provider, model)]：优先公网 AGENT 配置，其次 active_llm，最后本机已配置的文本写作模型。"""
-    out = []
-    seen = set()
-
-    def add(p, m):
-        if not p or not m:
-            return
-        key = (p.get("id"), str(m))
-        if key in seen:
-            return
-        seen.add(key)
-        out.append((p, m))
-
-    try:
-        pp = (db.get_setting("purposes", {}) or {}).get("agent") or {}
-        if pp.get("provider_id"):
-            p, m = llm.resolve_agent_llm(pp.get("provider_id"), pp.get("model"))
-            add(p, m)
-    except Exception:
-        pass
-    try:
-        p, m = llm.resolve_llm()
-        add(p, m)
-    except Exception:
-        pass
-    try:
-        rows = db.query("SELECT id, name FROM providers ORDER BY rowid") or []
-        # 本机写作模型排前面（优先非识图 VL 模型），保证开箱即用
-        ordered = sorted(rows, key=lambda r: (0 if ("写作" in str(r.get("name") or "")) else 1))
-        for r in ordered:
-            p = llm.get_provider(r.get("id"))
-            if not p:
-                continue
-            ms = [x for x in (p.get("models") or []) if x and "vl" not in str(x).lower()]
-            if not ms:
-                ms = p.get("models") or []
-            if ms:
-                add(p, ms[0])
-    except Exception:
-        pass
-    return out
-
+    """AGENT 候选模型：严格只用「服务与接口 → AGENT 通用接口」配置的公网 API 模型。
+    绝不降级到本机模型、active_llm 或其它服务商，保证 AGENT 权限与接口设置一致。"""
+    pp = (db.get_setting("purposes", {}) or {}).get("agent") or {}
+    if not pp.get("provider_id"):
+        return []
+    p, m = llm.resolve_agent_llm(pp.get("provider_id"), pp.get("model"))
+    return [(p, m)] if (p and m) else []
 
 
 def _looks_like_broken_plan(text):
@@ -1628,7 +1593,7 @@ async def canvas_agent_turn(req: Request):
     msgs = [{"role": "system", "content": sys_prompt}] + history
     candidates = _canvas_agent_resolve_models()
     if not candidates:
-        return {"ok": False, "message": "还没有可用的写作/对话模型，请到「接口配置」里配置 AGENT 模式通用接口或本机写作模型。"}
+        return {"ok": False, "message": "还没有可用的 AGENT 接口：请到「服务与接口 → AGENT 通用接口」配置公网 API 模型（AGENT 仅使用 API，不会降级本机模型）。"}
     last_err = ""
     # 优先尝试第一个可用模型；失败时自动切换后续候选（最多尝试 2 个，控制等待时间）
     for p, model in candidates[:3]:
@@ -1797,7 +1762,7 @@ async def project_hub_agent_turn(req: Request):
     msgs = [{"role": "system", "content": sys_prompt}] + history
     candidates = _canvas_agent_resolve_models()
     if not candidates:
-        return {"ok": False, "message": "还没有可用的写作/对话模型，请到「接口配置」里配置写作模型。"}
+        return {"ok": False, "message": "还没有可用的 AGENT 接口：请到「服务与接口 → AGENT 通用接口」配置公网 API 模型（AGENT 仅使用 API）。"}
     last_err = ""
     for p, model in candidates[:3]:
         try:
