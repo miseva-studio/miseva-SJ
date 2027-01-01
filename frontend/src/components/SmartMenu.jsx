@@ -57,7 +57,11 @@ export default function SmartMenu({ anchor, className = '', onClose, children, s
     <div
       ref={ref}
       className={className}
-      onClick={e => e.stopPropagation()}
+      onClick={e => {
+        e.stopPropagation()
+        const btn = e.target && e.target.closest ? e.target.closest('button') : null
+        if (btn && !btn.disabled && onClose) onClose()
+      }}
       style={{
         position: 'fixed',
         top: pos.top,

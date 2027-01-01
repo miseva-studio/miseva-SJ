@@ -548,11 +548,11 @@ export default function StudioAssets({ pid, cur, shots, assets, reload, setTab }
                       {isAud ? (
                         <div className="sta-aud-foot">
                           <div className="sta-aud-foot-r1">
-                            {ready ? <button className="sta-fbtn gen" onClick={() => togglePlayVoice(a)}>{playingId === a.id ? '⏸ 暂停' : '▶ 试听'}</button>
-                              : <button className="sta-fbtn gen" onClick={() => openVoiceGen(a)} title="生成音色：用云端接口或本机配音工作流合成试听声音">✦ 生成音色</button>}
+                            {ready ? <button className="sta-fbtn gen" onClick={() => togglePlayVoice(a)}>{playingId === a.id ? '暂停' : '试听'}</button>
+                              : <button className="sta-fbtn gen" onClick={() => openVoiceGen(a)} title="生成音色：用云端接口或本机配音工作流合成试听声音">生成音色</button>}
+                            <button className={'sta-fbtn sta-mid-voice' + (ready ? ' has-voice' : '')} disabled={busy === 'vaudup:' + a.id} onClick={() => pickVoiceUpload(a)} title="上传本地 MP3/WAV 等音色音频绑定到这张卡">{busy === 'vaudup:' + a.id ? '上传中…' : (ready ? '替换音频' : '上传音频')}</button>
                             <button className="sta-fbtn more" onClick={(e) => { if (menuId === a.id) { setMenuId(''); setMenuAnchor(null) } else { setMenuAnchor(e.currentTarget.getBoundingClientRect()); setMenuId(a.id) } }}>更多</button>
                           </div>
-                          <button className="sta-fbtn sta-aud-up" disabled={busy === 'vaudup:' + a.id} onClick={() => pickVoiceUpload(a)} title="上传本地 MP3/WAV 等音色音频绑定到这张卡">{busy === 'vaudup:' + a.id ? '上传中…' : (ready ? '⇪ 替换音色音频' : '⇪ 上传音色音频')}</button>
                           {menuId === a.id && <SmartMenu anchor={menuAnchor} className="sta-menu sta-aud-menu" onClose={() => setMenuId('')}>{moreItems}</SmartMenu>}
                         </div>
                       ) : GEN_KINDS.includes(c) ? (
