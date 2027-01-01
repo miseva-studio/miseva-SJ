@@ -503,7 +503,7 @@ async def _run_asset_image(tid, aid, pid, prompt, opts):
             if old_path and old_path != rel:
                 vers.insert(0, {"path": old_path, "model": meta.get("model") or "", "at": db.now()})
             meta["versions"] = vers[:6]
-            meta.update({"status": "ready", "generated": True, "task_id": tid, "model": used, "width": w, "height": h,
+            meta.update({"status": "ready", "generated": True, "optimized": False, "task_id": tid, "model": used, "width": w, "height": h,
                          "generated_at": db.now(), "error": ""})
             db.execute("UPDATE assets SET path=?, meta=? WHERE id=?", (rel, json.dumps(meta, ensure_ascii=False), aid))
             try:

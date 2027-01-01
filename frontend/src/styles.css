@@ -6235,3 +6235,7 @@ body.light .sk-panel .sk-item .sk-name { color: #1c2333; }
 .sta-lock.on { opacity: 1; }
 .sta-fbtn.sta-aud-up { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; line-height: 24px; }
 .sta-fbtn.sta-aud-up.has-voice { color: #4ade80; border-color: rgba(52, 199, 123, .38); background: rgba(52, 199, 123, .08); }
+
+/* 提示词优化简化标签：标签区单行不折行 */
+.sta-tags { flex-wrap: nowrap; overflow: hidden; }
+.sta-tags .sta-tag { flex-shrink: 0; }

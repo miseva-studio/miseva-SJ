@@ -518,6 +518,10 @@ export default function StudioAssets({ pid, cur, shots, assets, reload, setTab }
                       ) : st === 'generating' ? <span className="sta-tag warn">生成中…</span>
                         : st === 'failed' ? <span className="sta-tag err">生成失败</span>
                         : (!ready && GEN_KINDS.includes(c)) ? <span className="sta-tag warn">缺卡</span> : null}
+                      {GEN_KINDS.includes(c) && m.optimized ? (
+                        ready ? <span className="sta-tag warn" title="提示词已修改/优化，但当前图片仍是按旧提示词生成的；点下方「重生成」即可同步">图未更新</span>
+                          : <span className="sta-tag" title="提示词已按创作方案与预设规则优化，尚未生成图片">已优化</span>
+                      ) : null}
                       {GEN_KINDS.includes(c) && m.manual_aspect ? <span className="sta-tag aspect warn" title="本卡手动指定画幅（不随创作方案自动变化），可在编辑资产里改回跟随方案">画幅 {m.aspect} · 手动</span> : null}
                     </div>
                     <div className="sta-thumb">
