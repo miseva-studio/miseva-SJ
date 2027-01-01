@@ -299,6 +299,7 @@ function BookFormModal({ book, onClose, onSaved }) {
     setBusy(true); setErr('')
     try {
       const payload = { ...f }
+      if (isLocked && linkedProjName && linkedProjName !== '外部剧本') payload.title = linkedProjName
       if (linkSpid && linkSpid !== '__independent__') payload.link_spid = linkSpid
       const d = isNew ? await post('/api/novel/books', payload) : await patch('/api/novel/books/' + book.id, payload)
       onSaved(d, isNew)
@@ -358,7 +359,9 @@ function BookFormModal({ book, onClose, onSaved }) {
       {tab === 'base' ? (
         <div className="nvs-form">
           <div className="nvs-f-row2">
-            <label className="nvs-lb">小说名称 <em>*</em><input className="nvs-in" value={f.title} onChange={e => set('title', e.target.value)} placeholder="例如：雨夜藏锋" maxLength={60} /></label>
+            <label className="nvs-lb">小说名称 {isLocked ? <span style={{ fontSize: 11, opacity: .7, marginLeft: 6 }}>🔒 已关联剧本，名称自动与剧本一致</span> : <em>*</em>}
+              <input className="nvs-in" value={isLocked && linkedProjName && linkedProjName !== '外部剧本' ? linkedProjName : f.title} onChange={e => set('title', e.target.value)} placeholder="例如：雨夜藏锋" maxLength={60} disabled={isLocked} style={isLocked ? { opacity: .78, cursor: 'not-allowed' } : undefined} />
+            </label>
             <label className="nvs-lb">作者署名<input className="nvs-in" value={f.author} onChange={e => set('author', e.target.value)} placeholder="选填，导出全本时显示" maxLength={40} /></label>
           </div>
           <div className="nvs-f-row2">

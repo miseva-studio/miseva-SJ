@@ -187,6 +187,39 @@ def delete_kb(kid: str, confirm_name: str = ""):
     return {"ok": True, "deleted_kb_id": kid, "deleted_project_ids": r.get("project_ids") or []}
 
 
+# ---------------- 文档关联只读保护 ----------------
+# 已关联（由剧本/小说/故事档案等外部来源同步或镜像）的文件：只可预览/下载，不可编辑、重命名、删除或回滚
+# 未关联（项目库内手动新建/上传 source 为空，或对话普通写入 source='chat' 且无外部指针）的文件：可重命名、编辑、删除
+def _kb_doc_locked(d):
+    if not d or not isinstance(d, dict):
+        return False
+    if (str(d.get("project_id") or "").strip() or str(d.get("script_id") or "").strip()):
+        return True
+    src = str(d.get("source") or "").strip()
+    return src not in ("", "chat")
+
+
+def _kb_doc_out(d):
+    if isinstance(d, dict):
+        d["locked"] = _kb_doc_locked(d)
+    return d
+
+
+def _kb_folder_has_locked_docs(fid):
+    seen, stack = set(), [fid]
+    while stack:
+        cur = stack.pop()
+        if cur in seen:
+            continue
+        seen.add(cur)
+        for d in (db.query("SELECT * FROM kb_docs WHERE folder_id=?", (cur,)) or []):
+            if _kb_doc_locked(d):
+                return d.get("name") or "关联文件"
+        for s in (db.query("SELECT id FROM kb_folders WHERE parent_id=?", (cur,)) or []):
+            stack.append(s["id"])
+    return ""
+
+
 # ---------------- 文件夹 ----------------
 @router.get("/api/kb/{kid}/items")
 def kb_items(kid: str, folder_id: str = ""):
@@ -195,6 +228,8 @@ def kb_items(kid: str, folder_id: str = ""):
         "SELECT id,kb_id,folder_id,name,ext,size,chunks,status,project_id,script_id,kind,source,created_at,updated_at FROM kb_docs WHERE kb_id=? AND COALESCE(folder_id,'')=? ORDER BY created_at DESC",
         (kid, folder_id or ""),
     ) or []
+    for d in docs:
+        _kb_doc_out(d)
     return {"folders": folders, "docs": docs}
 
 
@@ -228,6 +263,7 @@ def kb_tree(kid: str):
         f["path"] = fpath(f["id"])
     for d in docs:
         d["folder_path"] = fpath(d.get("folder_id") or "")
+        _kb_doc_out(d)
     return {"kb": kb, "folders": folders, "docs": docs}
 
 
@@ -277,6 +313,9 @@ def delete_folder(fid: str, confirm_name: str = "", scope: str = "single"):
             from .novel_system import _purge_book_hard
             _purge_book_hard(nb["id"])
             return {"ok": True, "scope": "all"}
+    lname = _kb_folder_has_locked_docs(fid)
+    if lname:
+        raise HTTPException(403, f"文件夹内包含已关联文件「{lname}」，关联文件只可预览不可删除，文件夹不可连带删除")
     _del_folder_tree(fid)
     return {"ok": True, "scope": "single"}
 
@@ -319,7 +358,7 @@ async def create_doc(kid: str, req: Request):
         (did, kid, b.get("folder_id") or "", name[:120], ext, len(content.encode("utf-8")), _chunks(content), "就绪", content, t, t),
     )
     db.execute("UPDATE kb_bases SET updated_at=? WHERE id=?", (t, kid))
-    return db.one("SELECT id,kb_id,folder_id,name,ext,size,chunks,status,created_at,updated_at FROM kb_docs WHERE id=?", (did,))
+    return _kb_doc_out(db.one("SELECT * FROM kb_docs WHERE id=?", (did,)))
 
 
 @router.get("/api/kb/docs/{did}")
@@ -327,7 +366,7 @@ def get_doc(did: str):
     r = db.one("SELECT * FROM kb_docs WHERE id=?", (did,))
     if not r:
         raise HTTPException(404, "文档不存在")
-    return r
+    return _kb_doc_out(r)
 
 
 @router.patch("/api/kb/docs/{did}")
@@ -336,6 +375,8 @@ async def update_doc(did: str, req: Request):
     old = db.one("SELECT * FROM kb_docs WHERE id=?", (did,))
     if not old:
         raise HTTPException(404, "文档不存在")
+    if _kb_doc_locked(old):
+        raise HTTPException(403, "该文件已关联剧本/小说/故事档案等来源，只可预览，不可编辑或重命名（如需修改请到对应来源模块操作）")
     name = (b.get("name", old.get("name")) or old.get("name")).strip()[:120]
     content = b.get("content", old.get("content") or "")
     # fix-F7: 空内容不允许保存
@@ -358,7 +399,7 @@ async def update_doc(did: str, req: Request):
         kb_sync.sync_doc_to_project(new_doc)
     except Exception:
         pass
-    return db.one("SELECT id,kb_id,folder_id,name,ext,size,chunks,status,project_id,script_id,kind,source,created_at,updated_at FROM kb_docs WHERE id=?", (did,))
+    return _kb_doc_out(db.one("SELECT * FROM kb_docs WHERE id=?", (did,)))
 
 
 @router.get("/api/kb/item-delete-info")
@@ -393,6 +434,8 @@ def delete_doc(did: str, confirm_name: str = "", scope: str = "single"):
     doc = db.one("SELECT * FROM kb_docs WHERE id=?", (did,))
     if not doc:
         raise HTTPException(404, "文档不存在")
+    if _kb_doc_locked(doc):
+        raise HTTPException(403, "该文件已关联剧本/小说/故事档案等来源，只可预览，不可删除")
     if (confirm_name or "").strip() != (doc.get("name") or "").strip():
         raise HTTPException(400, "请输入完整文档名称以确认删除")
     if scope == "all":
@@ -459,6 +502,8 @@ async def doc_rollback(did: str, req: Request):
     doc = db.one("SELECT * FROM kb_docs WHERE id=?", (did,))
     if not doc:
         raise HTTPException(404, "文档不存在")
+    if _kb_doc_locked(doc):
+        raise HTTPException(403, "该文件已关联外部来源，只可预览，不可回滚覆盖")
     ver = db.one("SELECT * FROM kb_doc_versions WHERE id=? AND doc_id=?", (vid, did))
     if not ver:
         raise HTTPException(404, "版本不存在")
@@ -793,6 +838,8 @@ async def chat_save_to_kb(req: Request):
         doc = db.one("SELECT * FROM kb_docs WHERE id=? AND kb_id=?", (did, kid))
         if not doc:
             raise HTTPException(400, "请选择要写入的已有文档")
+        if _kb_doc_locked(doc):
+            raise HTTPException(403, f"文档「{doc.get('name')}」已关联外部来源，只可预览不可直接写入；请到对应来源模块修改")
         try:
             kb_sync.save_version(doc, "chat-" + mode)
         except Exception:

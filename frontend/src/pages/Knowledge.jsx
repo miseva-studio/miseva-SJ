@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { get, post, patch, del } from '../api.js'
 import { uiPrompt, uiConfirm, toast } from '../ui.js'
-import { RefNovelButton, NovelKbBanner } from '../components/NovelConvertWidgets.jsx'
+import { RefNovelButton } from '../components/NovelConvertWidgets.jsx'
 
 const ACCEPT = '.md,.txt,.rst,.html,.htm,.json,.yaml,.yml,.csv,.tsv,.xls,.xlsx,.xlsm,.pdf,.doc,.wps,.docx,.pptx'
 const fmtSize = (n) => {
@@ -311,12 +311,31 @@ export default function Knowledge() {
   const openDoc = async (d, mode) => {
     try {
       const full = await get('/api/kb/docs/' + encodeURIComponent(d.id))
-      if (mode === 'preview') setPreview({ ...full, content: full.content || '' })
-      else setDrawer({ id: full.id, name: full.name, content: full.content || '', mode, kind: full.kind || '' })
+      const locked = !!(full.locked || d.locked)
+      if (mode === 'preview' || locked) setPreview({ ...full, content: full.content || '' })
+      else setDrawer({ id: full.id, name: full.name, content: full.content || '', mode, kind: full.kind || '', locked })
     } catch (e) { toast('打开失败') }
+  }
+  const renameDoc = async (d) => {
+    if (d.locked) { toast('该文件已关联，名称已锁定，只可预览'); return }
+    const oldName = d.name || ''
+    const m = oldName.match(/^(.*?)(\.[a-z0-9]+)$/i)
+    const extPart = m ? m[2] : ''
+    const basePart = m ? m[1] : oldName
+    const input = ((await uiPrompt('重命名文件名称', basePart)) || '').trim()
+    if (!input) return
+    if (/[\\/]/.test(input)) { toast('文件名不能包含路径符号'); return }
+    const newName = (extPart && input.toLowerCase().endsWith(extPart.toLowerCase())) ? input : (input + extPart)
+    if (newName === oldName) return
+    try {
+      await patch('/api/kb/docs/' + encodeURIComponent(d.id), { name: newName })
+      await loadItems(activeId, folderId)
+      toast('已重命名为「' + newName + '」')
+    } catch (e) { toast('重命名失败：' + (e.message || e)) }
   }
   const saveDoc = async () => {
     if (!drawer) return
+    if (drawer.locked) { toast('该文件已关联，只可预览不可编辑'); return }
     if (!String(drawer.content || '').trim()) return toast('内容为空，不能保存')   // fix-F7
     try {
       await patch('/api/kb/docs/' + encodeURIComponent(drawer.id), { content: drawer.content, name: drawer.name })
@@ -447,7 +466,7 @@ export default function Knowledge() {
             <span className="kb-hint">支持文本（md / txt / rst / html / json / yaml 等）、表格（csv / tsv / xls / xlsx / xlsm）、pdf / doc / wps / docx / pptx，单文件不超过 100 MB。可直接拖到本页上传。</span>
           </div>
 
-          <NovelKbBanner activeKb={active} activeFolderName={crumbs.length ? crumbs[crumbs.length - 1].name : ''} onRefresh={() => { loadItems(activeId, folderId); loadBases(activeId) }} />
+          {/* 关联模式横幅不在项目库展示 */}
 
           <div className="kb-list">
             {!active && <div className="kb-empty">先创建或选择一个项目库</div>}
@@ -491,9 +510,14 @@ export default function Knowledge() {
                       <div className="kb-kmenu kb-card-menu" onClick={e => e.stopPropagation()}>
                         <button onClick={() => { setDocMenuId(''); openDoc(d, 'preview') }}>预览</button>
                         <button onClick={() => { setDocMenuId(''); downloadDoc(d) }}>下载</button>
-                        <button onClick={() => { setDocMenuId(''); openDoc(d, 'edit') }}>编辑</button>
-                        <button onClick={() => { setDocMenuId(''); reindexDoc(d) }}>重新索引</button>
-                        <button className="danger" onClick={() => { setDocMenuId(''); removeDoc(d) }}>删除</button>
+                        {d.locked ? (
+                          <div style={{ padding: '6px 10px', fontSize: 12, color: '#94a3b8', cursor: 'default' }}>🔒 已关联 · 仅可预览</div>
+                        ) : (<>
+                          <button onClick={() => { setDocMenuId(''); renameDoc(d) }}>重命名</button>
+                          <button onClick={() => { setDocMenuId(''); openDoc(d, 'edit') }}>编辑</button>
+                          <button onClick={() => { setDocMenuId(''); reindexDoc(d) }}>重新索引</button>
+                          <button className="danger" onClick={() => { setDocMenuId(''); removeDoc(d) }}>删除</button>
+                        </>)}
                       </div>
                     )}
                   </div>
@@ -523,9 +547,14 @@ export default function Knowledge() {
                       <td className="kb-tops" onClick={e => e.stopPropagation()}>
                         <button title="预览" onClick={() => openDoc(d, 'preview')}><IcEye /></button>
                         <button title="下载" onClick={() => downloadDoc(d)}><IcDl /></button>
-                        <button title="编辑" onClick={() => openDoc(d, 'edit')}><IcEdit /></button>
-                        <button title="重新索引" onClick={() => reindexDoc(d)}><IcRefresh /></button>
-                        <button title="删除" className="danger" onClick={() => removeDoc(d)}><IcTrash /></button>
+                        {d.locked ? (
+                          <span title="已关联文件 · 只可预览" style={{ fontSize: 12, padding: '0 4px', opacity: .8 }}>🔒</span>
+                        ) : (<>
+                          <button title="重命名" style={{ fontSize: 11, padding: '2px 5px' }} onClick={() => renameDoc(d)}>重命名</button>
+                          <button title="编辑" onClick={() => openDoc(d, 'edit')}><IcEdit /></button>
+                          <button title="重新索引" onClick={() => reindexDoc(d)}><IcRefresh /></button>
+                          <button title="删除" className="danger" onClick={() => removeDoc(d)}><IcTrash /></button>
+                        </>)}
                       </td>
                     </tr>
                   ))}
@@ -776,7 +805,9 @@ function BibleCategoryPane({ doc, onReload }) {
       <div className="kb-pv-main">
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', marginBottom: 12, paddingBottom: 10, borderBottom: '1px solid rgba(128,140,170,.16)' }}>
           <div className="kb-pv-h lv2" style={{ margin: 0 }}>{sec}</div>
-          {editText === null ? (
+          {doc.locked ? (
+            <span style={{ fontSize: 12, color: '#94a3b8' }}>🔒 已关联故事档案 · 只读预览（请到短剧工作室「故事档案」修改）</span>
+          ) : editText === null ? (
             <button type="button" className="kb-btn" style={{ background: 'rgba(128,140,170,.14)', color: 'inherit', border: '1px solid rgba(128,140,170,.28)' }} onClick={() => setEditText(body)}>✎ 编辑本分类</button>
           ) : (
             <div style={{ display: 'flex', gap: 8 }}>
@@ -1018,7 +1049,7 @@ function PreviewModal({ doc, onClose, onDownload, onReload }) {
                       <div className="kb-hist-pv">{v.preview || '（空）'}</div>
                       <div className="kb-hist-ops">
                         <button onClick={() => viewVer(v)}>查看</button>
-                        <button className="pink" disabled={histBusy} onClick={() => rollbackTo(v)}>恢复此版本</button>
+                        {!doc.locked && <button className="pink" disabled={histBusy} onClick={() => rollbackTo(v)}>恢复此版本</button>}
                       </div>
                     </div>
                   ))}

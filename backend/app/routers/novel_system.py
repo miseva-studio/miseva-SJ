@@ -164,6 +164,42 @@ def _external_link_spid(b):
     return spid if row else ""
 
 
+def _linked_script_project_name(b):
+    """返回小说当前关联的剧本项目名称（link_spid 或 link_sids 所属项目），未关联或项目不存在返回空串。"""
+    if not b:
+        return ""
+    spid = _external_link_spid(b)
+    if not spid:
+        try:
+            sids = json.loads(b.get("link_sids") or "[]")
+        except Exception:
+            sids = []
+        if isinstance(sids, list) and sids:
+            r = db.one("SELECT project_id FROM scripts WHERE id=?", (str(sids[0]),))
+            if r and r.get("project_id"):
+                prow = db.one("SELECT name FROM projects WHERE id=?", (r["project_id"],))
+                if prow:
+                    return (prow.get("name") or "").strip()
+        return ""
+    prow = db.one("SELECT name FROM projects WHERE id=?", (spid,))
+    return ((prow or {}).get("name") or "").strip()
+
+
+def _align_linked_book_title(book):
+    """已关联剧本的小说，书名强制与剧本项目名保持一致；不一致时自动改名并同步项目库 MD。"""
+    b = dict(book or {})
+    pname = _linked_script_project_name(b)
+    if pname and (b.get("title") or "") != pname[:60]:
+        t = int(db.now())
+        db.execute("UPDATE novel_books SET title=?, updated_at=? WHERE id=?", (pname[:60], t, b["id"]))
+        b["title"] = pname[:60]
+        try:
+            sync_novel_mds(b["id"])
+        except Exception:
+            pass
+    return b
+
+
 def _clean_cmp_key(t):
     return re.sub(r"[\s·・:：\-—_\-—\(\)（）\[\]【】《》「」]", "", _norm_cmp_name(t))
 
@@ -360,8 +396,9 @@ def _apply_external_link(bid, spid="", script_ids=None, fill_prose=False):
         db.execute("UPDATE projects SET shared_kb_id='' WHERE shared_kb_id=?", (old_kb_id,))
 
     db.execute("UPDATE projects SET shared_kb_id='' WHERE id=? AND shared_kb_id<>'' AND shared_kb_id<>?", (spid, kb_id_new))
-    db.execute("UPDATE novel_books SET link_spid=?, link_sids='[]', drama_pid=?, mode='drama', kb_id=?, updated_at=? WHERE id=?",
-               (spid, spid, kb_id_new, t, bid))
+    proj_name_now = (proj.get("name") or "").strip()[:60]
+    db.execute("UPDATE novel_books SET title=?, link_spid=?, link_sids='[]', drama_pid=?, mode='drama', kb_id=?, updated_at=? WHERE id=?",
+               (proj_name_now or b.get("title") or "", spid, spid, kb_id_new, t, bid))
     b = _get_book(bid)
 
     # 关联状态下以源项目 scripts 为准镜像到 novel_scripts（仅补缺失/空内容，不覆盖小说侧已改过的内容）
@@ -1089,7 +1126,13 @@ def list_books(include_trash: int = 0):
     if "pinned" not in cols:
         db.execute("ALTER TABLE novel_books ADD COLUMN pinned INTEGER DEFAULT 0")
     rows = db.query("SELECT * FROM novel_books WHERE trashed=0 ORDER BY pinned DESC, updated_at DESC") or []
-    out = [_book_brief(b) for b in rows]
+    out = []
+    for b in rows:
+        try:
+            b = _align_linked_book_title(b)
+        except Exception:
+            pass
+        out.append(_book_brief(b))
     trash = []
     if include_trash:
         trows = db.query("SELECT * FROM novel_books WHERE trashed=1 ORDER BY trash_at DESC") or []
@@ -1149,6 +1192,10 @@ async def create_book(req: Request):
 @router.get("/api/novel/books/{bid}")
 def get_book_detail(bid: str):
     b = _get_book(bid)
+    try:
+        b = _align_linked_book_title(b)
+    except Exception:
+        pass
     brief = _book_brief(b)
     chs = db.query("SELECT id, num, title, LENGTH(COALESCE(content,'')) AS chars, updated_at FROM novel_chapters WHERE book_id=? ORDER BY num, created_at, rowid", (bid,)) or []
     ns_map = {}
@@ -1183,6 +1230,10 @@ async def update_book(bid: str, req: Request):
     for k in ("title", "author", "synopsis", "outline", "characters", "style"):
         if k in body and body[k] is not None:
             fields[k] = str(body[k]).strip()[:20000] if k not in ("title", "author") else str(body[k]).strip()[:60]
+    # 关联剧本状态下小说名称自动跟随剧本名称，不允许自定义改名
+    _lp_name_now = _linked_script_project_name(b)
+    if _lp_name_now:
+        fields["title"] = _lp_name_now[:60]
     if "md_step" in body:
         fields["md_step"] = max(1, min(200, int(body.get("md_step") or 10)))
     if "vol_step" in body:
