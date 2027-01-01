@@ -74,6 +74,8 @@ export default function StudioAssets({ pid, cur, shots, assets, reload, setTab }
   const [edPrompt, setEdPrompt] = useState('')
   const [edDesc, setEdDesc] = useState('')
   const [edNeg, setEdNeg] = useState('')
+  const [edAspect, setEdAspect] = useState('follow')
+  const [planAspect, setPlanAspect] = useState('')
   const [preview, setPreview] = useState(null)
   const [viewer, setViewer] = useState(null)      // { kind: 'prompt' | 'intro' | 'profile', asset }
   const [voiceFor, setVoiceFor] = useState(null)  // 选音色弹窗
@@ -143,6 +145,12 @@ export default function StudioAssets({ pid, cur, shots, assets, reload, setTab }
     })
   }, [assets])
 
+  useEffect(() => {
+    if (!pid) { setPlanAspect(''); return }
+    get('/api/projects/' + encodeURIComponent(pid) + '/plan/effective')
+      .then(r => { const pa = ((r && r.plan && (r.plan.aspect || (r.plan.aspects && r.plan.aspects[0]))) || ''); setPlanAspect(String(pa || '')) })
+      .catch(() => setPlanAspect(''))
+  }, [pid])
   useEffect(() => {
     get('/api/creator/config').then(r => { setTtsReady(!!(r && r.tts && r.tts.ready)); setTtsChecked(true) }).catch(() => setTtsChecked(true))
     get('/api/post/tts-workflows').then(r => {
@@ -267,11 +275,17 @@ export default function StudioAssets({ pid, cur, shots, assets, reload, setTab }
     setEdPrompt(a.prompt || '')
     setEdDesc((a.meta && a.meta.desc) || '')
     setEdNeg((a.meta && a.meta.negative) || '')
+    setEdAspect((a.meta && a.meta.manual_aspect && a.meta.aspect) ? a.meta.aspect : 'follow')
   }
   const saveEdit = async () => {
     if (!edit) return
     try {
-      await patch('/api/assets/' + edit.id, { name: edName, prompt: edPrompt, desc: edDesc, negative: edNeg })
+      const body = { name: edName, prompt: edPrompt, desc: edDesc, negative: edNeg }
+      if (GEN_KINDS.includes(catOf(edit))) {
+        if (edAspect === 'follow') body.follow_plan = true
+        else body.aspect = edAspect
+      }
+      await patch('/api/assets/' + edit.id, body)
       toast('已保存')
       setEdit(null)
       if (reload) await reload()
@@ -414,7 +428,7 @@ export default function StudioAssets({ pid, cur, shots, assets, reload, setTab }
               {busy === 'genAll' ? '提交中…' : '③ 生成所有资产'}
             </button>
             <button className="sta-btn" disabled={!failedList.length} onClick={retryFailed}>重试失败项{failedList.length ? `（${failedList.length}）` : ''}</button>
-            <span className="sta-ratio">场景图 16:9 · 跟随项目</span>
+            <span className="sta-ratio" title="素材生成画幅默认严格跟随「创作方案」的影视画幅设置">方案画幅 {planAspect || '未设'} · 素材默认跟随</span>
             <button className="sta-btn" onClick={() => { try { localStorage.setItem('aistudio_step_assets_ack_' + pid, '1') } catch (e) {} if (setTab) setTab('director') }}>进入导演台按段生成 →</button>
           </div>
         </div>
@@ -504,7 +518,7 @@ export default function StudioAssets({ pid, cur, shots, assets, reload, setTab }
                         : (st === 'failed' ? <span className="sta-tag err">生成失败</span>
                           : <span className={'sta-tag ' + (ready ? 'ok' : 'warn')}>{ready ? '就绪' : (GEN_KINDS.includes(c) ? '缺卡' : (c === 'AUD' ? '待配置' : '其它素材'))}</span>)}
                       {m.optimized ? <span className="sta-tag warn">{ready && GEN_KINDS.includes(c) ? '描述可能与图不一致' : '描述已优化'}</span> : null}
-                      {c === 'SCN' ? <span className="sta-tag aspect">场景图 {m.aspect || '16:9'}</span> : null}
+                      {GEN_KINDS.includes(c) ? <span className={'sta-tag aspect' + (m.manual_aspect ? ' warn' : '')} title={m.manual_aspect ? '本卡手动指定画幅（不随创作方案自动变化），可在编辑资产里改回跟随方案' : '跟随创作方案当前画幅，可在编辑资产里单独调整'}>{m.manual_aspect ? `画幅 ${m.aspect} · 手动` : `画幅 ${planAspect || m.aspect || '16:9'} · 跟随`}</span> : null}
                       {c === 'CHR' && layoutChosen ? <span className="sta-tag aspect">{layoutChosen}</span> : null}
                       {voiceName ? <span className="sta-tag ok">♪ {voiceName}</span> : null}
                     </div>
@@ -776,6 +790,19 @@ export default function StudioAssets({ pid, cur, shots, assets, reload, setTab }
             <div className="sta-modal-t">编辑资产 · {CAT_LABEL[catOf(edit)]}｜{edit.name || ''}</div>
             <div className="sta-fld"><label>名称</label><input className="sta-in" value={edName} onChange={e => setEdName(e.target.value)} /></div>
             <div className="sta-fld"><label>描述</label><input className="sta-in" value={edDesc} onChange={e => setEdDesc(e.target.value)} /></div>
+            {GEN_KINDS.includes(catOf(edit)) ? (
+              <div className="sta-fld"><label>生成画幅（默认严格跟随创作方案）</label>
+                <select className="sta-in" value={edAspect} onChange={e => setEdAspect(e.target.value)}>
+                  <option value="follow">跟随创作方案（当前 {planAspect || '未设'}）</option>
+                  <option value="16:9">16:9 横屏</option>
+                  <option value="9:16">9:16 竖屏</option>
+                  <option value="3:4">3:4 竖图</option>
+                  <option value="4:3">4:3 横图</option>
+                  <option value="1:1">1:1 方图</option>
+                  <option value="21:9">21:9 宽银幕</option>
+                </select>
+              </div>
+            ) : null}
             <div className="sta-fld"><label>{catOf(edit) === 'AUD' ? '声线提示词 / 补充描述' : '出图提示词'}</label><textarea className="sta-ta" rows={5} value={edPrompt} onChange={e => setEdPrompt(e.target.value)} placeholder={catOf(edit) === 'AUD' ? '声线年龄感、音色冷暖、语速、口音、情绪基线等' : ''} /></div>
             {catOf(edit) !== 'AUD' ? <div className="sta-fld"><label>负面提示词（可选）</label><textarea className="sta-ta" rows={2} value={edNeg} onChange={e => setEdNeg(e.target.value)} placeholder="不想要的内容 / 画质瑕疵，如：deformed hands, blurry" /></div> : null}
             <div className="sta-modal-foot">

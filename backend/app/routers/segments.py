@@ -7,6 +7,7 @@ import time
 from fastapi import APIRouter, HTTPException, Request
 
 from .. import comfy, config as cfg, db, kb_sync, llm, plan_store, seg_archive, skill_engine, stale, writing_spec
+from ..aspect_util import resolve_opts_aspect
 from ..common import _chk_cancel, _is_cancelled, _llm_done, _llm_fail, _llm_task, add_asset, create_task, extract_json, normalize_prompt_sections, translate_prompt_cn, update_task
 from ..rules import _rules
 from ..preset_engine import compose_prompt_context, check_text, shot_check_ctx, record_usage, score_prompt, apply_overrides, get_model_profile, project_model
@@ -1242,11 +1243,12 @@ async def shot_image(sid: str, req: Request):
     prompt = str(b.get("prompt") if b.get("prompt") is not None else (s.get("prompt") or "")).strip()
     if not prompt:
         raise HTTPException(400, "画面提示词为空，请先生成或填写提示词后再生成画面")
-    tid = create_task(s["project_id"], "image", {"prompt": prompt, "shot_id": sid, **b})
+    gen_opts = resolve_opts_aspect({**b, "shot_id": sid}, s.get("project_id") or "", s.get("script_id") or "")
+    tid = create_task(s["project_id"], "image", {"prompt": prompt, "shot_id": sid, **gen_opts})
     db.execute("UPDATE shots SET status=? WHERE id=?", ("generating", sid))
 
     async def runner():
-        await _run_image_task(tid, s["project_id"], prompt, {**b, "shot_id": sid})
+        await _run_image_task(tid, s["project_id"], prompt, gen_opts)
         t = db.one("SELECT * FROM tasks WHERE id=?", (tid,))
         res = db.jload(t["result"], {}) if t else {}
         if t and t["status"] == "done" and res.get("asset_id"):

@@ -11,6 +11,7 @@ import httpx
 from fastapi import APIRouter, HTTPException, Request
 
 from .. import assets_lib, comfy, config as cfg, db, image_caps, llm, video_ai
+from ..aspect_util import resolve_opts_aspect
 from ..common import _CANCELLED, add_asset, create_task, update_task
 
 ASSET_DIR = cfg.ASSET_DIR
@@ -333,11 +334,14 @@ async def generate_image(req: Request):
             raise
         except Exception:
             pass
-    meta = {k: v for k, v in b.items() if k != "images"}
-    if b.get("images"):
-        meta["refs"] = len(b.get("images") or [])
+    run_opts = dict(b)
+    if pid and not run_opts.get("aspect") and not run_opts.get("size") and not (run_opts.get("width") and run_opts.get("height")):
+        run_opts = resolve_opts_aspect(run_opts, pid, str(run_opts.get("script_id") or ""))
+    meta = {k: v for k, v in run_opts.items() if k != "images"}
+    if run_opts.get("images"):
+        meta["refs"] = len(run_opts.get("images") or [])
     tid = create_task(pid, "image", meta)
-    asyncio.create_task(_run_image_task(tid, pid, prompt, b))
+    asyncio.create_task(_run_image_task(tid, pid, prompt, run_opts))
     return {"task_id": tid}
 
 

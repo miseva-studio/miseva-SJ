@@ -8,6 +8,7 @@ import time
 from fastapi import APIRouter, HTTPException, Request
 
 from .. import assets_lib, comfy, config as cfg, db, kb_sync, llm, skill_engine
+from ..aspect_util import norm_aspect, plan_aspect_of, dims_for_aspect
 from ..common import _llm_done, _llm_fail, _llm_task, create_task, update_task
 from ..rules import _rules
 from ..preset_engine import asset_preset_hint, compose_prompt_context, negative_prompts
@@ -26,7 +27,7 @@ TYPE_MAP = [
 ]
 KIND_LABEL = {"CHR": "人物", "SCN": "场景", "PRP": "道具", "VFX": "视觉特效", "AUD": "音色素材"}
 DEFAULT_ASPECT = {"CHR": "3:4", "SCN": "16:9", "PRP": "1:1", "VFX": "16:9", "AUD": "1:1"}
-ASPECT_SIZE = {"16:9": (1344, 768), "9:16": (768, 1344), "3:4": (896, 1152), "4:3": (1152, 896), "1:1": (1024, 1024)}
+ASPECT_SIZE = {"16:9": (1344, 768), "9:16": (768, 1344), "3:4": (960, 1280), "4:3": (1152, 864), "1:1": (1024, 1024), "21:9": (1536, 656)}
 
 _GEN_SEM = asyncio.Semaphore(2)
 
@@ -246,7 +247,7 @@ async def extract_assets(pid: str, req: Request):
         seen.add(key)
         desc = " ".join(str(it.get("desc") or it.get("description") or "").split())[:300]
         prompt = " ".join(str(it.get("prompt") or "").split())[:1200] or (f"{name}，{desc}" if desc else name)
-        aspect = DEFAULT_ASPECT.get(kind, "1:1")
+        aspect = plan_aspect_of(pid, script_id) or DEFAULT_ASPECT.get(kind, "1:1")
         shot_used = _shots_used(it, name)
         old = by_key.get(key)
         if old:
@@ -388,8 +389,14 @@ async def patch_asset(aid: str, req: Request):
         prompt = str(prompt)[:2000]
     if "desc" in b:
         meta["desc"] = str(b.get("desc") or "")[:400]
-    if "aspect" in b and b.get("aspect") in ASPECT_SIZE:
-        meta["aspect"] = b.get("aspect")
+    if b.get("follow_plan"):
+        meta.pop("manual_aspect", None)
+        _pa = plan_aspect_of(a.get("project_id") or "", meta.get("script_id") or "")
+        if _pa:
+            meta["aspect"] = _pa
+    if "aspect" in b and b.get("aspect") and norm_aspect(b.get("aspect")):
+        meta["aspect"] = norm_aspect(b.get("aspect"))
+        meta["manual_aspect"] = True
     if "locked" in b:
         meta["locked"] = bool(b.get("locked"))
     if "voice" in b:
@@ -596,12 +603,17 @@ async def generate_asset_image(pid: str, aid: str, req: Request):
                "表情组": "character expression sheet: happy / angry / sad / surprised"}.get(_layout, _layout)
         if _lh and _lh.lower() not in prompt.lower():
             prompt = prompt + "；版式要求：" + _lh
-    aspect = b.get("aspect") or meta.get("aspect") or DEFAULT_ASPECT.get((a.get("kind") or "").upper(), "1:1")
-    if aspect not in ASPECT_SIZE:
-        aspect = "1:1"
-    w, h = ASPECT_SIZE[aspect]
+    kind_u = (a.get("kind") or "").upper()
+    plan_a = plan_aspect_of(pid, meta.get("script_id") or "")
+    if b.get("aspect") and norm_aspect(b.get("aspect")):
+        aspect = norm_aspect(b.get("aspect"))
+    elif meta.get("manual_aspect") and meta.get("aspect"):
+        aspect = norm_aspect(meta.get("aspect")) or plan_a or DEFAULT_ASPECT.get(kind_u, "16:9")
+    else:
+        aspect = plan_a or norm_aspect(meta.get("aspect")) or DEFAULT_ASPECT.get(kind_u, "16:9")
+    w, h = dims_for_aspect(aspect)
     opts = {
-        "size": f"{w}x{h}", "aspect": aspect, "mode": b.get("mode") or "",
+        "width": w, "height": h, "size": f"{w}x{h}", "aspect": aspect, "mode": b.get("mode") or "",
         "provider_id": b.get("provider_id"), "model": b.get("model"), "negative": b.get("negative") or "",
     }
     if not opts.get("negative"):
