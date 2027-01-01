@@ -1056,7 +1056,6 @@ async def chat(req: Request):
         if idx < 0:
             raise HTTPException(400, "没有可重新生成的消息")
         content = (rows[idx].get("content") or "").strip()
-        _cur_mid = rows[idx].get("id")
         db.execute("DELETE FROM messages WHERE conversation_id=? AND rowid > ?", (cid, rows[idx]["rid"]))
     else:
         content = (b.get("content") or "").strip()
@@ -1142,7 +1141,7 @@ async def chat(req: Request):
             yield sse("error", {"message": msg})
             yield sse("done", {"conversation_id": cid})
             return
-        _whole_doc = bool(studio and (_raw_step == "overview" or str(b.get("doctor_scope") or "") == "all"))
+        _whole_doc = bool(studio and (_step_norm == "overview" or str(b.get("doctor_scope") or "") == "all"))
         if studio:
             _sb = _studio_brief(pid, script_id, _raw_title, _raw_content, _raw_step, whole=_whole_doc)
             base_sys = _build_system("", "", content, "", "", _sb)
@@ -1233,7 +1232,7 @@ async def chat(req: Request):
         if _use_tools and _doctor_tools is not None:
             # 剧本医生 · 工具箱（多轮工具调用，仅作用于当前选中的这一集）
             _tctx = {"pid": pid or "", "script_id": script_id or "", "script_title": _raw_title or "",
-                     "script_content": _raw_content, "step": _raw_step, "web_search": _web_search,
+                     "script_content": _raw_content, "web_search": _web_search,
                      "whole_project": _whole_doc, "step": _step_norm}
             try:
                 async for _kind, _payload in _doctor_tools.stream_with_tools(provider, model, msgs, _tctx, web_search=_web_search, temperature=0.7, max_rounds=(14 if _whole_doc else 4)):
@@ -1571,15 +1570,6 @@ def _parse_json_loose(s):
         return v if isinstance(v, dict) else {}
     except Exception:
         return {}
-
-
-def _looks_like_broken_plan(text):
-    t = (text or "")
-    return bool(re.search(r'<canvas_plan>|"calls"|"tool"', t, re.I)) and bool(re.search(r'[\[{]', t))
-
-
-def dropped_only(text):
-    return False
 
 
 def _canvas_agent_parse_plan(text):

@@ -288,12 +288,13 @@ export default function useScriptsStudio({ pid, now, query, settings }) {
       return
     }
     try {
+      const idxBefore = (list || []).findIndex(x => x && x.id === s.id)
       await del('/api/scripts/' + s.id + '?confirm_name=' + encodeURIComponent(s.title || '未命名'))
       const l = await get(`/api/projects/${pid}/scripts`)
       const arr = Array.isArray(l) ? l : []
       setList(arr)
       curRef.current = null
-      if (arr.length) open(arr[0])
+      if (arr.length) open(arr[Math.min(Math.max(0, idxBefore), arr.length - 1)])
       else { curRef.current = null; setCur(null); setTitle(''); setContent('') }
       setMsg('已删除「' + (s.title || '未命名') + '」')
       await loadProjectData()

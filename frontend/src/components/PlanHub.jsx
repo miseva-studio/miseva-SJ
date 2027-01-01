@@ -423,7 +423,7 @@ export default function PlanHub(props) {
               <textarea className="pst-area" rows={2} value={draft.promptNote || ''} onChange={e => apply({ promptNote: e.target.value })} placeholder="写下提示词写法要求（例如：每个镜头先写景别与运镜，再写人物动作与对白）…" />
             </div>
           )}
-          <div className="pst-hint">「写法 SKILL」与写法配方、预设一起注入写稿系统提示；可在上方「写法 SKILL」页开关与预览。{modelProf && modelProf.format ? (' 目标模型格式：' + modelProf.format) : ''}</div>
+          <div className="pst-hint">「写法 SKILL」与写法配方、预设一起注入写稿系统提示；可在上方「写法 SKILL」页开关与预览。{modelProf ? (' · 目标模型：' + (modelProf.short || modelProf.name || modelProf.id)) : ''}</div>
         </>
       ))}
 

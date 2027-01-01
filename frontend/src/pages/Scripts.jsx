@@ -52,7 +52,7 @@ export default function Scripts({ pid, now, query, projects, project, setProject
   }, [fs, docPop])
 
   const { setTab, tab } = studio
-  const { toggles: menuToggles } = useMenuToggles()
+  const { toggles: menuToggles, ready: menuReady } = useMenuToggles()
   const teamEnabled = !!menuToggles.team
   const displayStages = teamEnabled ? [...STAGE_GROUPS, TEAM_STAGE_GROUP] : STAGE_GROUPS
   /* 创作方案 / 故事档案：切入页签默认选中「全部集」，用户仍可手动切具体某一集 */
@@ -62,7 +62,7 @@ export default function Scripts({ pid, now, query, projects, project, setProject
   }, [tab])
   /* 主流程只在 STAGE_GROUPS（9 个主线步骤）内流转，「项目分工」即便开启也不进入上一步/下一步链 */
   const activeStage = STAGE_GROUPS.findIndex(g => g.tabs.includes(tab))
-  const curStage = STAGE_GROUPS[activeStage] || STAGE_GROUPS[0]
+  const curStage = displayStages.find(g => g.tabs.includes(tab)) || STAGE_GROUPS[0]
   const goStage = (idx) => {
     const clamped = Math.max(0, Math.min(STAGE_GROUPS.length - 1, idx))
     const target = STAGE_GROUPS[clamped].tabs[0]
@@ -70,8 +70,8 @@ export default function Scripts({ pid, now, query, projects, project, setProject
   }
   /* 若「项目分工」被关闭而当前正停在该页（或外部链接跳入隐藏的 team），自动回落概览 */
   useEffect(() => {
-    if (!teamEnabled && tab === 'team') setTab('overview')
-  }, [teamEnabled, tab])
+    if (menuReady && !teamEnabled && tab === 'team') setTab('overview')
+  }, [menuReady, teamEnabled, tab])
 
   const toggleFs = () => {
     setFs(v => {

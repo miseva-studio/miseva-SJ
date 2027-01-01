@@ -758,7 +758,7 @@ function DeliverBoard({ myShots, assets, pad2, exportShots, setTab, cur, reload,
         if (!pe) return null
         return <PromptEditDrawer key={pe.id} shot={pe} pad2={pad2} onClose={() => setPEdit('')} onSaved={async () => { if (reload) await reload() }} />
       })() : null}
-      <DeliveryCenter pid={pid} scriptId={(cur && cur.id) || ''} open={dcOpen} onClose={() => setDcOpen(false)} onChanged={() => { if (reload) reload() }} />
+      <DeliveryCenter pid={pid} scriptId={(cur && !cur.__draft && cur.id) || ''} open={dcOpen} onClose={() => setDcOpen(false)} onChanged={() => { if (reload) reload() }} />
     </div>
   )
 }
@@ -793,7 +793,7 @@ export default function ScriptsTabContent(P) {
         out.teamDone = tasks.length > 0
       } catch (e) {}
       try {
-        if (cur && cur.id) {
+        if (cur && cur.id && !cur.__draft) {
           const pv = await get(`/api/scripts/${encodeURIComponent(cur.id)}/post`)
           const sh = (pv && pv.shots) || []
           out.postDone = sh.some(s => (Number(s.voiced_count) || 0) > 0 || s.music_on || s.ambience_on || (s.subtitle_mode && s.subtitle_mode !== 'auto'))
@@ -897,7 +897,7 @@ export default function ScriptsTabContent(P) {
             <button className="btn" onClick={() => save()}>保存第{epNo}集</button>
             <button className="btn accent" onClick={toStoryboard} disabled={busy || !String(content || '').trim()} title="按剧本正文分段落（每段自动对应一个基础镜头），解析后可到「镜头衔接」「导演台」继续">{busy ? '解析中…' : (curSegments.length ? '重新解析剧本' : '一键解析剧本')}</button>
             <button className="btn" onClick={() => openScriptHistory && openScriptHistory()} title="查看/恢复本集剧本的历史版本">历史版本</button>
-            {isLastEp && <button className="btn" onClick={() => createNext && createNext()}>＋ 添加下一集</button>}
+            {isLastEp && !cur.__draft && <button className="btn" onClick={() => createNext && createNext()}>＋ 添加下一集</button>}
             <button className="btn danger" onClick={() => askRemove(cur)}>删除</button>
             {curSegments.length > 0 && <SegmentArchives cur={cur} pid={pid} reload={loadProjectData} />}
             <span className="hint">{msg}{msg ? ' · ' : ''}{chars} 字</span>

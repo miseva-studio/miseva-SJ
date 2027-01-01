@@ -10,6 +10,7 @@ const DEFAULTS = { team: false }
 let curToggles = { ...DEFAULTS }
 let loadedOnce = false
 let inflight = null
+const pendingKeys = new Set()
 const listeners = new Set()
 
 function notify() {
@@ -19,8 +20,9 @@ function notify() {
 export function loadMenuToggles(force = false) {
   if (inflight && !force) return inflight
   inflight = get('/api/ui-menu-toggles').then(r => {
-    const t = (r && r.toggles) || {}
-    curToggles = { ...DEFAULTS, ...t }
+    const t = { ...((r && r.toggles) || {}) }
+    pendingKeys.forEach(k => { delete t[k] })
+    curToggles = { ...curToggles, ...DEFAULTS, ...t }
     loadedOnce = true
     notify()
     inflight = null
@@ -34,14 +36,17 @@ export function loadMenuToggles(force = false) {
 
 export async function updateMenuToggle(key, val) {
   const prev = { ...curToggles }
+  pendingKeys.add(key)
   curToggles = { ...curToggles, [key]: !!val }
   notify()
   try {
     const r = await post('/api/ui-menu-toggles', { [key]: !!val })
+    pendingKeys.delete(key)
     if (r && r.toggles) curToggles = { ...DEFAULTS, ...r.toggles }
     notify()
     return curToggles
   } catch (e) {
+    pendingKeys.delete(key)
     curToggles = prev
     notify()
     throw e
