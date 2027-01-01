@@ -1,5 +1,5 @@
 /* 帮助中心样式：统一 hc- 前缀，全部走全站变量以兼容深色 / body.light 浅色模式 */
-.hc-page { max-width: 1460px; margin: 0 auto; padding: 18px 22px 56px; }
+.hc-page { max-width: none; width: 100%; margin: 0; padding: 16px 22px 40px; }
 
 /* 顶部横幅 */
 .hc-hero {
@@ -9,11 +9,11 @@
     radial-gradient(1100px 300px at 8% -20%, rgba(76, 141, 255, .18), transparent 60%),
     radial-gradient(800px 280px at 95% 10%, rgba(124, 92, 255, .14), transparent 60%),
     var(--panel);
-  padding: 24px 26px 20px;
+  padding: 16px 20px 14px;
   margin-bottom: 16px;
 }
 .hc-hero-badge { font-size: 11px; letter-spacing: 1.4px; color: var(--accent); margin-bottom: 8px; }
-.hc-hero h1 { margin: 0 0 8px; font-size: 26px; line-height: 1.25; color: var(--text); }
+.hc-hero h1 { margin: 0 0 12px; font-size: 22px; line-height: 1.25; color: var(--text); }
 .hc-hero p { margin: 0 0 12px; color: var(--muted); font-size: 13.5px; line-height: 1.6; }
 .hc-hero-stats { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
 .hc-hero-stats span {

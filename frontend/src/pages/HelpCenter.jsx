@@ -130,15 +130,7 @@ export default function HelpCenter({ query = '' }) {
     <div className="page hc-page">
       <div className="hc-hero">
         <div className="hc-hero-main">
-          <div className="hc-hero-badge">MISEVA STUDIO · 使用手册</div>
           <h1>帮助中心</h1>
-          <p>覆盖小说系统、短剧工作室、剧本医生、LTX2.5、在线生成、项目库与接口配置的全站查阅指南。</p>
-          <div className="hc-hero-stats">
-            <span>{HC_SECTIONS.length} 大分类</span>
-            <span>{totalArticles} 篇图文指南</span>
-            <span>{HC_FAQS.length} 条常见问题</span>
-            <span>内容随系统功能同步更新</span>
-          </div>
         </div>
         <div className="hc-search-wrap">
           <div className="hc-search-box">
