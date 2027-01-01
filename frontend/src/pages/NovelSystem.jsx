@@ -100,6 +100,150 @@ function Modal({ title, sub, children, onClose, wide, footer }) {
 }
 
 /* ---------------- 新建 / 书籍设定弹窗 ---------------- */
+
+/* ---------------- 小说 ⇄ 剧本关联询问与双向扩充同步 ---------------- */
+function _normBookCmp(t) {
+  return String(t || '').toLowerCase().replace(/[《》〈〉「」『』\[\]（）()【】\s·・:：,，.。!！?？—－_-]/g, '').replace(/^第\d+集/, '')
+}
+
+function LinkDecisionPanel({ bookTitle, projs, busy, pickedPid, setPickedPid, onLink, onIndependent, onBack }) {
+  const tKey = _normBookCmp(bookTitle)
+  const sameProj = (projs || []).find(p => _normBookCmp(p.name) === tKey)
+  const sorted = useMemo(() => {
+    const arr = (projs || []).slice()
+    arr.sort((a, b) => {
+      const as = _normBookCmp(a.name) === tKey ? 1 : 0
+      const bs = _normBookCmp(b.name) === tKey ? 1 : 0
+      if (as !== bs) return bs - as
+      return (b.script_count || 0) - (a.script_count || 0)
+    })
+    return arr
+  }, [projs, tKey])
+  return (
+    <div className="nls-panel" data-testid="novel-link-decision">
+      <div className="nls-panel-head">
+        <span className="nls-ic">🔗</span>
+        <div>
+          <b>检测到系统中已有剧本项目，是否关联到某某剧本？</b>
+          <p>关联后将与所选剧本项目<b>共用同一个项目、同一个项目库</b>（不再另建承载项目）；小说正文自动归档在该项目目录下新建的<b>「小说」文件夹</b>中。</p>
+        </div>
+      </div>
+      {sameProj && <div className="nls-same-hit">⭐ 检测到同名剧本项目：<b>《{sameProj.name}》</b>（现有 {sameProj.script_count} 集剧本），已为你置顶推荐。</div>}
+      <label className="nvs-lb">选择要关联的剧本 / 项目</label>
+      <select className="nvs-in" data-testid="novel-link-select" value={pickedPid} onChange={e => setPickedPid(e.target.value)}>
+        {sorted.map(p => <option key={p.id} value={p.id}>《{p.name}》（{p.script_count} 集剧本）{_normBookCmp(p.name) === tKey ? ' · 同名推荐' : ''}</option>)}
+      </select>
+      <div className="nls-rule-grid">
+        <div className="nls-rule-item"><b>🔗 选择「是，关联」</b><span>共用该项目与项目库；小说 X 集、剧本 Y 集不一致时，可一集一集按多的一方补齐少的一方（小说多了按原文逐集转剧本，剧本多了按剧本逐集补小说正文）。</span></div>
+        <div className="nls-rule-item"><b>📖 选择「不关联」</b><span>独立另建项目与项目库，但<b>书名不得与已有剧本项目重名</b>；若当前书名重名，需返回修改名称。</span></div>
+      </div>
+      <div className="nls-actions">
+        <button type="button" data-testid="novel-link-confirm" className="nvs-btn primary" disabled={busy || !pickedPid} onClick={() => onLink(pickedPid)}>是，关联到该项目</button>
+        <button type="button" data-testid="novel-link-independent" className="nvs-btn" disabled={busy} onClick={onIndependent}>不关联，独立建项目</button>
+        <button type="button" className="nvs-btn ghost" disabled={busy} onClick={onBack}>返回修改名称</button>
+      </div>
+    </div>
+  )
+}
+
+function LinkSyncBar({ book, onRefreshBook, onOpenLinkModal }) {
+  const [st, setSt] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [prog, setProg] = useState(null)
+  const [unlinking, setUnlinking] = useState(false)
+  const linked = !!(book?.linked_script?.linked)
+  const load = useCallback(async () => {
+    if (!book?.id) return
+    try { setSt(await get(`/api/novel/books/${book.id}/link-sync/status`)) } catch (e) { setSt(null) }
+  }, [book?.id])
+  useEffect(() => { setProg(null); load() }, [load, book?.chapter_count, book?.linked_script?.project_id])
+
+  const runBatch = async (kind) => {
+    if (busy || !st) return
+    const toMake = kind === 'script' ? (st.to_make_scripts || []) : (st.to_make_chapters || [])
+    if (!toMake.length) return
+    setBusy(true)
+    const logs = []
+    let okN = 0, failN = 0
+    setProg({ kind, idx: 0, total: toMake.length, logs })
+    for (let i = 0; i < toMake.length; i++) {
+      const ep = toMake[i]
+      setProg({ kind, idx: i, total: toMake.length, logs: logs.slice(-8) })
+      try {
+        await post(`/api/novel/books/${book.id}/link-sync/${kind === 'script' ? 'script-from-chapter' : 'chapter-from-script'}`, { ep_no: ep })
+        okN++
+        logs.push({ ok: true, text: `第${ep}集已完成` })
+      } catch (e) {
+        failN++
+        const msg = String(e.message || e)
+        logs.push({ ok: false, text: `第${ep}集失败：${msg}` })
+        if (/AGENT|接口|401|鉴权|未设置|Invalid/.test(msg)) {
+          logs.push({ ok: false, text: '检测到模型接口未配置或鉴权失败，已提前停止批量任务，请先在「服务与接口」配置可用模型后重试。' })
+          setProg({ kind, idx: i + 1, total: toMake.length, logs: logs.slice(-8) })
+          break
+        }
+      }
+      setProg({ kind, idx: i + 1, total: toMake.length, logs: logs.slice(-8) })
+    }
+    setProg(p => (p ? { ...p, logs } : p))
+    await load()
+    await onRefreshBook()
+    setBusy(false)
+    toast(`同步结束：成功 ${okN} 集${failN ? `，失败 ${failN} 集` : ''}`)
+  }
+
+  const doUnlink = async () => {
+    if (unlinking || busy) return
+    if (!(await uiConfirm(`确定解除小说《${book.title}》与剧本项目《${st?.project_name || ''}》的关联吗？\n只会解除关联并清理项目库「小说」文件夹中的关联归档，不会删除源剧本项目的任何内容。`, '解除关联', '再想想'))) return
+    setUnlinking(true)
+    try {
+      await post(`/api/novel/books/${book.id}/unlink-script`)
+      setProg(null); setSt(null)
+      await onRefreshBook()
+      toast('已解除关联')
+    } catch (e) { uiAlert('解除关联失败：' + (e.message || e)) }
+    setUnlinking(false)
+  }
+
+  if (!linked) {
+    return (
+      <div className="nls-bar unlinked" data-testid="novel-link-sync-bar">
+        <span className="nls-dot"></span>
+        <span className="nls-txt">未关联剧本项目 · 关联后可与已有剧本共用同一项目和项目库，并双向逐集补齐</span>
+        <button type="button" className="nvs-btn xs" onClick={onOpenLinkModal}>🔗 关联已有剧本项目</button>
+      </div>
+    )
+  }
+  return (
+    <div className="nls-bar linked" data-testid="novel-link-sync-bar">
+      <div className="nls-main">
+        <span className="nls-badge">🔗 已关联剧本项目</span>
+        <b className="nls-pname">《{st?.project_name || book.linked_script?.project_name || ''}》</b>
+        <span className="nls-cnt">小说已写正文 <b>{st?.novel_written_count ?? 0}</b> 集 · 剧本项目现有 <b>{st?.project_script_count ?? 0}</b> 集</span>
+        <div className="nls-btns">
+          <button type="button" data-testid="nls-make-scripts-btn" className="nvs-btn xs primary" disabled={busy || !st || !(st.to_make_scripts || []).length}
+            onClick={() => runBatch('script')} title="把多出来的小说集按原文一集一集转换成剧本，写入关联剧本项目">
+            🎬 按小说补齐剧本{st && st.to_make_scripts?.length ? `（缺 ${st.to_make_scripts.length} 集）` : '（已齐）'}
+          </button>
+          <button type="button" data-testid="nls-make-chapters-btn" className="nvs-btn xs" disabled={busy || !st || !(st.to_make_chapters || []).length}
+            onClick={() => runBatch('chapter')} title="把多出来的剧本集一集一集整理为小说正文，写入小说对应集">
+            📖 按剧本补齐小说{st && st.to_make_chapters?.length ? `（缺 ${st.to_make_chapters.length} 集）` : '（已齐）'}
+          </button>
+          <button type="button" className="nvs-btn xs ghost" disabled={busy} onClick={load} title="重新检查两边集数">刷新进度</button>
+          <button type="button" className="nvs-btn xs danger" disabled={busy || unlinking} onClick={doUnlink}>{unlinking ? '解除中…' : '解除关联'}</button>
+        </div>
+      </div>
+      {prog && (
+        <div className="nls-prog" data-testid="nls-progress">
+          <div className="nls-p-bar"><i style={{ width: `${Math.round((prog.idx / Math.max(1, prog.total)) * 100)}%` }} /></div>
+          <div className="nls-p-meta">正在逐集{prog.kind === 'script' ? '按小说原文转换剧本' : '按剧本整理小说正文'}：{prog.idx} / {prog.total}（完成后自动刷新两边集数）</div>
+          <div className="nls-p-logs">{prog.logs.map((l, i) => <div key={i} className={l.ok ? 'ok' : 'err'}>{l.text}</div>)}</div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 function BookFormModal({ book, onClose, onSaved }) {
   const isNew = !book
   const [tab, setTab] = useState('base')
@@ -117,6 +261,8 @@ function BookFormModal({ book, onClose, onSaved }) {
   // 新建同名剧本冲突并入确认
   const [conflicts, setConflicts] = useState(null)
   const [pickedConflictPid, setPickedConflictPid] = useState('')
+  const [linkCands, setLinkCands] = useState(null)
+  const [pickedLinkPid, setPickedLinkPid] = useState('')
   const set = (k, v) => setF(s => ({ ...s, [k]: v }))
 
   const doUnlink = async () => {
@@ -137,13 +283,15 @@ function BookFormModal({ book, onClose, onSaved }) {
 
   const submit = async (linkSpid = '') => {
     if (!f.title.trim()) { setErr('请填写小说名称'); return }
-    // 新建小说：先检测同名外部剧本，未做选择时弹并入提醒
-    if (isNew && !linkSpid && !conflicts) {
+    if (isNew && linkSpid === '' && !linkCands) {
       try {
-        const r = await get('/api/novel/name-conflicts?title=' + encodeURIComponent(f.title.trim()))
-        if (r.matches && r.matches.length) {
-          setConflicts(r.matches)
-          setPickedConflictPid(r.matches[0].project_id)
+        const arr = await get('/api/novel/linkable-projects')
+        if (arr && arr.length) {
+          const sorted = arr.slice().sort((a, b) => (b.script_count || 0) - (a.script_count || 0))
+          const tKey = _normBookCmp(f.title.trim())
+          const sameHit = sorted.find(p => _normBookCmp(p.name) === tKey) || sorted.find(p => tKey && (_normBookCmp(p.name).includes(tKey) || tKey.includes(_normBookCmp(p.name))))
+          setPickedLinkPid((sameHit || sorted[0]).id)
+          setLinkCands(sorted)
           return
         }
       } catch (e) {}
@@ -151,20 +299,34 @@ function BookFormModal({ book, onClose, onSaved }) {
     setBusy(true); setErr('')
     try {
       const payload = { ...f }
-      if (linkSpid) payload.link_spid = linkSpid
+      if (linkSpid && linkSpid !== '__independent__') payload.link_spid = linkSpid
       const d = isNew ? await post('/api/novel/books', payload) : await patch('/api/novel/books/' + book.id, payload)
       onSaved(d, isNew)
-    } catch (e) { setErr(e.message || '保存失败'); setBusy(false) }
+    } catch (e) { setLinkCands(null); setErr(e.message || '保存失败'); setBusy(false) }
+  }
+
+  const chooseIndependentCreate = () => {
+    const tKey = _normBookCmp(f.title.trim())
+    const hit = (linkCands || []).find(p => _normBookCmp(p.name) === tKey)
+    if (hit) {
+      setErr(`小说名称与已有剧本项目《${hit.name}》一样。选择不关联时请换一个不同的书名（名字不得一样），或选择关联该项目。`)
+      return
+    }
+    setLinkCands(null)
+    submit('__independent__')
   }
 
   return (
-    <Modal title={isNew ? '新建一本小说' : '书籍资料与归档设定'} sub={isNew ? '创建后会自动在「项目库」中建好同名项目库与文件夹' : (isLocked ? '已关联剧本：设定以剧本为准；取消关联后可自行修改' : '修改后保存，项目库中的 Markdown 与设定文件会自动同步')} onClose={onClose} wide
+    <Modal title={isNew ? '新建一本小说' : '书籍资料与归档设定'} sub={isNew ? '可关联已有剧本共用项目库（小说归档到其「小说」文件夹），或独立新建专属项目库' : (isLocked ? '已关联剧本：设定以剧本为准；取消关联后可自行修改' : '修改后保存，项目库中的 Markdown 与设定文件会自动同步')} onClose={onClose} wide
       footer={<>
         <div className="nvs-err">{err}</div>
         <div className="nvs-btns-r"><button type="button" className="nvs-btn" onClick={onClose}>取消</button>
-        {!conflicts && <button type="button" className="nvs-btn primary" disabled={busy} onClick={() => submit('')}>{busy ? '保存中…' : (isNew ? '创建小说' : '保存修改')}</button>}</div>
+        {!linkCands && !conflicts && <button type="button" className="nvs-btn primary" disabled={busy} onClick={() => submit('')}>{busy ? '保存中…' : (isNew ? '创建小说' : '保存修改')}</button>}</div>
       </>}>
-      {conflicts ? (
+      {linkCands ? (
+        <LinkDecisionPanel bookTitle={f.title.trim()} projs={linkCands} busy={busy} pickedPid={pickedLinkPid} setPickedPid={setPickedLinkPid}
+          onLink={(pid) => submit(pid)} onIndependent={chooseIndependentCreate} onBack={() => { setLinkCands(null); setErr('') }} />
+      ) : conflicts ? (
         <div className="nvs-merge-panel">
           <div className="nvs-merge-ic">🔔</div>
           <h3>检测到同名剧本，是否并入关联？</h3>
@@ -267,6 +429,8 @@ function ImportNovelModal({ currentBook, onClose, onDone }) {
   const [linkMode, setLinkMode] = useState('novel')
   const [linkFill, setLinkFill] = useState(true)
   const [lpSameNovels, setLpSameNovels] = useState([])
+  const [linkPrompt, setLinkPrompt] = useState(false)
+  const [pickedLinkPid, setPickedLinkPid] = useState('')
 
   useEffect(() => {
     get('/api/novel/linkable-projects').then(arr => {
@@ -301,10 +465,18 @@ function ImportNovelModal({ currentBook, onClose, onDone }) {
     const willNew = targetMode === 'new' || !currentBook
     const bookName = fTitle.trim() || '导入的小说'
     const chosenLink = chosenLinkSpid === '__independent__' ? '' : chosenLinkSpid
-    if (willNew && !chosenLink && !conflicts) {
+    if (willNew && !chosenLinkSpid && !linkPrompt) {
       try {
-        const r = await get('/api/novel/name-conflicts?title=' + encodeURIComponent(bookName))
-        if (r.matches && r.matches.length) { setConflicts(r.matches); return }
+        let pool = linkProjs
+        if (!pool || !pool.length) pool = await get('/api/novel/linkable-projects') || []
+        if (pool.length) {
+          const sorted = pool.slice().sort((a, b) => (b.script_count || 0) - (a.script_count || 0))
+          const tKey = _normBookCmp(bookName)
+          const sameHit = sorted.find(p => _normBookCmp(p.name) === tKey) || sorted.find(p => tKey && (_normBookCmp(p.name).includes(tKey) || tKey.includes(_normBookCmp(p.name))))
+          setPickedLinkPid((sameHit || sorted[0]).id)
+          setLinkPrompt(true)
+          return
+        }
       } catch (e) {}
     }
     setBusy(true); setErr('')
@@ -317,7 +489,7 @@ function ImportNovelModal({ currentBook, onClose, onDone }) {
       } else {
         targetBook = await post(`/api/novel/books/${currentBook.id}/import-chapters`, { chapters, mode: targetMode === 'append' ? 'append' : (targetMode === 'insert' ? 'insert' : 'replace'), after_num: afterNum })
       }
-      onDone(targetBook, chosenLinkSpid ? `已导入并并入关联同名剧本，共用项目库（共 ${targetBook.chapter_count} 集）` : null)
+      onDone(targetBook, (chosenLink || chosenLinkSpid) ? `已导入并关联剧本项目，共用同一项目与项目库（已放入该项目「小说」文件夹，共 ${targetBook.chapter_count} 集）` : null)
     } catch (e) { setErr(e.message || '导入失败'); setBusy(false) }
   }
 
@@ -338,7 +510,7 @@ function ImportNovelModal({ currentBook, onClose, onDone }) {
         <div className="nvs-err">{err}</div>
         <div className="nvs-btns-r"><button type="button" className="nvs-btn" onClick={onClose}>取消</button>
         {srcTab === 'file' ? (
-          <button type="button" className="nvs-btn primary" disabled={busy || !chapters.length} onClick={() => doImport('')}>{busy ? '处理中…' : `确认导入 ${chapters.length} 集`}</button>
+          <button type="button" className="nvs-btn primary" disabled={busy || !chapters.length || linkPrompt} onClick={() => doImport('')}>{busy ? '处理中…' : `确认导入 ${chapters.length} 集`}</button>
         ) : (
           <button type="button" className="nvs-btn primary" disabled={busy || !pickedLp} onClick={doImportScriptLink}>{busy ? '正在关联导入…' : (lpSameNovels.length ? '并入关联到同名小说' : '直接导入并关联该剧本')}</button>
         )}
@@ -384,15 +556,17 @@ function ImportNovelModal({ currentBook, onClose, onDone }) {
         <div className="nvs-up-ic">📄</div>
         <div><b>{busy && !chapters.length ? '正在解析文件…' : (fileName || '点击选择小说文件（或拖拽文件到这里）')}</b><span>{fileName ? '点击可重新选择文件' : '上传后立即在下方预览拆出的集数和标题，确认无误再入库'}</span></div>
       </div>
-      {conflicts && (targetMode === 'new' || !currentBook) && (
-        <div className="nvs-lock-banner" style={{ marginTop: 12, flexWrap: 'wrap', gap: 10 }}>
-          <div className="nvs-lock-tx" style={{ width: '100%' }}><b>🔔 检测到已存在同名剧本《{conflicts[0].project_name}》（{conflicts[0].script_count} 集剧本）</b><span>是否将这本导入的小说并入关联到该同名剧本？</span></div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button type="button" className="nvs-btn xs primary" disabled={busy} onClick={() => doImport(conflicts[0].project_id)}>🔗 是，并入关联同名剧本</button>
-            <button type="button" className="nvs-btn xs" disabled={busy} onClick={() => doImport('__independent__')}>不并入，独立导入</button>
-            <button type="button" className="nvs-btn xs ghost" onClick={() => setConflicts(null)}>先改书名</button>
-          </div>
-        </div>
+      {linkPrompt && (targetMode === 'new' || !currentBook) && chapters.length > 0 && (
+        <LinkDecisionPanel bookTitle={fTitle.trim()} projs={linkProjs} busy={busy} pickedPid={pickedLinkPid} setPickedPid={setPickedLinkPid}
+          onLink={(pid) => { setLinkPrompt(false); doImport(pid) }}
+          onIndependent={() => {
+            const tKey = _normBookCmp(fTitle.trim())
+            const hit = (linkProjs || []).find(p => _normBookCmp(p.name) === tKey)
+            setLinkPrompt(false)
+            if (hit) { setErr(`书名与已有剧本项目《${hit.name}》一样。不关联时请换一个不同的书名（名字不得一样）。`); return }
+            doImport('__independent__')
+          }}
+          onBack={() => { setLinkPrompt(false); setErr('') }} />
       )}
       {chapters.length > 0 && (
         <>
@@ -757,12 +931,12 @@ function LinkProjectModal({ book, onClose, onDone }) {
     if (!pid || busy) return
     setBusy(true); setErr('')
     try {
-      const r = await post(`/api/novel/books/${book.id}/scripts/link-project`, { project_id: pid, fill_empty_prose: fillEmpty })
+      const r = await post(`/api/novel/books/${book.id}/link-external`, { project_id: pid, fill_prose: fillEmpty })
       onDone(`已关联《${r.project_name}》的 ${r.linked_count} 集剧本并自动按集对齐，世界观、人物与分集大纲已同步到作品设定及项目库${r.filled_prose ? `，已为 ${r.filled_prose} 集空白小说填入初稿` : ''}`)
     } catch (e) { setErr(e.message || '关联失败'); setBusy(false) }
   }
   return (
-    <Modal title="关联已有短剧项目的剧本" sub="先做的剧本自动按集对齐进小说，世界观、人物设定与分集大纲自动提取同步到小说和项目库设定" onClose={onClose} footer={<><div className="nvs-err">{err}</div><div className="nvs-btns-r"><button type="button" className="nvs-btn" onClick={onClose}>取消</button><button type="button" className="nvs-btn primary" disabled={!pid || !cur || busy || !cur.script_count} onClick={submit}>{busy ? '正在关联对齐…' : '确认关联并对齐'}</button></div></>}>
+    <Modal title="关联已有短剧项目的剧本" sub="小说直接共用所选剧本项目（不另建项目），项目库在该项目目录下的「小说」文件夹中归档" onClose={onClose} footer={<><div className="nvs-err">{err}</div><div className="nvs-btns-r"><button type="button" className="nvs-btn" onClick={onClose}>取消</button><button type="button" className="nvs-btn primary" disabled={!pid || !cur || busy || !cur.script_count} onClick={submit}>{busy ? '正在关联对齐…' : '确认关联并对齐'}</button></div></>}>
       <label className="nvs-field"><span className="nvs-label">选择已有短剧项目（只读取它的剧本，不会修改源项目内容）</span>
         <select className="nvs-in" value={pid} onChange={e => setPid(e.target.value)}>
           {!projs.length && <option value="">（暂无可关联的短剧项目）</option>}
@@ -1256,7 +1430,9 @@ export default function NovelSystem(props) {
         </div>
       </div>
 
-      {/* ---------------- 主体 ---------------- */}
+      {/* ---------------- 剧本关联与双向同步状态条 ---------------- */}
+      {book && <LinkSyncBar book={book} onRefreshBook={async () => { const d = await loadBookDetail(book.id); setBook(d); await loadBooks() }} onOpenLinkModal={() => setModal('linkProject')} />}
+
       {/* ---------------- 主体（小说系统内只显示小说，不显示剧本） ---------------- */}
       <div className="nvs-stage">
         <div className="nvs-stage-left">
