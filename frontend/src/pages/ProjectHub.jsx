@@ -6,9 +6,13 @@ import { cvEnsure, cvOpen } from '../canvasStore.js'
 import DeliveryCenter from '../components/DeliveryCenter.jsx'
 import '../projectHub.css'
 
+const EP_PREFIX_RE = /^第\s*[0-9一二三四五六七八九十百千]+\s*[集话章]\s*[·\-—_.:：、\s]*/
+const stripEpPrefix = (t) => String(t || '').replace(EP_PREFIX_RE, '').trim()
+const formatEpNoTitle = (n, t) => `第${n}集` + (stripEpPrefix(t) ? ' ' + stripEpPrefix(t) : '')
+
 const TABS = [
   { key: 'overview', icon: '◈', label: '项目总览', sub: '一眼看清当前项目的剧集、分镜出图、素材和画布进度，告诉你下一步该做什么。' },
-  { key: 'episodes', icon: '✎', label: '剧集与剧本', sub: '按集管理剧本档案，直接改标题和正文并自动保留历史版本；精细打磨可一键去短剧工作室。' },
+  { key: 'episodes', icon: '✎', label: '剧集与剧本', sub: '按集管理剧本档案（集数编号固定，可改副标题与正文并自动保留历史版本）；精细打磨可一键去短剧工作室。' },
   { key: 'shots', icon: '▦', label: '分镜镜头', sub: '片段卡片 + 大预览播放器 + 底部胶片条一体工作台：改提示词、出画面、批量生成、预排连播（带台词字幕）。' },
   { key: 'assets', icon: '▧', label: '素材总库', sub: '汇总当前项目所有角色、场景、道具和图片视频素材，方便查找、重命名和整理提示词。' },
   { key: 'canvas', icon: '❖', label: '画布与发送', sub: '全站唯一「发送到画布」入口就在这里：把项目剧本与分镜同步成画布，或新建独立自由画布。' },
@@ -228,12 +232,15 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab, epId, scripts, pid])
 
+  const epIdxCur = scripts.findIndex(s => s.id === epId)
+  const epNoCur = epIdxCur >= 0 ? epIdxCur + 1 : 1
+
   const saveEpisode = async () => {
     if (!epId || !epFull) return
     if (!epBody.trim()) { toast('正文不能为空'); return }
     setEpSaving(true)
     try {
-      await patch(`/api/scripts/${epId}`, { title: epTitle.trim() || epFull.title, content: epBody })
+      await patch(`/api/scripts/${epId}`, { title: formatEpNoTitle(epNoCur, epTitle), content: epBody })
       setEpDirty(false)
       toast('剧集已保存，已自动记入历史版本')
       await loadAll(true)
@@ -376,8 +383,8 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
     if (!s) return
     setGenBusy(p => ({ ...p, [s.id]: true }))
     try {
-      const pr = (shotDraft[s.id]?.prompt ?? s.prompt ?? s.description ?? s.title ?? '').trim()
-      if (!pr) { toast('请先填写画面提示词或描述再生成'); return }
+      const pr = String(shotDraft[s.id]?.prompt ?? s.prompt ?? '').trim()
+      if (!pr) { toast('画面提示词为空，请先填写或生成提示词后再出图'); return }
       if (pr !== (s.prompt || '')) {
         await patch(`/api/shots/${s.id}`, { prompt: pr })
       }
@@ -394,8 +401,10 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
   const startBatchGenerate = () => {
     const checkedIds = Object.keys(checked).filter(k => checked[k])
     let targets = checkedIds.length ? shots.filter(s => checkedIds.includes(s.id)) : filteredShots.filter(s => s.status !== 'done' && s.status !== 'generating')
-    targets = targets.filter(s => (s.prompt || s.description || s.title || '').trim()).slice(0, 15)
-    if (!targets.length) { toast('没有可提交的镜头（请先写提示词，或勾选镜头）'); return }
+    const beforeN = targets.length
+    targets = targets.filter(s => String(shotDraft[s.id]?.prompt ?? s.prompt ?? '').trim()).slice(0, 15)
+    if (!targets.length) { toast('没有可提交的镜头：画面提示词为空不可生成，请先填写或生成提示词'); return }
+    if (targets.length < beforeN) toast(`已自动跳过 ${beforeN - targets.length} 个无画面提示词的镜头`)
     setBatchConfirm(targets)
   }
 
@@ -405,7 +414,8 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
     let ok = 0, fail = 0
     for (const s of targets) {
       try {
-        const pr = (shotDraft[s.id]?.prompt ?? s.prompt ?? s.description ?? s.title ?? '').trim()
+        const pr = String(shotDraft[s.id]?.prompt ?? s.prompt ?? '').trim()
+        if (!pr) { fail++; continue }
         await post(`/api/shots/${s.id}/generate`, { prompt: pr })
         ok++
       } catch (e) { fail++ }
@@ -641,7 +651,7 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
           pool = pool.filter(s => s.script_id === sid)
         }
         if (args.scope !== 'all') pool = pool.filter(s => s.status !== 'done' && s.status !== 'generating')
-        pool = pool.filter(s => (s.prompt || s.description || s.title || '').trim())
+        pool = pool.filter(s => String(s.prompt || '').trim())
         const limit = Math.min(15, Math.max(1, Number(args.limit) || 8))
         pool = pool.slice(0, limit)
         let ok = 0, fail = 0
@@ -994,7 +1004,8 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
             {epFull ? (
               <>
                 <div className="phub-toolbar" style={{ marginBottom: 10, flexWrap: 'wrap' }}>
-                  <input className="phub-input" style={{ fontWeight: 700, fontSize: 14, flex: 1, minWidth: 140 }} value={epTitle} onChange={e => { setEpTitle(e.target.value); setEpDirty(true) }} />
+                  <span className="phub-pill" title="集数按当前剧集顺序自动编号，不可修改" style={{ fontSize: 13, padding: '5px 11px', whiteSpace: 'nowrap' }}>第{epNoCur}集</span>
+                  <input className="phub-input" title="仅可修改本集副标题，集数编号固定不可改" style={{ fontWeight: 700, fontSize: 14, flex: 1, minWidth: 140 }} value={stripEpPrefix(epTitle)} onChange={e => { setEpTitle(formatEpNoTitle(epNoCur, e.target.value)); setEpDirty(true) }} placeholder="本集副标题（可选）" />
                   <span className="phub-pill mut">{epBody.length} 字</span>
                   {epDirty && <span className="phub-pill warn">未保存</span>}
                   <button className="phub-btn primary sm" disabled={epSaving || !epDirty} onClick={saveEpisode}>{epSaving ? '保存中…' : '保存修改'}</button>
@@ -1069,7 +1080,7 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
                           onChange={e => setShotDraft(p => ({ ...p, [s.id]: { ...p[s.id], prompt: e.target.value } }))}
                           onBlur={() => saveShotDraft(s)} />
                         <div style={{ display: 'flex', gap: 6, marginTop: 6, alignItems: 'center' }} onClick={e => e.stopPropagation()}>
-                          <button className="phub-btn sm" style={{ padding: '3px 8px', fontSize: 11 }} disabled={!!genBusy[s.id] || st.key === 'generating'} onClick={() => genOneShot(s)}>{st.key === 'generating' ? '生成中…' : '生成画面'}</button>
+                          <button className="phub-btn sm" style={{ padding: '3px 8px', fontSize: 11 }} disabled={!!genBusy[s.id] || st.key === 'generating' || !(String(d.prompt !== undefined ? d.prompt : (s.prompt || '')).trim())} title="需先填写或生成画面提示词（提示词为空不可生成）" onClick={() => genOneShot(s)}>{st.key === 'generating' ? '生成中…' : '生成画面'}</button>
                           {s.dialogue && <span title={s.dialogue} style={{ fontSize: 11, color: 'rgba(160,168,195,.75)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }}>台词：{s.dialogue}</span>}
                           <div className="phub-spacer" />
                           <button className="phub-btn sm" style={{ padding: '3px 7px' }} onClick={() => moveShot(s, -1)} title="镜头前移">↑</button>
@@ -1087,7 +1098,7 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
                     <span className="phub-preview-title">{curShot.title || '当前镜头'}</span>
                     <div className="phub-spacer" />
                     <button className="phub-btn sm" onClick={() => setStageFull(true)}>⛶ 放大预览</button>
-                    <button className="phub-btn primary sm" disabled={!!genBusy[curShot.id] || curInfo.key === 'generating'} onClick={() => genOneShot(curShot)}>
+                    <button className="phub-btn primary sm" disabled={!!genBusy[curShot.id] || curInfo.key === 'generating' || !(String(shotDraft[curShot.id]?.prompt ?? curShot.prompt ?? '').trim())} title="需先填写或生成画面提示词（提示词为空不可生成）" onClick={() => genOneShot(curShot)}>
                       {curInfo.key === 'generating' ? '生成中…' : (curInfo.key === 'done' ? '重新生成画面' : '生成画面')}
                     </button>
                   </div>
@@ -1106,9 +1117,9 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
                     ) : (
                       <div className="phub-stage-ctr">
                         <div style={{ color: curInfo.key === 'failed' ? '#ff8d9d' : 'rgba(255,255,255,.6)', marginBottom: 12, fontSize: 12.5 }}>
-                          {curInfo.key === 'failed' ? '上次生成失败' : '当前镜头还没有画面，可直接出图'}
+                          {curInfo.key === 'failed' ? '上次生成失败' : (!(String(shotDraft[curShot.id]?.prompt ?? curShot.prompt ?? '').trim()) ? '画面提示词为空，请先填写或生成提示词' : '当前镜头还没有画面，可直接出图')}
                         </div>
-                        <button className="wbtn" onClick={() => genOneShot(curShot)}>生成画面</button>
+                        <button className="wbtn" disabled={!(String(shotDraft[curShot.id]?.prompt ?? curShot.prompt ?? '').trim())} title="画面提示词为空不可生成" onClick={() => genOneShot(curShot)}>生成画面</button>
                       </div>
                     )}
                     {showCap && curShot.dialogue && <div className="phub-stage-cap">{curShot.dialogue}</div>}

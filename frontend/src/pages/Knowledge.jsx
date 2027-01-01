@@ -141,6 +141,7 @@ export default function Knowledge() {
   }, [])
   const renameKb = async (b) => {
     setMenuId('')
+    if (b && b.project_id) { toast('该项目库已关联剧本项目，名称已锁定不可重命名（如需改名请先解除项目关联）'); return }
     const name = ((await uiPrompt('重命名项目库', b.name || '')) || '').trim()
     if (!name || name === b.name) return
     await patch('/api/kb/' + encodeURIComponent(b.id), { name }); loadBases(activeId)
@@ -362,7 +363,7 @@ export default function Knowledge() {
               {active ? (
                 <>
                   <div className="kb-settings-row">{active.name}</div>
-                  <button className="kb-btn kb-btn-ghost" onClick={() => { setSettingsOpen(false); renameKb(active) }}>重命名项目库</button>
+                  <button className="kb-btn kb-btn-ghost" disabled={!!active.project_id} style={active.project_id ? { opacity: 0.5, cursor: 'not-allowed' } : undefined} title={active.project_id ? '已关联剧本项目，名称已锁定不可修改' : ''} onClick={() => { setSettingsOpen(false); renameKb(active) }}>{active.project_id ? '已关联项目 · 名称已锁定' : '重命名项目库'}</button>
                 </>
               ) : <div className="kb-settings-row">还没有项目库</div>}
             </div>
@@ -393,7 +394,9 @@ export default function Knowledge() {
                   </div>
                   {menuId === b.id && (
                     <div className="kb-kmenu" onClick={e => e.stopPropagation()}>
-                      <button onClick={() => renameKb(b)}>重命名</button>
+                      {b.project_id
+                        ? <button disabled style={{ opacity: 0.45, cursor: 'not-allowed' }} title="已关联剧本项目，不可重命名">重命名（已锁定）</button>
+                        : <button onClick={() => renameKb(b)}>重命名</button>}
                       {b.project_id ? (
                         <>
                           <button onClick={() => syncProjectKb(b)}>同步项目内容</button>
