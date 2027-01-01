@@ -191,6 +191,40 @@ BUILTIN_CHECKS = [
 ]
 
 
+# __CINE_ADAPTER_RULES_MERGE__: 适配参考系统的完整写作要求与检查规则（保留原 id 兼容引用，正文升级为真实详细规则 + 篇幅档位映射）
+try:
+    from .cinecore_rules_data import CINE_WRITING_RULES as _CWR, CINE_EXTRA_CHECKS as _CEC
+    _w_by_id = {it["id"]: it for g in BUILTIN_WRITING_RULES for it in (g.get("items") or [])}
+    _w_cat_map = {g["cat"]: g for g in BUILTIN_WRITING_RULES}
+    for _it in _CWR:
+        _exist = _w_by_id.get(_it["id"])
+        if _exist is not None:
+            _exist["text"] = _it["text"]
+            _exist["opt_texts"] = _it.get("opt_texts") or {}
+            if _it.get("title"):
+                _exist["title"] = _it["title"]
+            _opts = list(_exist.get("opts") or [])
+            for _o in (_it.get("opts") or []):
+                if _o not in _opts:
+                    _opts.append(_o)
+            _exist["opts"] = _opts
+        else:
+            _g = _w_cat_map.get(_it["cat"])
+            if _g is None:
+                _g = {"cat": _it["cat"], "items": []}
+                BUILTIN_WRITING_RULES.append(_g)
+                _w_cat_map[_it["cat"]] = _g
+            _ic = {k: v for k, v in _it.items() if k != "cat"}
+            _g["items"].append(_ic)
+            _w_by_id[_it["id"]] = _ic
+    _exist_cids = {c.get("id") for c in BUILTIN_CHECKS}
+    for _c in _CEC:
+        if _c.get("id") not in _exist_cids:
+            BUILTIN_CHECKS.append(dict(_c))
+            _exist_cids.add(_c["id"])
+except Exception:
+    pass
+
 def _rule_catalog():
     try:
         from .preset_pack import MODEL_PROFILES as _MP

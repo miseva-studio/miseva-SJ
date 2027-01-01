@@ -293,6 +293,28 @@ MODEL_PROFILES = [
 for _p in MODEL_PROFILES:
     _p["rec_presets"] = [_BY_NAME[n] for n in _p.get("rec_names", []) if n in _BY_NAME]
 
+# __CINE_ADAPTER_PRESETS_MERGE__: 补齐参考系统预设（同名取更丰富正文升级但不改 id；新增一律末尾追加保证旧 bp_xxx 编号不变）
+try:
+    from .cinecore_rules_data import CINE_EXTRA_PRESETS as _CEP
+    import re as _re_m
+    for _np in _CEP:
+        _nm_key = _re_m.sub(r"\s+", "", str(_np.get("name") or ""))
+        _hit = None
+        for _old in _ITEMS:
+            if _old.get("cat") == _np.get("cat") and _re_m.sub(r"\s+", "", str(_old.get("name") or "")) == _nm_key:
+                _hit = _old
+                break
+        if _hit is not None:
+            # 我们已有的更丰富则保留；影核更详尽则升级正文，id 保持不变
+            if len(str(_np.get("prompt") or "")) > len(str(_hit.get("prompt") or "")):
+                _hit["prompt"] = str(_np.get("prompt") or "").strip()
+                if _np.get("desc"):
+                    _hit["desc"] = _np["desc"]
+        else:
+            _add(_np["cat"], _np["name"], _np.get("desc") or "", _np.get("prompt") or "", _np.get("tags") or [])
+except Exception:
+    pass
+
 BUILTIN_PRESETS_PACK = _ITEMS
 
 

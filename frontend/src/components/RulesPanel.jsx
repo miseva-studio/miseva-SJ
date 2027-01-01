@@ -31,15 +31,19 @@ export default function RulesPanel(P) {
         const custom = texts[it.id] !== undefined && String(texts[it.id]).trim() !== ''
         const opts = (it.opts || []).length ? it.opts : ['']
         const chosen = choices[it.id] || it.default || opts[0]
-        const content = custom ? String(texts[it.id]) : String(it.text || '')
         /* 「规则适用范围」的选项是互斥处理方式，不拆成多张卡；其余“篇幅/强度”类选项按影核拆成多张卡 */
         const single = g.cat === '规则适用范围'
         const variants = single ? [chosen] : opts
         for (const v of variants) {
+          const tk = it.id + '::' + v
+          const hasCustom = (texts[tk] !== undefined && String(texts[tk]).trim() !== '') || custom
+          const content = (texts[tk] !== undefined && String(texts[tk]).trim() !== '')
+            ? String(texts[tk])
+            : (custom ? String(texts[it.id]) : String((it.opt_texts && it.opt_texts[v]) || it.text || ''))
           out.push({
             id: 'writing:' + it.id + ':' + v, kind: 'writing', group: g.cat, label: it.title || it.id,
             variant: v || '', scope: '适用范围：' + (RLIB_SCOPE[g.cat] || g.cat),
-            source: '内置写作规则 · app/rules.py' + (custom ? '（已自定义）' : ''),
+            source: '内置写作规则 · app/rules.py' + (hasCustom ? '（已自定义）' : ''),
             content, readable: true, implementation: false, edit: 'rules', raw: it, opt: v, chosen, single,
           })
         }
@@ -98,7 +102,7 @@ export default function RulesPanel(P) {
   const startEdit = (e) => {
     if (editId === e.id) { setEditId(''); return }
     setEditId(e.id)
-    setEditVal(String(texts[e.raw.id] !== undefined ? texts[e.raw.id] : (e.raw.text || '')))
+    setEditVal(e.content || '')
   }
   const jumpEdit = (e) => {
     if (e.kind === 'checks') { if (setSub) setSub('checks'); return }
@@ -108,13 +112,14 @@ export default function RulesPanel(P) {
   const saveRule = (e) => {
     const it = e.raw || {}
     // 保存时把当前卡片的篇幅设为该规则的启用篇幅
-    saveRules({ writing_texts: { ...texts, [it.id]: editVal }, writing_choices: { ...choices, [it.id]: e.opt || it.default || ((it.opts || [])[0] || '') } }, '规则已保存')
+    const key = (!e.single && it.opt_texts) ? (it.id + '::' + e.opt) : it.id
+    saveRules({ writing_texts: { ...texts, [key]: editVal }, writing_choices: { ...choices, [it.id]: e.opt || it.default || ((it.opts || [])[0] || '') } }, '规则已保存')
   }
   const resetRule = (e) => {
     const it = e.raw || {}
-    const nt = { ...texts }; delete nt[it.id]
+    const nt = { ...texts }; delete nt[it.id]; delete nt[it.id + '::' + e.opt]
     const nc = { ...choices }; delete nc[it.id]
-    setEditVal(String(it.text || ''))
+    setEditVal(String((it.opt_texts && it.opt_texts[e.opt]) || it.text || ''))
     saveRules({ writing_texts: nt, writing_choices: nc }, '已恢复该规则默认')
   }
   const chooseVariant = (e) => {

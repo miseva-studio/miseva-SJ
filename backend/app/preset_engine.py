@@ -65,27 +65,19 @@ def apply_overrides(rules, override=None, model=None):
     return r, m
 
 # 每个生成口吃哪些类别的预设（避免把不相关的预设乱塞进提示词）
-TASK_PRESET_CATS = {
-    "segments": ["内容模式", "默认写作纪律", "自定义"],
-    "storyboard": ["内容模式", "默认写作纪律", "镜头与连续性", "镜头编排", "提示词预设", "动作强度", "武学流派", "写法配方", "自定义"],
-    "prompt": ["美学风格", "局部色调", "内容模式", "提示词预设", "模型专用", "默认写作纪律", "镜头编排", "镜头与连续性", "动作强度", "武学流派", "镜头衔接", "写法配方", "自定义"],
-    "prompt_fix": ["美学风格", "局部色调", "提示词预设", "模型专用", "默认写作纪律", "镜头编排", "镜头与连续性", "动作强度", "武学流派", "镜头衔接", "写法配方", "自定义"],
-    "asset_extract": ["美学风格", "局部色调", "资产卡模板", "资产图片参数", "资产细节优化", "自定义"],
-    "asset_optimize": ["美学风格", "局部色调", "资产卡模板", "资产图片参数", "资产细节优化", "自定义"],
-    "resplit": ["内容模式", "默认写作纪律", "镜头与连续性", "自定义"],
-    "chat": ["默认写作纪律", "自定义"],
-}
+TASK_PRESET_CATS = {'segments': ['内容模式', '默认写作纪律', '自定义'], 'storyboard': ['内容模式', '默认写作纪律', '镜头与连续性', '镜头编排', '提示词预设', '动作强度', '武学流派', '写法配方', '打戏导演', '打戏镜头', '自定义'], 'prompt': ['美学风格', '局部色调', '内容模式', '提示词预设', '模型专用', '默认写作纪律', '镜头编排', '镜头与连续性', '动作强度', '武学流派', '镜头衔接', '写法配方', '打戏导演', '打戏镜头', '自定义'], 'prompt_fix': ['美学风格', '局部色调', '提示词预设', '模型专用', '默认写作纪律', '镜头编排', '镜头与连续性', '动作强度', '武学流派', '镜头衔接', '写法配方', '打戏导演', '打戏镜头', '自定义'], 'asset_extract': ['美学风格', '局部色调', '资产卡模板', '资产图片参数', '资产细节优化', '自定义'], 'asset_optimize': ['美学风格', '局部色调', '资产卡模板', '资产图片参数', '资产细节优化', '自定义'], 'resplit': ['内容模式', '默认写作纪律', '镜头与连续性', '自定义'], 'chat': ['默认写作纪律', '自定义']}
 
 # 每个生成口吃哪些内置写作规则（对应 BUILTIN_WRITING_RULES 的 item id）
 TASK_RULE_IDS = {
-    "segments": ["conflict", "genre_cn", "genre_overseas", "genre_narration", "genre_other", "dialogue_natural", "vfx_script"],
-    "storyboard": ["conflict", "genre_cn", "genre_overseas", "genre_narration", "genre_other", "dialogue_natural", "write_episode", "idea_to_ep", "vfx_script", "h3_t2v", "h3_ref", "shot_continuity"],
-    "prompt": ["conflict", "h3_t2v", "h3_ref", "vfx_continuity", "shot_continuity", "optimize"],
-    "prompt_fix": ["conflict", "h3_t2v", "h3_ref", "vfx_continuity", "shot_continuity", "optimize"],
-    "asset_extract": ["conflict", "ref_extract", "char_desc", "scene_desc", "prop_desc"],
-    "asset_optimize": ["conflict", "ref_extract", "char_desc", "scene_desc", "prop_desc", "asset_fill", "asset_rebuild", "asset_design"],
-    "resplit": ["conflict", "genre_cn", "genre_overseas", "genre_narration", "genre_other", "dialogue_natural"],
-    "chat": ["conflict", "dialogue_natural", "idea_story", "full_outline", "episode_plan", "find_issue", "risk_check", "two_eps"],
+    # __CINE_ADAPTER_ENGINE__
+    "segments": ["conflict", "genre_cn", "genre_overseas", "genre_narration", "genre_other", "dialogue_natural", "chapter", "vfx_script"],
+    "storyboard": ["conflict", "genre_cn", "genre_overseas", "genre_narration", "genre_other", "dialogue_natural", "write_episode", "chapter", "vfx_script", "h3_t2v", "h3_i2v", "h3_flf", "shot_continuity"],
+    "prompt": ["conflict", "h3_t2v", "h3_i2v", "h3_flf", "h3_ref", "vfx_continuity", "shot_continuity", "optimize"],
+    "prompt_fix": ["conflict", "h3_t2v", "h3_i2v", "h3_flf", "h3_ref", "vfx_continuity", "shot_continuity", "optimize"],
+    "asset_extract": ["conflict", "ref_extract", "char_extract", "char_vision", "char_desc", "scene_desc", "prop_desc"],
+    "asset_optimize": ["conflict", "char_desc", "scene_desc", "prop_desc", "ref_extract", "asset_fill", "asset_rebuild", "asset_design"],
+    "resplit": ["conflict", "genre_cn", "genre_overseas", "genre_narration", "genre_other", "dialogue_natural", "chapter"],
+    "chat": ["conflict", "dialogue_natural"],
 }
 
 # 作品类型（创作方案 plan_<pid>.workType）→ 对应作品类型规则；未选时一条也不引用
@@ -94,7 +86,7 @@ GENRE_RULE_IDS = set(GENRE_RULE_MAP.values())
 # 创作方案里的动作强度选项 → 对应“动作强度”预设名
 ACTION_PRESET_NAME = {"R1": "克制写实", "R2": "强动作打斗", "R3": "玄幻大招"}
 
-BUDGET_CHARS = 7600
+BUDGET_CHARS = 30000  # 适配高细节预设与影核详细写作规则，避免一刀切挤掉后续预设
 _RISK_WORDS = ["自杀", "自残", "血腥", "砍头", "枪杀", "毒品", "色情", "裸体"]
 _CHECK_BY_ID = {str(c.get("id")): c for c in BUILTIN_CHECKS}
 
@@ -175,11 +167,21 @@ def _rule_items():
     return out
 
 
-def _effective_rule_text(rules, item):
+def _effective_rule_text(rules, item, choice=None):
     texts = rules.get("writing_texts") or {}
-    t = texts.get(item.get("id"))
+    rid = item.get("id")
+    ch = str(choice or item.get("default") or "").strip()
+    if ch:
+        tk = f"{rid}::{ch}"
+        t0 = texts.get(tk)
+        if t0 is not None and str(t0).strip():
+            return str(t0).strip()
+    t = texts.get(rid)
     if t is not None and str(t).strip():
         return str(t).strip()
+    ot = item.get("opt_texts") or {}
+    if ch and ot.get(ch):
+        return str(ot.get(ch)).strip()
     return str(item.get("text") or "").strip()
 
 
@@ -324,6 +326,80 @@ def _plan_visual_brief_block(_plan, is_asset):
     return "【创作方案视觉硬约束（来自创作方案页含本集覆盖，最高优先级，必须落实到每条提示词）】\n- " + "\n- ".join(lines)
 
 
+def _select_ctx_rule_ids(task, rids, extra, shot):
+    rids = list(dict.fromkeys(rids or []))
+    ex = extra if isinstance(extra, dict) else {}
+    # 1) H3 三种基础格式（文生/首帧/首尾帧）互斥，按当前镜头素材模式择一，避免同时塞三套冲突格式
+    h3_base = [x for x in ("h3_t2v", "h3_i2v", "h3_flf") if x in rids]
+    if len(h3_base) > 1:
+        mode = str(ex.get("h3_mode") or "").lower()
+        if not mode and isinstance(shot, dict):
+            mode = str(shot.get("videoMode") or shot.get("genMode") or shot.get("mode") or "").lower()
+            params = shot.get("params") or {}
+            if isinstance(params, str):
+                try:
+                    import json as _j
+                    params = _j.loads(params)
+                except Exception:
+                    params = {}
+            if isinstance(params, dict):
+                mode = mode or str(params.get("videoMode") or params.get("h3Mode") or "").lower()
+        has_fl = bool(ex.get("has_last_frame")) or any(k in mode for k in ("flf", "首尾"))
+        has_fi = bool(ex.get("has_first_frame")) or any(k in mode for k in ("i2v", "i2va", "首帧"))
+        keep = "h3_flf" if has_fl else ("h3_i2v" if has_fi else "h3_t2v")
+        rids = [x for x in rids if x not in ("h3_t2v", "h3_i2v", "h3_flf") or x == keep]
+    # 2) 资产提取/优化：按目标资产类型只注入对应类型写作规则；三个档位优化规则只选一档
+    if task in ("asset_extract", "asset_optimize"):
+        kl = []
+        raw_k = ex.get("kinds") or ([ex.get("kind")] if ex.get("kind") else [])
+        for k in (raw_k if isinstance(raw_k, (list, tuple)) else [raw_k]):
+            lb = _asset_type_label(k)
+            if lb and lb not in kl:
+                kl.append(lb)
+        want_map = {"人物": {"char_desc", "char_extract", "char_vision"}, "场景": {"scene_desc"}, "道具": {"prop_desc"}, "视觉特效": {"ref_extract"}}
+        type_rule_ids = set().union(*want_map.values())
+        allowed_type = set()
+        for lb in kl:
+            allowed_type |= want_map.get(lb, set())
+        # asset_fill / asset_rebuild / asset_design 是三种互斥优化档位，按 choice 或文本线索择一
+        opt_tiers = [x for x in ("asset_fill", "asset_rebuild", "asset_design") if x in rids]
+        keep_tier = ""
+        if task == "asset_optimize" and opt_tiers:
+            tier_str = str(ex.get("tier") or ex.get("mode") or "")
+            keep_tier = "asset_rebuild" if ("稳妥" in tier_str or "重构" in tier_str and "设计" not in tier_str) else ("asset_design" if "设计" in tier_str else opt_tiers[0])
+        out = []
+        for rid in rids:
+            if rid in type_rule_ids:
+                if not kl or rid in allowed_type:
+                    out.append(rid)
+            elif rid in opt_tiers:
+                if rid == keep_tier and rid not in out:
+                    out.append(rid)
+            else:
+                out.append(rid)
+        rids = out
+    return rids
+
+
+def _pick_chat_rule(txt):
+    t = str(txt or "")
+    rules = [
+        (("两集", "连续写", "接着写两集"), "two_eps"),
+        (("风险", "违规", "敏感", "合规", "涉黄", "血腥", "审核"), "risk_check"),
+        (("润色", "改写这段", "选段", "顺一下", "文笔"), "edit"),
+        (("小说", "章节", "视角", "旁白叙述", "正文叙述"), "chapter"),
+        (("大纲", "全剧梗概", "故事梗概"), "full_outline"),
+        (("分集", "每集规划", "集纲", "排剧情"), "episode_plan"),
+        (("构思", "方向", "题材创意", "卖点", "故事创意"), "idea_story"),
+        (("改稿", "找问题", "诊断", "剧本医生", "哪里不对"), "find_issue"),
+        (("想法写成", "一句话写成", "写成一集"), "idea_to_ep"),
+        (("写一集", "写第", "写剧本", "写正文", "续写一集", "扩写"), "write_episode"),
+    ]
+    for kws, rid in rules:
+        if any(k in t for k in kws):
+            return rid
+    return ""
+
 def compose_prompt_context(task, rules=None, shot=None, extra=None, include_checks=True, script=None, roster=None, model=None, **kwargs):
     """返回 {'text': 追加到 system prompt 的文本, 'trace': 注入记录}。"""
     r = rules if rules is not None else (_rules() or {})
@@ -376,27 +452,45 @@ def compose_prompt_context(task, rules=None, shot=None, extra=None, include_chec
     custom_texts = r.get("writing_texts") or {}
     _choices = r.get("writing_choices") or {}
     _genre_want = GENRE_RULE_MAP.get(str(_plan.get("workType") or "").strip(), "")
-    for rid in TASK_RULE_IDS.get(task, []):
+    for rid in _select_ctx_rule_ids(task, TASK_RULE_IDS.get(task, []), extra, shot):
         # 作品类型：方案未选（workType 为空）不引用任何作品类型规则；选了只引用对应那一条
         if rid in GENRE_RULE_IDS and rid != _genre_want:
             continue
-        if prof and prof.get("id") != "h3" and rid in ("h3_t2v", "h3_ref"):
+        if prof and prof.get("id") != "h3" and rid in ("h3_t2v", "h3_i2v", "h3_flf", "h3_ref"):
             continue
         it = rmap.get(rid)
         if not it:
             continue
-        txt = _effective_rule_text(r, it)
+        _ch = _choices.get(rid) or it.get("default") or ""
+        txt = _effective_rule_text(r, it, _ch)
         if not txt:
             continue
-        _ch = _choices.get(rid)
-        if _ch:
+        if _ch and not (it.get("opt_texts") or {}).get(_ch):
             txt = txt + "（写法档位：%s，请按该档位调整详略与篇幅）" % _ch
         rlines.append("- %s：%s" % (it.get("title") or rid, txt))
-        trace["rules"].append({"id": rid, "title": it.get("title") or rid, "custom": bool(str(custom_texts.get(rid) or "").strip()), "choice": _ch or ""})
+        trace["rules"].append({"id": rid, "title": it.get("title") or rid, "custom": bool(str(custom_texts.get(rid) or custom_texts.get(f"{rid}::{_ch}") or "").strip()), "choice": _ch or ""})
+    if task == "chat":
+        _pk = _pick_chat_rule(str((extra or {}).get("text") if isinstance(extra, dict) else "") or str(script.get("title") if isinstance(script, dict) else ""))
+        if _pk and _pk in rmap and _pk not in [x.get("id") for x in trace["rules"]]:
+            _it = rmap[_pk]
+            _ch = _choices.get(_pk) or _it.get("default") or ""
+            _txt = _effective_rule_text(r, _it, _ch)
+            if _txt:
+                rlines.append("- %s（按本次需求选用）：%s" % (_it.get("title") or _pk, _txt))
+                trace["rules"].append({"id": _pk, "title": _it.get("title") or _pk, "custom": False, "choice": _ch})
     if task in ("asset_optimize", "asset_extract") and isinstance(extra, dict) and extra.get("kind"):
         rlines.append("- 本次资产类型：%s（按该类型模板写提示词/描述）" % extra.get("kind"))
     if rlines:
-        blocks.append("【写作规则（当前设置，必须遵守；输出格式类要求以技能/调用方的格式为准）】\n" + "\n".join(rlines))
+        _rb = "\n".join(rlines)
+        if len(_rb) > 12000:
+            _kept, _acc = [], 0
+            for _ln in rlines:
+                if _acc + len(_ln) > 12000:
+                    break
+                _kept.append(_ln)
+                _acc += len(_ln) + 1
+            _rb = "\n".join(_kept) + "\n（次要匹配规则已按预算省略）"
+        blocks.append("【写作规则（当前设置，必须遵守；输出格式类要求以技能/调用方的格式为准）】\n" + _rb)
 
     # 2) 预设库（已启用/默认预设 + 方案指定 + 按剧本/镜头文本自动适配）
     cats = TASK_PRESET_CATS.get(task, [])
