@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { get } from '../api.js'
+import { toast } from '../ui.js'
+import { useMenuToggles, MENU_TOGGLE_DEFS } from '../utils/menuToggles.js'
 import ProviderManager from '../components/ProviderManager.jsx'
 import RulesPanel from '../components/RulesPanel.jsx'
 import PresetsPanel from '../components/PresetsPanel.jsx'
@@ -97,6 +99,24 @@ export default function ApiConfig({ settings, reloadSettings, project, query }) 
   const imageP = { activeImg, comfy, comfyOn, imgP, imgSel, loadSys, modelOpts, msg, providers, reloadProviders, reloadSettings, saveSetting, setComfy, setImgSel, setMsg, settings, sys, wfs }
   const videoP = { get, msg, providers, reloadProviders, reloadSettings, saveSetting, setMsg, setSub, setVideoBackup, setVideoFailSwitch, setVideoIf, setVideoInterp, setVideoInterpX, setVideoWf, settings, sys, vWfs, videoBackup, videoFailSwitch, videoIf, videoInterp, videoInterpX, videoWf }
 
+  const { toggles, setToggle } = useMenuToggles()
+  const [menuCfgOpen, setMenuCfgOpen] = useState(false)
+  useEffect(() => {
+    if (!menuCfgOpen) return
+    const onKey = (e) => { if (e.key === 'Escape') setMenuCfgOpen(false) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [menuCfgOpen])
+  const onFlipMenuToggle = async (item) => {
+    const next = !toggles[item.key]
+    try {
+      await setToggle(item.key, next)
+      toast(next ? `已开启「${item.title}」` : `已关闭并隐藏「${item.title}」`)
+    } catch (e) {
+      toast('保存开关失败：' + (e.message || e))
+    }
+  }
+
   return (
     <div className="page ac-page">
       <aside className="ac-nav">
@@ -109,9 +129,13 @@ export default function ApiConfig({ settings, reloadSettings, project, query }) 
       </aside>
 
       <section className="ac-main" ref={mainRef}>
-        <header className="ac-head">
+        <header className="ac-head" style={{ position: 'relative' }}>
           <div className="ac-head-num">// {pageMeta[0]}</div>
           <div><h1>{pageMeta[1]}</h1><p>{pageMeta[2]}</p></div>
+          <button type="button" onClick={() => setMenuCfgOpen(true)} title="单独设置工作室菜单的显示与隐藏"
+            style={{ position: 'absolute', right: 0, top: 4, display: 'inline-flex', alignItems: 'center', gap: 6, padding: '7px 14px', borderRadius: 9, border: '1px solid var(--line)', background: 'var(--panel2)', color: 'var(--text)', fontSize: 12.5, cursor: 'pointer' }}>
+            ⚙ 菜单设置
+          </button>
         </header>
 
         {sub === 'overview' && (
@@ -144,6 +168,38 @@ export default function ApiConfig({ settings, reloadSettings, project, query }) 
         {sub === 'websearch' && <WebSearchPanel />}
         {sub === 'mobile' && <MobilePairPanel />}
       </section>
+      {menuCfgOpen && (
+        <div style={{ position: 'fixed', inset: 0, zIndex: 9999 }}>
+          <div onClick={() => setMenuCfgOpen(false)} style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,.42)' }} />
+          <div style={{ position: 'absolute', right: 0, top: 0, height: '100vh', width: 400, maxWidth: '94vw', background: 'var(--panel)', color: 'var(--text)', borderLeft: '1px solid var(--line)', boxShadow: '-18px 0 50px rgba(0,0,0,.35)', display: 'flex', flexDirection: 'column' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '18px 20px 14px', borderBottom: '1px solid var(--line)' }}>
+              <div>
+                <div style={{ fontSize: 16, color: 'var(--text)' }}>菜单显示设置</div>
+                <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>按需开启或隐藏短剧工作室顶部菜单，即时生效</div>
+              </div>
+              <button type="button" onClick={() => setMenuCfgOpen(false)} title="关闭" style={{ background: 'transparent', border: '1px solid var(--line)', color: 'var(--text)', borderRadius: 8, width: 30, height: 30, cursor: 'pointer', fontSize: 16 }}>×</button>
+            </div>
+            <div style={{ padding: 20, flex: 1, overflowY: 'auto' }}>
+              {MENU_TOGGLE_DEFS.map(item => {
+                const on = !!toggles[item.key]
+                return (
+                  <div key={item.key} style={{ background: 'var(--panel2)', border: '1px solid var(--line)', borderRadius: 12, padding: '14px 16px', marginBottom: 12 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                      <span style={{ fontSize: 14, color: 'var(--text)' }}>{item.title}</span>
+                      <button type="button" role="switch" aria-checked={on} aria-label={item.title} onClick={() => onFlipMenuToggle(item)}
+                        style={{ width: 44, height: 24, borderRadius: 999, border: '1px solid ' + (on ? 'rgba(110,125,255,.7)' : 'var(--line)'), background: on ? 'rgba(110,125,255,.85)' : 'var(--panel)', position: 'relative', cursor: 'pointer', padding: 0, flexShrink: 0 }}>
+                        <span style={{ position: 'absolute', top: 2, left: on ? 21 : 2, width: 18, height: 18, borderRadius: '50%', background: '#fff', transition: 'left .15s' }} />
+                      </button>
+                    </div>
+                    <div style={{ fontSize: 12, color: 'var(--muted)', lineHeight: 1.7, marginTop: 8 }}>{item.desc}</div>
+                    <div style={{ fontSize: 11.5, color: on ? '#6ee7b7' : 'var(--muted)', marginTop: 8 }}>{on ? '当前：已开启显示' : '当前：已关闭（菜单隐藏）'}</div>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

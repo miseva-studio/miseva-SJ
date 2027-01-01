@@ -13,6 +13,38 @@ ASSET_DIR = cfg.ASSET_DIR
 router = APIRouter()
 
 
+# ---------------- UI 菜单独立开关（默认关闭项在这里登记，前端设置面板按列表渲染） ----------------
+MENU_TOGGLE_DEFAULTS = {"team": False}
+
+
+@router.get("/api/ui-menu-toggles")
+def get_ui_menu_toggles():
+    saved = db.get_setting("ui_menu_toggles", {}) or {}
+    out = dict(MENU_TOGGLE_DEFAULTS)
+    if isinstance(saved, dict):
+        for k in out:
+            if k in saved:
+                out[k] = bool(saved[k])
+    return {"ok": True, "toggles": out}
+
+
+@router.post("/api/ui-menu-toggles")
+async def save_ui_menu_toggles(req: Request):
+    body = await req.json()
+    cur = db.get_setting("ui_menu_toggles", {}) or {}
+    merged = dict(MENU_TOGGLE_DEFAULTS)
+    if isinstance(cur, dict):
+        for k in merged:
+            if k in cur:
+                merged[k] = bool(cur[k])
+    if isinstance(body, dict):
+        for k in merged:
+            if k in body:
+                merged[k] = bool(body[k])
+    db.set_setting("ui_menu_toggles", merged)
+    return {"ok": True, "toggles": merged}
+
+
 # ---------------- settings ----------------
 @router.get("/api/settings")
 def get_settings():

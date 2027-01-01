@@ -5,19 +5,19 @@ import { cvFindBySource, cvCreate, cvNodes, cvEdges, cvSave, cvOpen, cvScriptNod
 import { refreshProjectCanvases } from '../projectCanvas.js'
 import { promptMergeToExistingNovel } from '../utils/novelMerge.js'
 
-/* 项目内视图：默认按创作流程排序（概览 → 剧本 → 创作方案 → 故事档案 → 镜头衔接 → 素材 → 导演台 → 项目分工 → 后期工作台 → 交付）；
-   页签顺序可在页面「⇅ 排序」里调整（存本机） */
+/* 项目内视图：按方案 B 创作流程排序（概览 → 创作方案 → 故事档案 → 剧本 → 镜头衔接 → 素材 → 导演台 → 后期工作台 → 交付），
+   「项目分工」为可选协作工具模块（默认隐藏，可在「服务与接口 → 菜单设置」开启），附在末尾。 */
 export const SCRIPTS_TABS = [
   ['overview', '概览'],
-  ['script', '剧本'],
   ['plan', '创作方案'],
   ['bible', '故事档案'],
+  ['script', '剧本'],
   ['links', '镜头衔接'],
   ['assets', '素材'],
   ['director', '导演台'],
-  ['team', '项目分工'],
   ['post', '后期工作台'],
   ['deliver', '交付'],
+  ['team', '项目分工'],
 ]
 export const SCRIPTS_TAB_DEFAULT = SCRIPTS_TABS.map(t => t[0])
 

@@ -919,7 +919,7 @@ export default function ScriptsTabContent(P) {
       )
     }
     if (tab === 'links') {
-      const g = gateChain(['script', 'plan', 'bible', 'seg'])
+      const g = gateChain(['script', 'seg'])
       if (g) return g
       return (
         <div className="scr-tabpane dd-links-pane">
@@ -943,7 +943,7 @@ export default function ScriptsTabContent(P) {
       )
     }
     if (tab === 'assets') {
-      const g = gateChain(['script', 'plan', 'bible', 'seg', 'seam', 'shots'])
+      const g = gateChain(['script', 'seg', 'seam', 'shots'])
       if (g) return g
       return (
         <div className="scr-tabpane scr-assetpane">
@@ -952,8 +952,6 @@ export default function ScriptsTabContent(P) {
       )
     }
     if (tab === 'team') {
-      const g = gateChain(['script', 'plan', 'bible', 'seg', 'seam', 'shots', 'assets', 'prompts'])
-      if (g) return g
       return (
         <div className="scr-tabpane">
           <TeamWorkbench pid={pid} cur={cur} shots={myShots || []} pad2={pad2} setTab={setTab} reload={loadProjectData} />
@@ -961,7 +959,7 @@ export default function ScriptsTabContent(P) {
       )
     }
     if (tab === 'director') {
-      const g = gateChain(['script', 'plan', 'bible', 'seg', 'seam', 'shots', 'assets'])
+      const g = gateChain(['script', 'seg', 'seam', 'shots', 'assets'])
       if (g) return g
       return (
         <div className="scr-tabpane dd-tabpane">
@@ -970,7 +968,7 @@ export default function ScriptsTabContent(P) {
       )
     }
     if (tab === 'post') {
-      const g = gateChain(['script', 'plan', 'bible', 'seg', 'seam', 'shots', 'assets', 'prompts', 'team'])
+      const g = gateChain(['script', 'seg', 'seam', 'shots', 'assets', 'prompts'])
       if (g) return g
       return (
         <div className="scr-tabpane po-pane-host">
@@ -979,13 +977,11 @@ export default function ScriptsTabContent(P) {
       )
     }
     if (tab === 'deliver') {
-      const g = gateChain(['script', 'plan', 'bible', 'seg', 'seam', 'shots', 'assets', 'prompts', 'team', 'post'])
+      const g = gateChain(['script', 'seg', 'seam', 'shots', 'assets', 'prompts', 'post'])
       if (g) return g
       return <DeliverBoard myShots={myShots} assets={assets} pad2={pad2} exportShots={exportShots} setTab={setTab} cur={cur} reload={loadProjectData} pid={pid} />
     }
     if (tab === 'plan') {
-      const g = gateChain(['script'])
-      if (g) return g
       return (
         <div className="scr-tabpane scr-planpane">
           <PlanHub pid={pid} project={project} cur={cur} list={list || []} myShots={myShots || []} title={title} content={content} plan={plan} save={save} setTab={setTab} reload={loadProjectData} now={now} scope={planScope} onScopeChange={setPlanScope} />
@@ -993,8 +989,6 @@ export default function ScriptsTabContent(P) {
       )
     }
     if (tab === 'bible') {
-      const g = gateChain(['script', 'plan'])
-      if (g) return g
       return (
         <div className="scr-tabpane bbl-pane">
           <StoryBible pid={pid} project={project} cur={cur} list={list || []} plan={plan} assets={assets || []} pad2={pad2} setTab={setTab} reload={loadProjectData} open={open} />

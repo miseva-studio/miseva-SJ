@@ -4,6 +4,7 @@ import ScriptsTabContent from '../components/ScriptsTabContent.jsx'
 import ScriptsHeader from '../components/ScriptsHeader.jsx'
 import ScriptsModals from '../components/ScriptsModals.jsx'
 import useScriptsStudio, { SCRIPTS_TABS, SCRIPTS_TAB_DEFAULT } from '../hooks/useScriptsStudio.js'
+import { useMenuToggles } from '../utils/menuToggles.js'
 import '../scriptsStudioPro.css'
 
 const pad2 = (n) => String(n).padStart(2, '0')
@@ -11,16 +12,17 @@ const pad2 = (n) => String(n).padStart(2, '0')
 /* 仅做外层视觉与步骤归类：10 个原生 tab key 原封不动，切换仍走原生的 setTab */
 const STAGE_GROUPS = [
   { title: '概览', sub: '本集制作进度 · 剧本字数 · 故事档案汇总', icon: '📊', tabs: ['overview'], tip: '查看当前项目的整体进度、剧本与分镜统计、素材与故事档案概览。' },
+  { title: '创作方案', sub: '题材画风 · 视听美学 · 模型参数设定', icon: '🎨', tabs: ['plan'], tip: '设定作品类型、画幅、视听美学、提示词模型与季集规模规格。' },
+  { title: '故事档案', sub: '世界观 · 人物关系 · 伏笔设定库', icon: '📚', tabs: ['bible'], tip: '补全世界观、人物设定与场景锚点，可手动搭建或从剧本扫描。' },
   { title: '剧本', sub: '剧本正文编写 · 上传原文 · AI 编剧', icon: '📝', tabs: ['script'], tip: '直接编写或上传剧本正文，使用 AI 分集/分析生成剧集与分场。' },
-  { title: '创作方案', sub: '题材画风 · 视听美学 · 模型参数设定', icon: '🎨', tabs: ['plan'], tip: '设定作品类型、画幅、视听美学、提示词模型与动作指导风格。' },
-  { title: '故事档案', sub: '世界观 · 人物关系 · 伏笔设定库', icon: '📚', tabs: ['bible'], tip: '补全世界观、人物设定与场景锚点，让后续分镜与画面保持设定一致。' },
   { title: '镜头衔接', sub: '前后镜头逻辑 · 连贯性门禁检查', icon: '🔗', tabs: ['links'], tip: '检查前后镜头的因果与画面连贯性，确认硬切与衔接关系。' },
   { title: '素材', sub: '角色 · 场景 · 道具设定卡与参考图', icon: '🖼️', tabs: ['assets'], tip: '集中准备主角定妆图、场景空镜与道具参考图，补齐素材后再进导演台。' },
   { title: '导演台', sub: '分镜排镜 · 机位构图 · 画面生成', icon: '🎬', tabs: ['director'], tip: '逐镜确认景别、机位、运镜与提示词，生成分镜画面并衔接画布精修。' },
-  { title: '项目分工', sub: '任务分派 · 多人协作进度追踪', icon: '👥', tabs: ['team'], tip: '多人协作时分配任务追踪进度；单人创作可直接进入后期工作台。' },
   { title: '后期工作台', sub: '配音字幕 · 剪辑精修 · 成片合成', icon: '🎞️', tabs: ['post'], tip: '在这里完成配音、字幕与成片剪辑合成。' },
   { title: '交付', sub: '成片审片质检 · 多格式导出发布', icon: '🚀', tabs: ['deliver'], tip: '审片检查成片质量，确认无误后导出发布包。' },
 ]
+
+const TEAM_STAGE_GROUP = { title: '项目分工', sub: '任务分派 · 多人协作进度追踪（可选工具，不卡主流程）', icon: '👥', tabs: ['team'], tip: '可选协作派单工具；单人创作可直接使用主流程进入后期与交付。' }
 
 export default function Scripts({ pid, now, query, projects, project, setProject, newProject, openWizard, settings }) {
   const studio = useScriptsStudio({ pid, now, query, settings })
@@ -50,18 +52,26 @@ export default function Scripts({ pid, now, query, projects, project, setProject
   }, [fs, docPop])
 
   const { setTab, tab } = studio
+  const { toggles: menuToggles } = useMenuToggles()
+  const teamEnabled = !!menuToggles.team
+  const displayStages = teamEnabled ? [...STAGE_GROUPS, TEAM_STAGE_GROUP] : STAGE_GROUPS
   /* 创作方案 / 故事档案：切入页签默认选中「全部集」，用户仍可手动切具体某一集 */
   useEffect(() => {
     if (tab === 'plan') setPlanScope('project')
     if (tab === 'bible') setBibleAll(true)
   }, [tab])
-  const activeStage = Math.max(0, STAGE_GROUPS.findIndex(g => g.tabs.includes(tab)))
-  const curStage = STAGE_GROUPS[activeStage]
+  /* 主流程只在 STAGE_GROUPS（9 个主线步骤）内流转，「项目分工」即便开启也不进入上一步/下一步链 */
+  const activeStage = STAGE_GROUPS.findIndex(g => g.tabs.includes(tab))
+  const curStage = STAGE_GROUPS[activeStage] || STAGE_GROUPS[0]
   const goStage = (idx) => {
     const clamped = Math.max(0, Math.min(STAGE_GROUPS.length - 1, idx))
     const target = STAGE_GROUPS[clamped].tabs[0]
     if (target) setTab(target)
   }
+  /* 若「项目分工」被关闭而当前正停在该页（或外部链接跳入隐藏的 team），自动回落概览 */
+  useEffect(() => {
+    if (!teamEnabled && tab === 'team') setTab('overview')
+  }, [teamEnabled, tab])
 
   const toggleFs = () => {
     setFs(v => {
@@ -126,20 +136,30 @@ export default function Scripts({ pid, now, query, projects, project, setProject
           </button>
         )}
         <div className="ssp-stepper">
-          {STAGE_GROUPS.map((g, i) => (
-            <button key={g.title} type="button" title={g.sub + ' · ' + g.tip} className={'ssp-step-btn' + (activeStage === i ? ' active' : '')} onClick={() => goStage(i)}>
-              <div className="ssp-step-num">{activeStage === i ? '▶' : i + 1}</div>
-              <div className="ssp-step-tt">{g.title}</div>
-            </button>
-          ))}
+          {displayStages.map((g, i) => {
+            const isOn = g.tabs.includes(tab)
+            return (
+              <button key={g.title} type="button" title={g.sub + ' · ' + g.tip} className={'ssp-step-btn' + (isOn ? ' active' : '')}
+                onClick={() => { if (g.tabs[0] === 'team') setTab('team'); else goStage(i) }}>
+                <div className="ssp-step-num">{isOn ? '▶' : i + 1}</div>
+                <div className="ssp-step-tt">{g.title}</div>
+              </button>
+            )
+          })}
         </div>
         {!fs && (
           <div className="ssp-toprow-nav">
-            <button type="button" className="ssp-btn ssp-btn-sm" disabled={activeStage === 0} onClick={() => goStage(activeStage - 1)}>← 上一步</button>
-            {activeStage < STAGE_GROUPS.length - 1 ? (
-              <button type="button" className="ssp-btn ssp-btn-sm ssp-btn-pri" onClick={() => goStage(activeStage + 1)}>下一步 →</button>
+            {activeStage < 0 ? (
+              <button type="button" className="ssp-btn ssp-btn-sm ssp-btn-pri" onClick={() => goStage(0)}>← 返回主流程（概览）</button>
             ) : (
-              <button type="button" className="ssp-btn ssp-btn-sm ssp-btn-pri" onClick={() => goStage(0)}>↻ 回到第1步</button>
+              <>
+                <button type="button" className="ssp-btn ssp-btn-sm" disabled={activeStage === 0} onClick={() => goStage(activeStage - 1)}>← 上一步</button>
+                {activeStage < STAGE_GROUPS.length - 1 ? (
+                  <button type="button" className="ssp-btn ssp-btn-sm ssp-btn-pri" onClick={() => goStage(activeStage + 1)}>下一步 →</button>
+                ) : (
+                  <button type="button" className="ssp-btn ssp-btn-sm ssp-btn-pri" onClick={() => goStage(0)}>↻ 回到第1步</button>
+                )}
+              </>
             )}
           </div>
         )}
@@ -201,8 +221,8 @@ export default function Scripts({ pid, now, query, projects, project, setProject
       {/* 空白项目轻引导：仅在项目还没有剧本且当前不在剧本页时出现（只调原生 setTab，不改内部逻辑） */}
       {!fs && !(studio.list || []).length && tab !== 'script' && (
         <div className="ssp-blank-guide">
-          <span>💡 当前是空白项目，还没有剧本正文；故事档案、素材、导演台等后续步骤需要先写好第一集剧本才会解锁。</span>
-          <button type="button" className="ssp-btn ssp-btn-pri ssp-blank-btn" onClick={() => setTab('script')}>去第 1 步「剧本」写正文 →</button>
+          <span>💡 当前是空白项目，还没有剧本正文；「创作方案」「故事档案」可随时直接设定，也可先写第一集剧本。</span>
+          <button type="button" className="ssp-btn ssp-btn-pri ssp-blank-btn" onClick={() => setTab('script')}>去「剧本」写正文 →</button>
         </div>
       )}
 
