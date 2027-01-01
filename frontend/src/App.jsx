@@ -29,6 +29,7 @@ const Dispatch = lazy(() => import('./pages/Dispatch.jsx'))
 const ProjectSystem = lazy(() => import('./pages/ProjectSystem.jsx'))
 const ProjectHub = lazy(() => import('./pages/ProjectHub.jsx'))
 const ApiConfig = lazy(() => import('./pages/ApiConfig.jsx'))
+const HelpCenter = lazy(() => import('./pages/HelpCenter.jsx'))
 const Knowledge = lazy(() => import('./pages/Knowledge.jsx'))
 const NovelSystem = lazy(() => import('./pages/NovelSystem.jsx'))
 const Skills = lazy(() => import('./pages/Skills.jsx'))
@@ -585,6 +586,7 @@ export default function App() {
               {link('tasks', '任务中心', '☰', <span className="snav-badge" title="实时任务数（进行中 + 排队）">{counts.running + counts.pending}</span>)}
               {link('dispatch', '智能调度中心', '◈')}
               {link('settings', '服务与接口', '🔌')}
+              {link('help', '帮助中心', '💡')}
             </div>
           </div>
         </nav>
@@ -726,6 +728,7 @@ export default function App() {
                 {view === 'dispatch' && <Dispatch {...ctx} sys={sys} />}
                 {view === 'project' && <ProjectHub {...ctx} />}
                 {view === 'settings' && <ApiConfig {...ctx} />}
+                {view === 'help' && <HelpCenter {...ctx} />}
               </>
             )}
           </Suspense>
