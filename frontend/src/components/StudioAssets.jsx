@@ -69,6 +69,10 @@ export default function StudioAssets({ pid, cur, shots, assets, reload, setTab }
   const [sel, setSel] = useState(() => new Set())
   const seenRef = useRef(new Set())
   const [busy, setBusy] = useState('')
+  const [optTargets, setOptTargets] = useState([])
+  const [optProg, setOptProg] = useState(null)
+  const [optTick, setOptTick] = useState(0)
+  const [optDoneIds, setOptDoneIds] = useState({})
   const [menuId, setMenuId] = useState('')
   const [menuAnchor, setMenuAnchor] = useState(null)
   const [edit, setEdit] = useState(null)
@@ -216,28 +220,56 @@ export default function StudioAssets({ pid, cur, shots, assets, reload, setTab }
     finally { setBusy('') }
   }
 
+  useEffect(() => {
+    const isOpting = busy === 'optimize' || (typeof busy === 'string' && busy.startsWith('opt:'))
+    if (!isOpting) return
+    const tickTimer = setInterval(() => setOptTick(t => t + 1), 1000)
+    const poll = async () => {
+      try { const d = await get(`/api/projects/${pid}/assets/optimize-progress`); if (d) setOptProg(d) } catch (e) {}
+    }
+    poll()
+    const pollTimer = setInterval(poll, 1000)
+    return () => { clearInterval(tickTimer); clearInterval(pollTimer) }
+  }, [busy, pid])
+
   const doOptimize = async () => {
+    if (busy) { toast('已有优化任务正在运行，请稍候…'); return }
     const ids = list.filter(a => sel.has(a.id) && GEN_KINDS.includes(catOf(a))).map(a => a.id)
     const targets = ids.length ? ids : genKinds.map(a => a.id)
     if (!targets.length) { toast('还没有可优化的资产，请先提取资产清单'); return }
+    setOptTargets(targets)
+    setOptDoneIds({})
+    setOptProg(null)
+    setOptTick(0)
     setBusy('optimize')
     try {
       const r = await post(`/api/projects/${pid}/assets/optimize`, { ids: targets, script_id: cur?.id || '' })
-      toast(`已优化 ${r.updated} 项资产提示词`)
+      toast(`已优化 ${r.updated} 项资产提示词（图片未自动重画，点「生成/重生成」即可用新提示词出图）`)
+      const flashMap = {}
+      targets.forEach(id => { flashMap[id] = Date.now() })
+      setOptDoneIds(flashMap)
+      setTimeout(() => setOptDoneIds({}), 5000)
       if (reload) await reload()
     } catch (e) { toast(e.message || '优化失败') }
-    finally { setBusy('') }
+    finally { setBusy(''); setOptTargets([]); setOptProg(null) }
   }
 
   const optOne = async (a) => {
     setMenuId('')
+    if (busy) { toast('已有优化任务正在运行，请稍候…'); return }
+    setOptTargets([a.id])
+    setOptDoneIds({})
+    setOptProg(null)
+    setOptTick(0)
     setBusy('opt:' + a.id)
     try {
       const r = await post(`/api/projects/${pid}/assets/optimize`, { ids: [a.id], script_id: cur?.id || a.meta?.script_id || '' })
-      toast(`已优化「${a.name || '资产'}」的描述`)
+      toast(`已优化「${a.name || '资产'}」的提示词（图片未自动重画，点「重生成」即可用新提示词出图）`)
+      setOptDoneIds({ [a.id]: Date.now() })
+      setTimeout(() => setOptDoneIds({}), 5000)
       if (reload) await reload()
     } catch (e) { toast(e.message || '优化失败') }
-    finally { setBusy('') }
+    finally { setBusy(''); setOptTargets([]); setOptProg(null) }
   }
 
   const submitGen = async (arr, tag) => {
@@ -424,7 +456,7 @@ export default function StudioAssets({ pid, cur, shots, assets, reload, setTab }
               {busy === 'extract' ? '分析中…' : '① 提取资产清单（当前集）'}
             </button>
             <button className="sta-btn" disabled={busy === 'optimize'} onClick={doOptimize} title="用「提示词优化与修正」配置的模型优化资产卡提示词">
-              {busy === 'optimize' ? '优化中…' : '② 优化资产卡提示词'}
+              {busy === 'optimize' ? `优化中 ${(optProg && optProg.total) ? (Math.min(optProg.done || 0, optProg.total) + '/' + optProg.total) : (optTargets.length + '项')}…` : '② 优化资产卡提示词'}
             </button>
             <button className="sta-btn accent" disabled={busy === 'genAll'} onClick={genAll}>
               {busy === 'genAll' ? '提交中…' : '③ 生成所有资产'}
@@ -499,7 +531,7 @@ export default function StudioAssets({ pid, cur, shots, assets, reload, setTab }
                     {isAud && a.path ? <button onClick={() => unbindVoice(a)}>解除绑定声音文件</button> : null}
                     <button onClick={() => { setMenuId(''); setViewer({ kind: 'prompt', asset: a }) }}>查看提示词</button>
                     <button onClick={() => { setMenuId(''); setViewer({ kind: 'intro', asset: a }) }}>素材介绍</button>
-                    {GEN_KINDS.includes(c) ? <button disabled={busy === 'opt:' + a.id} onClick={() => optOne(a)}>{busy === 'opt:' + a.id ? '优化中…' : '优化描述'}</button> : null}
+                    {GEN_KINDS.includes(c) ? <button disabled={!!busy} onClick={() => optOne(a)}>{busy === 'opt:' + a.id ? '正在优化…' : (busy === 'optimize' ? '批量优化中…' : '优化描述')}</button> : null}
                     {isChr ? <button onClick={() => { setMenuId(''); setViewer({ kind: 'profile', asset: a }) }}>角色档案</button> : null}
                     {isChr ? <button onClick={() => { setMenuId(''); setLayoutFor(a) }}>角色卡版式{layoutChosen ? ` · ${layoutChosen}` : ''}</button> : null}
                     {GEN_KINDS.includes(c) ? <button onClick={() => pickReplace(a)}>替换素材</button> : null}
@@ -509,8 +541,14 @@ export default function StudioAssets({ pid, cur, shots, assets, reload, setTab }
                     <button className="danger" onClick={() => removeAsset(a)}>移出清单</button>
                   </>
                 )
+                const _curOptIds = (optProg && optProg.running && Array.isArray(optProg.cur_ids)) ? optProg.cur_ids : []
+                const _isOptRunning = optTargets.includes(a.id) && (_curOptIds.length ? _curOptIds.includes(a.id) : true)
+                const _pendOptIds = (optProg && optProg.running && Array.isArray(optProg.pending_ids)) ? optProg.pending_ids : []
+                const _isOptQueued = !_isOptRunning && optTargets.includes(a.id)
+                const _qNum = _isOptQueued ? ((_pendOptIds.indexOf(a.id) >= 0 ? _pendOptIds.indexOf(a.id) + 1 : optTargets.indexOf(a.id) + 1)) : 0
+                const _optFlashOn = !!optDoneIds[a.id]
                 return (
-                  <div key={a.id} className={'sta-card cat-' + c + (sel.has(a.id) ? ' on' : '')}>
+                  <div key={a.id} data-aid={a.id} className={'sta-card cat-' + c + (sel.has(a.id) ? ' on' : '') + (_optFlashOn ? ' opt-flash' : '')}>
                     <div className="sta-card-h">
                       {!isAud ? <input type="checkbox" checked={sel.has(a.id)} onChange={() => toggleSel(a.id)} title="选择用于按需生成" /> : null}
                       <span className="sta-card-t" title={a.name}>{CAT_LABEL[c]} | {a.name || '未命名'} | {m.version || 'v1'}</span>
@@ -538,6 +576,21 @@ export default function StudioAssets({ pid, cur, shots, assets, reload, setTab }
                       ) : img ? <img src={a.url} alt="" loading="lazy" onClick={() => setPreview(a)} title="点击查看大图" />
                         : <span className={'sta-noimg md-' + mediaOf(a)}>{mediaOf(a) === 'audio' ? <AudioIcon /> : (mediaOf(a) === 'video' ? <VideoIcon /> : <ImgIcon />)}</span>}
                       {st === 'generating' ? <div className="sta-genmask">生成中…</div> : null}
+                      {_isOptRunning && st !== 'generating' ? (
+                        <div className="sta-optmask" role="status">
+                          <div className="sta-opt-spin" />
+                          <div className="sta-opt-title">正在优化提示词…</div>
+                          <div className="sta-opt-sub">按创作方案与预设扩写细节 · 已用 {optTick} 秒</div>
+                          <div className="sta-opt-note">仅优化文字，图片暂不变化</div>
+                        </div>
+                      ) : _isOptQueued && st !== 'generating' ? (
+                        <div className="sta-optmask queued">
+                          <div className="sta-opt-queue-ico">⏳</div>
+                          <div className="sta-opt-title">排队等待优化</div>
+                          <div className="sta-opt-sub">队列第 {_qNum} 位 · 轮到自动开始</div>
+                        </div>
+                      ) : null}
+                      {_optFlashOn ? <div className="sta-optdone-bar">✓ 提示词已更新，点下方「生成/重生成」同步到图片</div> : null}
                       {ready && GEN_KINDS.includes(c) ? (
                         <button className={'sta-lock' + (isLocked ? ' on' : '')} onClick={e => { e.stopPropagation(); toggleLock(a) }} title={isLocked ? '已锁定（版本固定）：重新生成/清空/替换会先要求解锁，点击解除' : '锁定当前图（版本固定，防止被重新生成替换）'}>
                           <LockIcon open={isLocked} />

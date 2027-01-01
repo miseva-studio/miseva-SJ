@@ -290,6 +290,14 @@ async def extract_assets(pid: str, req: Request):
 
 
 # ---------------- 优化资产卡提示词 ----------------
+_OPT_PROGRESS = {}
+
+@router.get("/api/projects/{pid}/assets/optimize-progress")
+async def get_optimize_progress(pid: str):
+    p = _OPT_PROGRESS.get(pid) or {}
+    return {"running": bool(p.get("running")), "total": int(p.get("total") or 0), "done": int(p.get("done") or 0),
+            "cur_ids": list(p.get("cur_ids") or []), "pending_ids": list(p.get("pending_ids") or [])}
+
 @router.post("/api/projects/{pid}/assets/optimize")
 async def optimize_assets(pid: str, req: Request):
     b = await req.json()
@@ -342,52 +350,66 @@ async def optimize_assets(pid: str, req: Request):
     _sk_opt = skill_engine.prepare("asset_optimize", pid, " ".join(((a.get("name") or "") + " " + ((db.jload(a.get("meta"), {}) or {}).get("desc") or "")) for a in targets)[:1500])
     if _sk_opt:
         sys_prompt += "\n\n" + _sk_opt["text"]
-    for i in range(0, len(targets), 12):
-        batch = targets[i:i + 12]
-        arr = []
-        for a in batch:
-            m = db.jload(a.get("meta"), {}) or {}
-            arr.append({
-                "id": a["id"], "type": KIND_LABEL.get((a.get("kind") or "").upper(), a.get("kind") or ""),
-                "name": a.get("name") or "", "desc": m.get("desc") or "", "prompt": a.get("prompt") or "",
-            })
-        try:
-            text = await skill_engine.run_once(
-                provider, model,
-                [{"role": "system", "content": sys_prompt}, {"role": "user", "content": ("【资产列表】\n" + json.dumps(arr, ensure_ascii=False)) + (("\n\n【本集剧本参考（仅用于核对人物外貌/服装/场景陈设细节，不要新增剧本外设定）】\n" + (script_row.get("content") or "")[:3500]) if script_row else "")}],
-                _sk_opt, temperature=0.4, max_tokens=16000,
-            )
-            data = _parse_json(text)
-        except Exception as e:
-            _llm_fail(_tid_opt, f"提示词优化失败：{str(e)[:200]}")
-            raise HTTPException(502, f"提示词优化失败：{str(e)[:200]}")
-        items = []
-        if isinstance(data, dict):
-            for k in ("items", "assets", "list", "data"):
-                if isinstance(data.get(k), list):
-                    items = data[k]
-                    break
-        elif isinstance(data, list):
-            items = data
-        if not items:
-            items = _salvage_items(text)
-        byid = {a["id"]: a for a in batch}
-        byname = {_clean_name(a.get("name")).lower(): a for a in batch}
-        for it in items:
-            if not isinstance(it, dict):
-                continue
-            p = " ".join(str(it.get("prompt") or "").split())[:1200]
-            if not p:
-                continue
-            a = byid.get(str(it.get("id") or "")) or byname.get(_clean_name(it.get("name")).lower())
-            if not a:
-                continue
-            meta = db.jload(a.get("meta"), {}) or {}
-            meta["optimized"] = True
-            if it.get("desc"):
-                meta["desc"] = " ".join(str(it.get("desc") or "").split())[:300]
-            db.execute("UPDATE assets SET prompt=?, meta=? WHERE id=?", (p, json.dumps(meta, ensure_ascii=False), a["id"]))
-            updated += 1
+    def _upd_opt_prog(done_n):
+        _OPT_PROGRESS[pid] = {
+            "running": True, "total": len(targets), "done": done_n,
+            "cur_ids": [x["id"] for x in targets[done_n:done_n + 12]],
+            "pending_ids": [x["id"] for x in targets[done_n + 12:]],
+            "start": float((_OPT_PROGRESS.get(pid) or {}).get("start") or time.time()),
+        }
+    _upd_opt_prog(0)
+    try:
+        for i in range(0, len(targets), 12):
+            batch = targets[i:i + 12]
+            arr = []
+            for a in batch:
+                m = db.jload(a.get("meta"), {}) or {}
+                arr.append({
+                    "id": a["id"], "type": KIND_LABEL.get((a.get("kind") or "").upper(), a.get("kind") or ""),
+                    "name": a.get("name") or "", "desc": m.get("desc") or "", "prompt": a.get("prompt") or "",
+                })
+            try:
+                text = await skill_engine.run_once(
+                    provider, model,
+                    [{"role": "system", "content": sys_prompt}, {"role": "user", "content": ("【资产列表】\n" + json.dumps(arr, ensure_ascii=False)) + (("\n\n【本集剧本参考（仅用于核对人物外貌/服装/场景陈设细节，不要新增剧本外设定）】\n" + (script_row.get("content") or "")[:3500]) if script_row else "")}],
+                    _sk_opt, temperature=0.4, max_tokens=16000,
+                )
+                data = _parse_json(text)
+            except Exception as e:
+                _llm_fail(_tid_opt, f"提示词优化失败：{str(e)[:200]}")
+                raise HTTPException(502, f"提示词优化失败：{str(e)[:200]}")
+            items = []
+            if isinstance(data, dict):
+                for k in ("items", "assets", "list", "data"):
+                    if isinstance(data.get(k), list):
+                        items = data[k]
+                        break
+            elif isinstance(data, list):
+                items = data
+            if not items:
+                items = _salvage_items(text)
+            byid = {a["id"]: a for a in batch}
+            byname = {_clean_name(a.get("name")).lower(): a for a in batch}
+            for it in items:
+                if not isinstance(it, dict):
+                    continue
+                p = " ".join(str(it.get("prompt") or "").split())[:1200]
+                if not p:
+                    continue
+                a = byid.get(str(it.get("id") or "")) or byname.get(_clean_name(it.get("name")).lower())
+                if not a:
+                    continue
+                meta = db.jload(a.get("meta"), {}) or {}
+                meta["optimized"] = True
+                if it.get("desc"):
+                    meta["desc"] = " ".join(str(it.get("desc") or "").split())[:300]
+                db.execute("UPDATE assets SET prompt=?, meta=? WHERE id=?", (p, json.dumps(meta, ensure_ascii=False), a["id"]))
+                updated += 1
+        _upd_opt_prog(min(len(targets), i + 12))
+    finally:
+        _pd = dict(_OPT_PROGRESS.get(pid) or {})
+        _pd.update({"running": False, "cur_ids": [], "pending_ids": [], "done": _pd.get("total", len(targets))})
+        _OPT_PROGRESS[pid] = _pd
     if updated:
         try:
             kb_sync.sync_assets(pid)

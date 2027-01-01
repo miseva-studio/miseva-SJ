@@ -6264,3 +6264,24 @@ body.light .sk-panel .sk-item .sk-name { color: #1c2333; }
 .sta-aud-foot-r1 .sta-fbtn.gen { flex: 1 1 0; min-width: 52px; padding: 0 6px; font-size: 11.5px; }
 .sta-fbtn.sta-mid-voice { flex: 1 1 0; min-width: 58px; padding: 0 5px; font-size: 11.5px; }
 .sta-aud-foot-r1 .sta-fbtn.more { flex-shrink: 0; padding: 0 4px; font-size: 11.5px; }
+
+/* 提示词优化图片遮罩与进度提示 */
+.sta-optmask { position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; padding: 10px; text-align: center; background: rgba(8, 18, 28, .76); backdrop-filter: blur(2px); color: #dff6ff; border-radius: inherit; animation: staOptFade .2s ease-out; }
+.sta-optmask.queued { background: rgba(8, 18, 28, .6); color: #c8d8e8; }
+.sta-opt-spin { width: 30px; height: 30px; border-radius: 50%; border: 3px solid rgba(64, 214, 214, .22); border-top-color: #3ee6e6; animation: staOptSpin .85s linear infinite; margin-bottom: 2px; }
+.sta-opt-queue-ico { font-size: 22px; line-height: 1.2; }
+.sta-opt-title { font-size: 13px; font-weight: 600; color: #7ef3f3; letter-spacing: .3px; }
+.sta-optmask.queued .sta-opt-title { color: #cfe3f2; font-weight: 500; }
+.sta-opt-sub { font-size: 11px; line-height: 1.4; color: rgba(230, 246, 255, .86); }
+.sta-opt-note { font-size: 10.5px; color: rgba(255, 214, 140, .92); background: rgba(255, 200, 100, .08); border: 1px solid rgba(255, 200, 100, .2); border-radius: 6px; padding: 2px 7px; margin-top: 2px; }
+.sta-optdone-bar { position: absolute; left: 6px; right: 6px; bottom: 6px; z-index: 5; padding: 4px 6px; border-radius: 6px; background: rgba(16, 110, 90, .92); color: #e6fff7; font-size: 10.5px; line-height: 1.35; text-align: center; pointer-events: none; box-shadow: 0 2px 8px rgba(0,0,0,.28); }
+.sta-card.opt-flash { box-shadow: 0 0 0 2px rgba(62, 230, 230, .85), 0 0 16px rgba(62, 230, 230, .35); }
+body.light .sta-optmask { background: rgba(255, 255, 255, .86); color: #0f3d4a; }
+body.light .sta-optmask.queued { background: rgba(255, 255, 255, .78); }
+body.light .sta-opt-title { color: #0d9488; }
+body.light .sta-optmask.queued .sta-opt-title { color: #334155; }
+body.light .sta-opt-sub { color: #334155; }
+body.light .sta-opt-note { color: #b45309; background: rgba(245, 158, 11, .1); border-color: rgba(245, 158, 11, .3); }
+body.light .sta-optdone-bar { background: rgba(13, 148, 136, .95); color: #fff; }
+@keyframes staOptSpin { to { transform: rotate(360deg); } }
+@keyframes staOptFade { from { opacity: 0; } to { opacity: 1; } }
