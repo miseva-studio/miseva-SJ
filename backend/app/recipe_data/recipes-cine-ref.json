@@ -1,0 +1,5489 @@
+{
+ "camera": [
+  {
+   "id": "cam-static-wide",
+   "kind": "camera",
+   "name": "固定全景交代空间",
+   "group": "固定",
+   "family": "固定",
+   "scale": "全景",
+   "zh": "固定全景交代已有空间、主体位置和动作。",
+   "en": "Hold a static wide shot showing the established space, subject positions and movements in one readable composition.",
+   "lens": "24–35mm 广角，三脚架固定，机位在人眼高度偏上",
+   "risk": "不固定眼高；重要细节必要时另用近镜，不强制。",
+   "cues": [
+    "空旷",
+    "空荡",
+    "广场",
+    "庭院",
+    "辽阔",
+    "荒原",
+    "全貌",
+    "断崖",
+    "悬崖之巅",
+    "城楼之上",
+    "旷野",
+    "演武场"
+   ],
+   "avoid": [
+    "特写",
+    "手持摄影",
+    "手持拍摄",
+    "手持镜头",
+    "手持机位"
+   ]
+  },
+  {
+   "id": "cam-static-medium",
+   "kind": "camera",
+   "name": "固定中景对话",
+   "group": "固定",
+   "family": "固定",
+   "scale": "中景",
+   "zh": "固定腰部以上中景，保留已有姿势、头顶留白和必要环境。",
+   "en": "Hold a steady waist-up medium shot on the established subject, preserving its actual posture, headroom and required surroundings.",
+   "lens": "35–50mm 标准焦段，固定机位，与视线齐平",
+   "risk": "不假定主体正在说话，不强制浅景深。",
+   "cues": [
+    "交谈",
+    "面对面",
+    "坐着交谈",
+    "围坐"
+   ],
+   "avoid": [
+    "追赶",
+    "追逐",
+    "奔跑",
+    "跑着",
+    "冲出"
+   ]
+  },
+  {
+   "id": "cam-static-closeup",
+   "kind": "camera",
+   "name": "固定近景聚焦表情",
+   "group": "固定",
+   "family": "固定",
+   "scale": "近景",
+   "zh": "固定近景看清指定已有细节，保留原表情及必要环境。",
+   "en": "Hold the specified close-up steadily on the established facial or subject detail; preserve its actual expression and necessary surroundings.",
+   "lens": "50–85mm 中长焦，固定机位，浅景深",
+   "risk": "不强加背景虚化或反应。",
+   "cues": [
+    "凝视",
+    "泪水",
+    "流泪",
+    "红了眼",
+    "动摇",
+    "神情"
+   ],
+   "avoid": [
+    "追赶",
+    "追逐",
+    "打斗",
+    "战斗"
+   ]
+  },
+  {
+   "id": "cam-extreme-closeup",
+   "kind": "camera",
+   "name": "固定大特写强调细节",
+   "group": "固定",
+   "family": "固定",
+   "scale": "大特写",
+   "zh": "大特写锁定一个细节（眼睛、手指、物件），其余全部虚化。",
+   "en": "A steady extreme close-up fills the frame with one sharp detail such as an eye, fingertip or small object while the surrounding background falls softly out of focus.",
+   "lens": "85–100mm 微距或长焦，固定，极浅景深",
+   "risk": "只放一个细节；同镜不再叠加第二个重点。",
+   "cues": [
+    "瞳孔",
+    "戒指",
+    "指尖",
+    "扳机",
+    "印章",
+    "信纸",
+    "钥匙",
+    "伤口"
+   ],
+   "avoid": [
+    "全景",
+    "奔跑"
+   ]
+  },
+  {
+   "id": "cam-push-in-slow",
+   "kind": "camera",
+   "name": "缓慢推近",
+   "group": "推拉",
+   "family": "推拉",
+   "scale": "中景到近景",
+   "zh": "相机缓慢前移，交代已有主体的起止构图及背景透视变化。",
+   "en": "Move the camera slowly and smoothly forward between the specified start and end framing, with gradually changing background perspective.",
+   "lens": "35–50mm，轨道或稳定器，匀速推进",
+   "risk": "不擅加反应或强制变成特写；区别固定机位变焦。",
+   "cues": [
+    "意识到",
+    "察觉",
+    "忽然明白",
+    "盯着",
+    "心头一紧",
+    "凝神望去",
+    "眉头微皱",
+    "眼神渐冷",
+    "神色一沉",
+    "眯起眼睛",
+    "眸光微动"
+   ],
+   "avoid": [
+    "快速",
+    "突然后退"
+   ]
+  },
+  {
+   "id": "cam-push-in-fast",
+   "kind": "camera",
+   "name": "快速推近冲击",
+   "group": "推拉",
+   "family": "推拉",
+   "scale": "中景到特写",
+   "zh": "相机快速前移至指定构图，保留原有动作和视线。",
+   "en": "Move the camera rapidly toward the established target and settle at the specified framing; retain the actual action, gaze and spatial relationships.",
+   "lens": "35mm，稳定器快推，落点准",
+   "risk": "快速前移不等于变焦；不强制脸部特写。",
+   "cues": [
+    "惊叫",
+    "惊呼",
+    "尖叫",
+    "震惊",
+    "砰的一声",
+    "瞳孔骤缩",
+    "脸色骤变",
+    "骇然失色",
+    "骤然撕裂",
+    "轰然炸响"
+   ],
+   "avoid": [
+    "温柔",
+    "缓缓",
+    "安静"
+   ]
+  },
+  {
+   "id": "cam-pull-back-reveal",
+   "kind": "camera",
+   "name": "拉远揭示",
+   "group": "推拉",
+   "family": "推拉",
+   "scale": "近景到全景",
+   "zh": "从原有局部后退揭示指定人物或空间，保持位置关系。",
+   "en": "Move the camera backward from the established initial detail to reveal the specified existing subject or space; keep its relative position clear.",
+   "lens": "28–35mm 偏广，轨道或升降平稳后退",
+   "risk": "只揭示已有信息，不添加孤独、人物或道具。",
+   "cues": [
+    "真相",
+    "发现身后",
+    "孤身",
+    "被包围",
+    "空无一人",
+    "全貌"
+   ],
+   "avoid": [
+    "特写对话"
+   ]
+  },
+  {
+   "id": "cam-pull-back-slow",
+   "kind": "camera",
+   "name": "缓慢拉远收束",
+   "group": "推拉",
+   "family": "推拉",
+   "scale": "中景到全景",
+   "zh": "缓慢后退至指定宽构图，保留已有动作。",
+   "en": "Move slowly backward from the established framing to the specified wider view, preserving the actual subject motion and spatial relation.",
+   "lens": "28–35mm，匀速后拉，结束停稳",
+   "risk": "不强制停顿、静止或新增环境。",
+   "cues": [
+    "离去",
+    "告别",
+    "落幕",
+    "远去",
+    "余韵",
+    "散尽",
+    "随风散去",
+    "随夜风散去",
+    "重归寂静",
+    "归于寂静",
+    "尘埃落定",
+    "烟消云散",
+    "渐渐消散"
+   ],
+   "avoid": [
+    "紧张",
+    "追赶",
+    "追逐"
+   ]
+  },
+  {
+   "id": "cam-dolly-zoom",
+   "kind": "camera",
+   "name": "推拉变焦眩晕",
+   "group": "特殊",
+   "family": "特殊",
+   "scale": "中景",
+   "zh": "相机前后移动并向相反方向变焦，主体大小近似不变，背景相对透视改变。",
+   "en": "Translate toward or away from the established subject with opposite focal change to keep its apparent size approximately constant while background depth changes.",
+   "lens": "位移与相反焦距变化，主体大小近似恒定",
+   "risk": "补偿幅度、主体大小与背景变形以成片为准；不是单独推镜或变焦。",
+   "cues": [
+    "眩晕",
+    "天旋地转",
+    "意识到自己",
+    "失重"
+   ],
+   "avoid": [
+    "日常",
+    "轻松"
+   ]
+  },
+  {
+   "id": "cam-track-side",
+   "kind": "camera",
+   "name": "侧向平行跟拍",
+   "group": "跟随",
+   "family": "跟随",
+   "scale": "中景",
+   "zh": "相机与已有运动主体并行、相对速度匹配，保留指定景别与运动方向。",
+   "en": "Translate alongside the established moving subject at a matching relative speed; keep its intended framing and direction while the scene shifts laterally.",
+   "lens": "侧向同路径平移，按主体相对速度保持所需景别",
+   "risk": "不把单纯迈步变成跟拍；保持关键动作可见。",
+   "cues": [
+    "并肩",
+    "一起走",
+    "散步",
+    "边走边"
+   ],
+   "avoid": [
+    "坐着",
+    "静止"
+   ]
+  },
+  {
+   "id": "cam-track-behind",
+   "kind": "camera",
+   "name": "背后跟随",
+   "group": "跟随",
+   "family": "跟随",
+   "scale": "中景",
+   "zh": "沿原路线从主体后方跟拍，匹配速度并保持所需距离和构图。",
+   "en": "Follow behind the established subject along its actual route, matching its pace and holding the requested distance and framing.",
+   "lens": "与已有路线、相对速度和所需跟随距离匹配",
+   "risk": "第三人称背后跟拍，不是主观视角。",
+   "cues": [
+    "走进",
+    "穿过走廊",
+    "穿过拱门",
+    "穿过人群",
+    "走过通道",
+    "走下楼梯",
+    "走上楼梯",
+    "跟在身后",
+    "跟着背影",
+    "朝里走",
+    "推门而入",
+    "踏入殿中",
+    "步入庭院",
+    "迈进大门",
+    "穿过长廊",
+    "走入暗巷"
+   ],
+   "avoid": [
+    "对话特写"
+   ]
+  },
+  {
+   "id": "cam-track-front",
+   "kind": "camera",
+   "name": "正面倒退跟拍",
+   "group": "跟随",
+   "family": "跟随",
+   "scale": "中近景",
+   "zh": "在已有运动主体前方同速后退，保留指定景别和原视线。",
+   "en": "Track backward in front of the established moving subject at matching relative speed, keeping the requested framing, gaze and direction.",
+   "lens": "同相对速度后退，保持所需构图与原视线",
+   "risk": "不强制看镜头或脸部特写。",
+   "cues": [
+    "走来",
+    "迎面",
+    "朝着镜头",
+    "逼近",
+    "走向我们",
+    "边说边走"
+   ],
+   "avoid": [
+    "静止",
+    "坐着"
+   ]
+  },
+  {
+   "id": "cam-pan-left-right",
+   "kind": "camera",
+   "name": "水平摇镜转移视线",
+   "group": "摇",
+   "family": "摇",
+   "scale": "中景",
+   "zh": "固定机位水平摇镜，沿已有目标方向转动，不改变机位。",
+   "en": "Rotate horizontally from the fixed viewpoint to the established target, keeping the camera position and existing spatial relationships unchanged.",
+   "lens": "35–50mm，三脚架摇臂，摇速均匀",
+   "risk": "区别横移；不要求第二个人物。",
+   "cues": [
+    "转头看向",
+    "转过头",
+    "目光移向",
+    "视线移向",
+    "另一边"
+   ],
+   "avoid": [
+    "手持",
+    "追赶",
+    "追逐"
+   ]
+  },
+  {
+   "id": "cam-tilt-up",
+   "kind": "camera",
+   "name": "上摇展示高度",
+   "group": "摇",
+   "family": "摇",
+   "scale": "全景",
+   "zh": "相机原地上摇，从指定起点移向已有上方目标。",
+   "en": "Tilt upward from the specified visible starting point to the existing upper target without moving the camera position.",
+   "lens": "24–35mm，三脚架上摇，缓速",
+   "risk": "不是升机位；不添加天空或人物。",
+   "cues": [
+    "高塔",
+    "高楼",
+    "仰望",
+    "耸立",
+    "高山",
+    "雄伟"
+   ],
+   "avoid": [
+    "对话"
+   ]
+  },
+  {
+   "id": "cam-tilt-down",
+   "kind": "camera",
+   "name": "下摇落到人物",
+   "group": "摇",
+   "family": "摇",
+   "scale": "中景",
+   "zh": "相机原地下摇，从指定起点移向已有下方目标。",
+   "en": "Tilt downward from the specified visible starting point to the existing lower target without moving the camera position.",
+   "lens": "28–35mm，三脚架下摇，落点停稳",
+   "risk": "不是降机位；不添加天空或下方对象。",
+   "cues": [
+    "从高处向下摇",
+    "从上向下摇",
+    "向下摇到人物"
+   ],
+   "avoid": [
+    "仰望"
+   ]
+  },
+  {
+   "id": "cam-crane-up",
+   "kind": "camera",
+   "name": "升镜抬高",
+   "group": "升降",
+   "family": "升降",
+   "scale": "中景到全景",
+   "zh": "由已有起点平稳升机位，落到指定高位构图；需要就补偿俯仰。",
+   "en": "Raise the camera smoothly from the established start to the specified higher view, adjusting pitch only as needed to retain the target.",
+   "lens": "24–35mm，摇臂或升降，匀速上升",
+   "risk": "空间不足或看不清关键动作时简化，不加额外景观。",
+   "cues": [
+    "升起",
+    "离开地面",
+    "俯瞰",
+    "登高",
+    "远眺",
+    "起飞",
+    "腾空而起",
+    "御剑升空",
+    "跃向半空",
+    "凌空悬浮"
+   ],
+   "avoid": [
+    "室内对话"
+   ]
+  },
+  {
+   "id": "cam-crane-down",
+   "kind": "camera",
+   "name": "降镜落入场景",
+   "group": "升降",
+   "family": "升降",
+   "scale": "全景到中景",
+   "zh": "从已有高位平稳下降，落到指定构图，保留场景与动作。",
+   "en": "Lower the camera smoothly from the established higher viewpoint to the specified landing framing without changing the scene or action.",
+   "lens": "由已有高位下降至指定落点，不固定眼高",
+   "risk": "落点由需求决定，不固定为人物眼高。",
+   "cues": [
+    "降落",
+    "走进场景",
+    "开场"
+   ],
+   "avoid": [
+    "特写"
+   ]
+  },
+  {
+   "id": "cam-orbit-slow",
+   "kind": "camera",
+   "name": "缓慢环绕",
+   "group": "环绕",
+   "family": "环绕",
+   "scale": "中景",
+   "zh": "缓慢环绕已有对象，按所需弧度和落点运动，人物仍做原动作。",
+   "en": "Move slowly around the established subject on the requested arc at a consistent distance; retain the actual movement and ending viewpoint.",
+   "lens": "稳定弧线和距离，按原意图明确起止视点",
+   "risk": "整圈闭合与一致性需看实际成片，不强制静止或固定角度。",
+   "cues": [
+    "环绕",
+    "宣誓",
+    "仪式",
+    "重逢",
+    "告白",
+    "对峙",
+    "剑拔弩张",
+    "隔空对望",
+    "四目相对",
+    "针锋相对"
+   ],
+   "avoid": [
+    "追赶",
+    "追逐",
+    "狭窄"
+   ]
+  },
+  {
+   "id": "cam-orbit-fast",
+   "kind": "camera",
+   "name": "快速环绕强化气势",
+   "group": "环绕",
+   "family": "环绕",
+   "scale": "中景",
+   "zh": "快速可控环绕：按已有对象与指定路径弧形移动，保持所需景别，背景透视随之变。",
+   "en": "Sweep quickly in one controlled arc around the established subject; keep the actual path, distance and intended framing as the background shifts.",
+   "lens": "快速可控弧线，按原意图明确路径与景别",
+   "risk": "高速可能模糊；不添加蓄力、特效或人物反应。",
+   "cues": [
+    "蓄力",
+    "觉醒",
+    "爆发",
+    "变身",
+    "决战",
+    "站定",
+    "气势",
+    "腾起",
+    "盘旋而上",
+    "拔地而起",
+    "冲天而起",
+    "气息暴涨",
+    "气浪翻涌",
+    "灵力爆发"
+   ],
+   "avoid": [
+    "安静"
+   ]
+  },
+  {
+   "id": "cam-handheld-subtle",
+   "kind": "camera",
+   "name": "轻微手持呼吸感",
+   "group": "手持",
+   "family": "手持",
+   "scale": "中近景",
+   "zh": "轻微手持，带自然的呼吸感，让画面有纪实的真实感。",
+   "en": "Subtle handheld camera with a natural breathing sway, small gentle movements keeping the subject framed in a documentary feel, never shaky enough to distract.",
+   "lens": "28–40mm，肩扛手持，幅度小",
+   "risk": "幅度要小；高清晰度风格和精致广告片不适合。",
+   "cues": [
+    "纪实",
+    "采访",
+    "街头",
+    "现场感",
+    "偷拍"
+   ],
+   "avoid": [
+    "史诗",
+    "仪式",
+    "庄严"
+   ]
+  },
+  {
+   "id": "cam-handheld-chase",
+   "kind": "camera",
+   "name": "手持追逐",
+   "group": "手持",
+   "family": "手持",
+   "scale": "中景",
+   "zh": "沿原追逐路线手持跟拍，相对速度匹配，关键动作与接触保持可读。",
+   "en": "Follow the established pursuit path with controlled handheld sway; match the required relative speed and keep the key movement and contact visible.",
+   "lens": "24–35mm，肩扛手持，跟跑",
+   "risk": "避免失控晃动、强制模糊或转焦。",
+   "cues": [
+    "追赶",
+    "追逐",
+    "逃跑",
+    "逃离",
+    "狂奔",
+    "奔跑",
+    "跑着",
+    "躲避",
+    "躲藏",
+    "冲出"
+   ],
+   "avoid": [
+    "静止",
+    "庄严"
+   ]
+  },
+  {
+   "id": "cam-pov",
+   "kind": "camera",
+   "name": "第一人称主观视角",
+   "group": "特殊",
+   "family": "特殊",
+   "scale": "中景",
+   "zh": "从真实视点人物双眼取景，只写眼前可见的主体和已有动作；需要时才让自己的局部入镜。",
+   "en": "Frame a first-person view through the established viewpoint character’s eyes, keeping the actual gaze and visible scene consistent.",
+   "lens": "沿实际双眼高度、朝向与可见范围，不固定焦段",
+   "risk": "不把主观镜头误写为自拍、外部跟拍或过肩；镜面只呈现实际反射，不强制手、脸或相机入镜。",
+   "cues": [],
+   "avoid": []
+  },
+  {
+   "id": "cam-ots",
+   "kind": "camera",
+   "name": "过肩镜头",
+   "group": "固定",
+   "family": "固定",
+   "scale": "中近景",
+   "zh": "沿已建立对话轴线，从近处人物肩旁看指定目标，保留视线。",
+   "en": "Frame the established target beyond the near character’s shoulder at the edge of the image. Preserve the dialogue axis and actual gaze.",
+   "lens": "近肩前缘、对面指定人物清晰；原对话轴线",
+   "risk": "可看说者或听者，不能自动补反应或改说话人。",
+   "cues": [
+    "质问",
+    "谈判",
+    "对峙",
+    "审问",
+    "说服",
+    "争吵"
+   ],
+   "avoid": [
+    "独白"
+   ]
+  },
+  {
+   "id": "cam-low-angle",
+   "kind": "camera",
+   "name": "低机位仰拍强化力量",
+   "group": "角度",
+   "family": "角度",
+   "scale": "中景",
+   "zh": "从低于已有主体的机位仰拍，保留实际背景及动作。",
+   "en": "Place the viewpoint below the established target and angle upward, preserving the existing background and visible action.",
+   "lens": "24–35mm 偏广，机位贴近地面向上",
+   "risk": "极端仰角可能变形；无需添加天空、天花板或威势。",
+   "cues": [
+    "威严",
+    "强大",
+    "压迫",
+    "首领",
+    "君王",
+    "国王",
+    "将军",
+    "俯视众人",
+    "站在高处",
+    "傲立",
+    "负手而立",
+    "凌空而立",
+    "气场迫人"
+   ],
+   "avoid": [
+    "软弱",
+    "哀求"
+   ]
+  },
+  {
+   "id": "cam-high-angle",
+   "kind": "camera",
+   "name": "高机位俯拍弱化人物",
+   "group": "角度",
+   "family": "角度",
+   "scale": "中景",
+   "zh": "从较高机位俯看已有主体及位置关系。",
+   "en": "View the established subject from a higher angle, retaining the actual staging and visible spatial relationships below.",
+   "lens": "28–35mm，机位高于人物向下",
+   "risk": "不自动使人物弱小，不改站位或动作。",
+   "cues": [
+    "渺小",
+    "无助",
+    "被困",
+    "哀求",
+    "跪下",
+    "蜷缩",
+    "弱势",
+    "孤立",
+    "跌倒在地",
+    "单膝跪地",
+    "陷入包围",
+    "孤立无援"
+   ],
+   "avoid": [
+    "霸气"
+   ]
+  },
+  {
+   "id": "cam-top-down",
+   "kind": "camera",
+   "name": "正俯视几何构图",
+   "group": "角度",
+   "family": "角度",
+   "scale": "全景",
+   "zh": "正俯视，垂直向下拍，物件和人物排成干净的图形构图。",
+   "en": "A completely still overhead view looks straight down from directly above so the figures and objects on the ground form a clean geometric layout.",
+   "lens": "垂直向下俯视，固定机位",
+   "risk": "人物只能看到头顶与肩，不适合表情戏。",
+   "cues": [
+    "棋盘",
+    "地图",
+    "布局",
+    "铺开",
+    "摆放"
+   ],
+   "avoid": [
+    "人物表情"
+   ]
+  },
+  {
+   "id": "cam-dutch",
+   "kind": "camera",
+   "name": "倾斜构图不安",
+   "group": "角度",
+   "family": "角度",
+   "scale": "中景",
+   "zh": "按指定方向与幅度倾斜机位，实际垂直线或地平线随之倾斜。",
+   "en": "Tilt the camera by the requested amount and direction so the existing vertical or horizon lines lean; keep the intended subject framing.",
+   "lens": "24–35mm，机身倾斜 10–20 度",
+   "risk": "不默认主体居中或新增恐惧；角度准确性需看片。",
+   "cues": [
+    "失衡",
+    "发疯",
+    "疯狂",
+    "诡异",
+    "错乱",
+    "喝醉",
+    "醉酒"
+   ],
+   "avoid": [
+    "温馨"
+   ]
+  },
+  {
+   "id": "cam-rack-focus",
+   "kind": "camera",
+   "name": "焦点转移",
+   "group": "焦点",
+   "family": "焦点",
+   "scale": "近景",
+   "zh": "同一构图保留两个已有纵深层，指定先清晰谁、后清晰谁，另一层虚化。",
+   "en": "Keep the two established depth planes visible in one stable framing; shift sharpness from the specified initial plane to the other, with the first becoming soft.",
+   "lens": "稳定机位；两个已有纵深层、指定转焦起止",
+   "risk": "转焦不等于移动机位；若两层重叠或距离不足，效果须看片。",
+   "cues": [
+    "视线转向",
+    "前景",
+    "背景里",
+    "焦点"
+   ],
+   "avoid": [
+    "全程快速运动"
+   ]
+  },
+  {
+   "id": "cam-slow-motion",
+   "kind": "camera",
+   "name": "高速摄影升格",
+   "group": "特殊",
+   "family": "特殊",
+   "scale": "中近景",
+   "zh": "明确要求升格时才延展已有瞬间，不补头发飘起、水滴或衣料动作。",
+   "en": "When slow motion is requested, keep the authored camera behavior and stretch only the stated action, retaining its direction and outcome.",
+   "lens": "高帧率拍摄，35–50mm，机位稳定",
+   "risk": "对白镜头不用；声音与口型无法对齐。",
+   "cues": [
+    "慢动作",
+    "升格",
+    "定格",
+    "溅起",
+    "飘落",
+    "飘散",
+    "飞扬",
+    "水珠",
+    "时间仿佛静止",
+    "时间静止",
+    "漫天飞舞",
+    "四散飞溅",
+    "火星四溅",
+    "碎屑飞溅",
+    "漫天飘洒"
+   ],
+   "avoid": [
+    "对白"
+   ]
+  },
+  {
+   "id": "cam-whip-pan",
+   "kind": "camera",
+   "name": "甩镜转场",
+   "group": "摇",
+   "family": "摇",
+   "scale": "中景",
+   "zh": "从原起点快速横摇到指定目标，转动中运动模糊，终点稳定。",
+   "en": "Whip the camera horizontally from the established starting target toward the specified ending view. Use motion blur during the pan and settle on the target.",
+   "lens": "24–35mm，快速横甩，落点要稳",
+   "risk": "不自动增加剪切；只有原文需要才接下一镜。",
+   "cues": [
+    "甩镜",
+    "瞬间到了",
+    "突然出现",
+    "下一刻",
+    "刹那间闪现",
+    "骤然闪现"
+   ],
+   "avoid": [
+    "沉静"
+   ]
+  },
+  {
+   "id": "cam-slide-reveal",
+   "kind": "camera",
+   "name": "横移揭示遮挡",
+   "group": "横移",
+   "family": "横移",
+   "scale": "中景",
+   "zh": "侧移机位通过已有前景遮挡，露出指定主体或细节。",
+   "en": "Slide the camera sideways past the existing foreground occlusion to reveal the specified subject or detail behind it.",
+   "lens": "35mm，轨道横移，前景遮挡物虚化",
+   "risk": "不增添柱子、门框或人物。",
+   "cues": [
+    "门后",
+    "墙后",
+    "柱子",
+    "遮住",
+    "露出",
+    "站在门口",
+    "藏在"
+   ],
+   "avoid": [
+    "特写"
+   ]
+  },
+  {
+   "id": "cam-slide-follow-object",
+   "kind": "camera",
+   "name": "横移跟随物体",
+   "group": "横移",
+   "family": "横移",
+   "scale": "中景",
+   "zh": "若有已经明确的物件运动，用相机横移保持其可读；保持原有交接、归属和方向。",
+   "en": "A lateral move may keep the existing moving object readable. Follow its stated path and keep its ownership and end state unchanged.",
+   "lens": "35–50mm，轨道横移，物件始终在画面中",
+   "risk": "物体速度稳定，不能中途消失。",
+   "cues": [
+    "传递",
+    "递给",
+    "滚动",
+    "滑过",
+    "推过去"
+   ],
+   "avoid": [
+    "人物表情"
+   ]
+  },
+  {
+   "id": "cam-through-window",
+   "kind": "camera",
+   "name": "隔窗框中框",
+   "group": "构图",
+   "family": "构图",
+   "scale": "中景",
+   "zh": "只隔着原本存在的窗面或门框取景；没有可信的反射时不补。",
+   "en": "Frame the established view through the existing window or opening; keep reflections only where the scene already shows them.",
+   "lens": "35–50mm，机位在窗外，焦点在人物",
+   "risk": "玻璃反光会抢画面，注明反光要弱。",
+   "cues": [
+    "窗外",
+    "门缝",
+    "偷看",
+    "窗里",
+    "隔着窗",
+    "隔着玻璃"
+   ],
+   "avoid": [
+    "快速运动"
+   ]
+  },
+  {
+   "id": "cam-silhouette-backlit",
+   "kind": "camera",
+   "name": "逆光剪影",
+   "group": "构图",
+   "family": "构图",
+   "scale": "中景",
+   "zh": "已有或指定强逆光时，利用较亮的实际背景呈现主体暗轮廓。",
+   "en": "Where strong backlight is established or requested, frame the existing subject as a dark outline against the brighter existing background; preserve required details.",
+   "lens": "35–50mm，曝光对背景，人物欠曝",
+   "risk": "不增添窗户、日落或雾；重要表情和动作仍需可读。",
+   "cues": [
+    "黄昏",
+    "逆光",
+    "剪影",
+    "日落",
+    "晨光"
+   ],
+   "avoid": [
+    "看清表情"
+   ]
+  },
+  {
+   "id": "cam-reflection",
+   "kind": "camera",
+   "name": "倒影镜头",
+   "group": "构图",
+   "family": "构图",
+   "scale": "近景",
+   "zh": "固定机位表达已有反射及实际表面，本体是否入镜由构图决定。",
+   "en": "Hold the camera on the established reflection in the existing reflective surface; include the real subject only if the requested framing allows it.",
+   "lens": "50mm，焦点落在倒影上",
+   "risk": "不凭空添加镜子、水面或反射。",
+   "cues": [
+    "镜子",
+    "水面",
+    "倒影",
+    "湖面",
+    "映出"
+   ],
+   "avoid": [
+    "快速运动"
+   ]
+  },
+  {
+   "id": "cam-insert-object",
+   "kind": "camera",
+   "name": "物件插入镜头",
+   "group": "固定",
+   "family": "固定",
+   "scale": "特写",
+   "zh": "对准已有的关键物件；只展示要被看见的部分，不强揭原本模糊、遮挡或暂不能读的信息。",
+   "en": "Hold an insert on the existing object or detail. Keep any intentionally hidden, obscured or unreadable marking that way.",
+   "lens": "50–100mm 微距，固定，补光柔和",
+   "risk": "物件外观要与资产设定一致。",
+   "cues": [
+    "拿起",
+    "放下",
+    "握着",
+    "照片",
+    "茶杯",
+    "手机",
+    "古剑",
+    "匕首"
+   ],
+   "avoid": [
+    "全景"
+   ]
+  },
+  {
+   "id": "cam-two-shot",
+   "kind": "camera",
+   "name": "双人同框",
+   "group": "固定",
+   "family": "固定",
+   "scale": "中景",
+   "zh": "同框看清已经出现的两人，保持他们原有前后、左右、间距、朝向与动作。",
+   "en": "Include the two established people in one frame, preserving their existing positions, distance, orientation and actions.",
+   "lens": "35–50mm，固定机位，两人同景深",
+   "risk": "站位距离本身就是台词；先想清楚两人关系再写。",
+   "cues": [
+    "并立",
+    "同坐",
+    "背靠背",
+    "相对而坐",
+    "握手"
+   ],
+   "avoid": [
+    "追赶",
+    "追逐",
+    "打斗"
+   ]
+  },
+  {
+   "id": "cam-group-wide",
+   "kind": "camera",
+   "name": "群像中全景",
+   "group": "固定",
+   "family": "固定",
+   "scale": "中全景",
+   "zh": "中远景看清原群像的站位、动作和关键交互。",
+   "en": "Hold the established group in one readable medium-wide composition, preserving individual positions and actions. Use depth of field as needed for key interactions.",
+   "lens": "28–35mm，固定机位，人人对焦",
+   "risk": "不增加人物反应，不强制所有人同焦点。",
+   "cues": [
+    "众人",
+    "人群",
+    "围观",
+    "宴会",
+    "队伍"
+   ],
+   "avoid": [
+    "特写"
+   ]
+  },
+  {
+   "id": "cam-feet-track",
+   "kind": "camera",
+   "name": "低位脚步跟拍",
+   "group": "跟随",
+   "family": "跟随",
+   "scale": "特写到近景",
+   "zh": "只有明确要看脚部实际位移或低位跟拍时使用；镜头随已有移动，不把站稳、停步或一脚落地写成连续步行。",
+   "en": "Use low tracking only for an explicitly requested foot-level view or an established foot movement that must be read. Follow the stated path and stop.",
+   "lens": "24–35mm，离地 10–20 厘米，稳定器",
+   "risk": "只拍脚和地面，不要同时要求看清脸；地面材质（石板、地毯、水洼）要写具体。",
+   "cues": [
+    "脚步",
+    "皮鞋",
+    "高跟鞋",
+    "踏着",
+    "一步一步",
+    "脚下",
+    "踩着"
+   ],
+   "avoid": [
+    "对白特写"
+   ]
+  },
+  {
+   "id": "cam-time-lapse-feel",
+   "kind": "camera",
+   "name": "稳定机位时间流逝",
+   "group": "固定",
+   "family": "固定",
+   "scale": "全景",
+   "zh": "原文或用户指定时间省略时，可保持机位以展示前后已有状态；不增添人流、天气或光线变化。",
+   "en": "For an established time lapse, hold the viewpoint and show only the time-dependent changes already described.",
+   "lens": "24–35mm，三脚架，长时间固定",
+   "risk": "画面里要有可见的变化（光影、云、人流）。",
+   "cues": [
+    "日升日落",
+    "一整天",
+    "三年后",
+    "日复一日",
+    "夜幕降临",
+    "时光流逝"
+   ],
+   "avoid": [
+    "对白"
+   ]
+  },
+  {
+   "id": "cam-listener-reaction",
+   "kind": "camera",
+   "name": "听者反应 · 留一拍",
+   "group": "固定",
+   "family": "固定",
+   "scale": "近景",
+   "zh": "把这一拍留给原文已有的听者反应；视线沿已经建立的人物方向，停到反应落定。",
+   "en": "Hold a steady close view of the established listener for the reaction already in the script. Keep the eyeline toward the established speaker and leave space for the reaction to settle.",
+   "lens": "固定机位，沿用原有对话轴线",
+   "risk": "只用在听者与反应都已建立时；保留原对白的说话人和顺序。",
+   "cues": [
+    "听完没接话",
+    "听完没有回答",
+    "听了没有回答",
+    "听罢沉默",
+    "听后欲言又止"
+   ],
+   "avoid": [
+    "独白",
+    "电话那头"
+   ]
+  },
+  {
+   "id": "cam-shared-glance",
+   "kind": "camera",
+   "name": "同框视线 · 无声回应",
+   "group": "固定",
+   "family": "固定",
+   "scale": "双人中景",
+   "zh": "两人留在同一画面，先后接住对方的视线，以原有的回避、停住或转头表现回应。",
+   "en": "Keep both established characters in one steady frame so their scripted exchange of looks reads in order. Preserve their positions and hold until the second reaction lands.",
+   "lens": "平视固定，保留两人原有站位",
+   "risk": "两人必须在同一空间且能看见彼此；不要把一方的动作复制给另一方。",
+   "cues": [
+    "交换眼神",
+    "互递眼色",
+    "两人视线相接",
+    "目光交错后移开"
+   ],
+   "avoid": [
+    "隔着电话",
+    "互相看不见"
+   ]
+  },
+  {
+   "id": "cam-object-handoff",
+   "kind": "camera",
+   "name": "同镜交接 · 看清归属",
+   "group": "固定",
+   "family": "固定",
+   "scale": "中近景",
+   "zh": "现有交接明确完成时看清物件从谁到谁；若没松手、被拒绝或中途收回，保留原终态。",
+   "en": "Keep the hands and existing object readable throughout the stated handoff or attempt. Preserve the final holder and whether the exchange actually completes.",
+   "lens": "固定或随既有构图微调，保证交接处清楚",
+   "risk": "只用在原文已写交接时；不调换左右手、交接双方或物件状态。",
+   "cues": [
+    "接过递来的",
+    "递过去又接住",
+    "递到对方手里",
+    "从对方手里接过",
+    "接住他递来的",
+    "接住她递来的"
+   ],
+   "avoid": [
+    "没有接",
+    "拒绝接过"
+   ]
+  },
+  {
+   "id": "cam-size-ews",
+   "kind": "camera",
+   "name": "大远景交代环境",
+   "group": "景别",
+   "family": "景别",
+   "scale": "大远景",
+   "zh": "超远景交代已有主体相对原空间的比例；保留实际地平线和布局。",
+   "en": "Use an extreme wide viewpoint so the established subject is small relative to its existing surroundings; retain the intended horizon and spatial layout.",
+   "lens": "广角，固定机位",
+   "risk": "不增加辽阔自然景观，不固定低地平线。",
+   "cues": [
+    "荒原",
+    "沙漠",
+    "雪原",
+    "茫茫",
+    "天地之间",
+    "一望无际",
+    "海边"
+   ],
+   "avoid": [
+    "特写",
+    "对白"
+   ]
+  },
+  {
+   "id": "cam-size-ws",
+   "kind": "camera",
+   "name": "远景全身入画",
+   "group": "景别",
+   "family": "景别",
+   "scale": "远景",
+   "zh": "大全身景，保留主体原姿态、实际动作和必要空间。",
+   "en": "Use a wide full-body frame with the established subject’s posture, actual movement and necessary surrounding space readable.",
+   "lens": "24–35mm 等效",
+   "risk": "景别不是机位高度，不默认静止或眼高。",
+   "cues": [
+    "全身",
+    "站在原野",
+    "走过广场",
+    "身形",
+    "空地中央"
+   ],
+   "avoid": [
+    "特写",
+    "泪水"
+   ]
+  },
+  {
+   "id": "cam-size-cowboy",
+   "kind": "camera",
+   "name": "牛仔镜头（膝上中景）",
+   "group": "景别",
+   "family": "景别",
+   "scale": "中远景",
+   "zh": "取景从人物头部到膝上附近，重点是已给定的身体姿态和手部位置。",
+   "en": "Frame from above the knees, keeping the established posture and hand positions readable.",
+   "lens": "35mm 等效",
+   "risk": "只适合单人或两人对峙；人数多会挤。",
+   "cues": [
+    "拔枪",
+    "腰间",
+    "按剑",
+    "手按刀柄",
+    "西部",
+    "佩剑",
+    "对决前"
+   ],
+   "avoid": [
+    "泪水",
+    "细节特写"
+   ]
+  },
+  {
+   "id": "cam-size-mcu",
+   "kind": "camera",
+   "name": "胸像中近景",
+   "group": "景别",
+   "family": "景别",
+   "scale": "中近景",
+   "zh": "胸部以上中近景，保留原表情、肩部姿势与视线。",
+   "en": "Frame the established subject from chest up, keeping its actual expression, shoulder posture and gaze readable.",
+   "lens": "50–85mm 等效",
+   "risk": "不假定说者，不增加肩部运动或反应镜。",
+   "cues": [
+    "低声说",
+    "认真地说",
+    "对着他说",
+    "轻声道",
+    "谈心"
+   ],
+   "avoid": [
+    "奔跑",
+    "打斗"
+   ]
+  },
+  {
+   "id": "cam-angle-eye",
+   "kind": "camera",
+   "name": "平视中性视角",
+   "group": "角度",
+   "family": "角度",
+   "scale": "中景",
+   "zh": "机位与眼睛同高，最中性，不替观众做判断。",
+   "en": "The camera sits at the characters' eye level, a neutral, honest angle with no tilt, letting the scene play without commenting on anyone.",
+   "lens": "35–50mm",
+   "risk": "太中性会显得平，需要情绪时用角度变化。",
+   "cues": [
+    "平等",
+    "坦诚",
+    "朴素",
+    "日常交谈",
+    "朋友之间"
+   ],
+   "avoid": [
+    "威严",
+    "渺小"
+   ]
+  },
+  {
+   "id": "cam-angle-birdseye",
+   "kind": "camera",
+   "name": "鸟瞰俯视",
+   "group": "角度",
+   "family": "角度",
+   "scale": "全景",
+   "zh": "从高处近垂直俯拍已有空间布局、可见路线和位置。",
+   "en": "Use a high, near-vertical bird’s-eye viewpoint to show the existing spatial layout and visible paths or subject positions.",
+   "lens": "广角或无人机",
+   "risk": "不添加街道、田野、建筑；重要细节另按需要呈现。",
+   "cues": [
+    "鸟瞰",
+    "高空俯拍视角",
+    "棋局般",
+    "整座城",
+    "迷宫",
+    "田野纵横",
+    "路线"
+   ],
+   "avoid": [
+    "表情",
+    "对白"
+   ]
+  },
+  {
+   "id": "cam-angle-worm",
+   "kind": "camera",
+   "name": "虫视仰拍",
+   "group": "角度",
+   "family": "角度",
+   "scale": "中景",
+   "zh": "极低机位向上仰拍已有目标，并呈现实际背景与透视夸张。",
+   "en": "Use a viewpoint just above the ground looking steeply upward at the established target, with the existing background and perspective exaggeration.",
+   "lens": "超广角贴地",
+   "risk": "不加天空；极端仰角/畸变效果需实际验证。",
+   "cues": [
+    "脚下仰望",
+    "巨人",
+    "高耸如山",
+    "压顶",
+    "从地面往上看",
+    "庞然",
+    "遮天蔽日",
+    "铺天盖地",
+    "自九天垂落",
+    "凌空压下"
+   ],
+   "avoid": [
+    "温馨",
+    "轻松"
+   ]
+  },
+  {
+   "id": "cam-angle-shoulder-level",
+   "kind": "camera",
+   "name": "肩部高度的亲近视角",
+   "group": "角度",
+   "family": "角度",
+   "scale": "中景",
+   "zh": "按原人物高度和姿态，在指定肩部高度取景，不引入其他人物。",
+   "en": "Frame from a viewpoint just below the established eye line at the specified shoulder height; retain the actual people, positions, posture and gaze.",
+   "lens": "35mm",
+   "risk": "机位高度按已有主体和意图；不凭空增加孩子或成人。",
+   "cues": [
+    "蹲下身",
+    "孩子的视角",
+    "坐在地上",
+    "小声说给孩子",
+    "弯腰对孩子"
+   ],
+   "avoid": [
+    "威严"
+   ]
+  },
+  {
+   "id": "cam-move-arc",
+   "kind": "camera",
+   "name": "弧形环绕半圈",
+   "group": "移动",
+   "family": "移动",
+   "scale": "中景",
+   "zh": "绕已有主体走指定弧线，明确起止视点并保持所需距离和原动作。",
+   "en": "Move on the specified arc around the established subject with a clear initial and final viewpoint, maintaining the intended distance and actual subject action.",
+   "lens": "按指定弧线及端点确定角度、距离与景别",
+   "risk": "完整环绕不保证首尾闭合，不强制半圈或静止。",
+   "cues": [
+    "绕到身后",
+    "半圈",
+    "转到正面",
+    "绕着他走",
+    "换到另一侧",
+    "弧线"
+   ],
+   "avoid": [
+    "追赶",
+    "奔跑"
+   ]
+  },
+  {
+   "id": "cam-move-boom-up",
+   "kind": "camera",
+   "name": "垂直升镜揭示",
+   "group": "移动",
+   "family": "移动",
+   "scale": "中景到全景",
+   "zh": "从原高度上升至所需构图，需要时补偿俯仰。",
+   "en": "Raise the camera from the established height to the specified higher framing; adjust pitch if required to keep its target in view.",
+   "lens": "从实际高度升至所需构图，需要时作俯仰补偿",
+   "risk": "高度、终点按实际空间；不强制从眼高起。",
+   "cues": [
+    "升向天空",
+    "视野打开",
+    "全场",
+    "露出整个",
+    "升高看到",
+    "一览无余"
+   ],
+   "avoid": [
+    "室内"
+   ]
+  },
+  {
+   "id": "cam-move-boom-down",
+   "kind": "camera",
+   "name": "垂直降镜落位",
+   "group": "移动",
+   "family": "移动",
+   "scale": "全景到近景",
+   "zh": "自实际起点下降到指定较低构图并稳定。",
+   "en": "Lower the camera smoothly from the actual start to the specified lower framing and settle there.",
+   "lens": "从实际高位降至指定构图，不固定视线高度",
+   "risk": "终点不固定为眼高；注意遮挡。",
+   "cues": [
+    "降到",
+    "落到人物",
+    "走近人群",
+    "缓缓靠近地面",
+    "落在他身边"
+   ],
+   "avoid": [
+    "特写"
+   ]
+  },
+  {
+   "id": "cam-move-truck",
+   "kind": "camera",
+   "name": "横向平移跟随",
+   "group": "移动",
+   "family": "移动",
+   "scale": "中景",
+   "zh": "机身整体横移（不是摇镜），透视会随之变化，适合展示一排人或一条街。",
+   "en": "The camera glides sideways at a steady pace parallel to the line of people or objects, shifting perspective smoothly as new details enter frame.",
+   "lens": "35mm，匀速",
+   "risk": "横移不同于摇镜：机位在动，别写成原地转。",
+   "cues": [
+    "一排",
+    "从左到右",
+    "逐一看过",
+    "一个接一个",
+    "沿着长桌",
+    "走过一排"
+   ],
+   "avoid": [
+    "静止特写"
+   ]
+  },
+  {
+   "id": "cam-move-pedestal",
+   "kind": "camera",
+   "name": "垂直升降对齐高度",
+   "group": "移动",
+   "family": "移动",
+   "scale": "中景",
+   "zh": "机身整体作垂直上下移动、机位不倾斜，目标仍是已给出的身体、物件或空间部分。",
+   "en": "Move the camera vertically without tilting. Start and end on the established target heights without changing the subject's pose.",
+   "lens": "35mm",
+   "risk": "别和上摇混淆：机身必须保持水平。",
+   "cues": [
+    "站起来",
+    "缓缓站起",
+    "从坐到站",
+    "蹲下去",
+    "弯下身来"
+   ],
+   "avoid": [
+    "全景"
+   ]
+  },
+  {
+   "id": "cam-move-crash-zoom",
+   "kind": "camera",
+   "name": "急推变焦",
+   "group": "变焦",
+   "family": "变焦",
+   "scale": "中景到特写",
+   "zh": "固定机位快速变焦到指定目标及构图。",
+   "en": "Rapidly change focal length from the fixed camera viewpoint to the specified target and settle at the intended framing.",
+   "lens": "固定视点快速变焦至指定构图，具体时序需验",
+   "risk": "极短精确变焦时序不保证，需要时后期；不限制每集次数。",
+   "cues": [
+    "惊觉",
+    "盯向",
+    "目光一凝",
+    "突然发现了她",
+    "夸张地",
+    "喜剧般"
+   ],
+   "avoid": [
+    "写实纪录",
+    "温柔"
+   ]
+  },
+  {
+   "id": "cam-move-slow-zoom",
+   "kind": "camera",
+   "name": "缓慢变焦凝视",
+   "group": "变焦",
+   "family": "变焦",
+   "scale": "中景到近景",
+   "zh": "固定机位缓慢变焦到指定构图，保留透视与原动作。",
+   "en": "Slowly change focal length from the fixed viewpoint to the specified framing while keeping perspective and actual action unchanged.",
+   "lens": "变焦，极慢",
+   "risk": "与实际推拉不同；明确要求往返时分三个阶段交代起点、反向点和结束。",
+   "cues": [
+    "被监视",
+    "偷看",
+    "监控画面",
+    "远远观察",
+    "盯梢",
+    "窥视"
+   ],
+   "avoid": [
+    "温馨"
+   ]
+  },
+  {
+   "id": "cam-move-roll",
+   "kind": "camera",
+   "name": "滚转旋镜",
+   "group": "特殊",
+   "family": "特殊",
+   "scale": "中景",
+   "zh": "围绕镜头轴按指定方向、幅度滚转，保留原主体和运动。",
+   "en": "Roll the camera around the lens axis in the specified direction and amplitude, preserving the established subject and motion.",
+   "lens": "沿镜头轴指定方向和幅度，按实际构图",
+   "risk": "极端滚转可能影响可读性；不默认倒置。",
+   "cues": [
+    "天翻地覆",
+    "世界翻转",
+    "失重旋转",
+    "翻滚",
+    "旋转着坠下"
+   ],
+   "avoid": [
+    "日常"
+   ]
+  },
+  {
+   "id": "cam-move-steadicam-follow",
+   "kind": "camera",
+   "name": "平稳长跟拍",
+   "group": "跟随",
+   "family": "跟随",
+   "scale": "中景",
+   "zh": "贴着人物背后平稳滑行跟拍，流畅穿过相邻空间。",
+   "en": "The camera glides smoothly right behind the walking character through connected spaces in one steady, continuous view without shake.",
+   "lens": "24–35mm，平稳跟拍",
+   "risk": "路线要事先想清楚；中途不要突然切换主体。",
+   "cues": [
+    "穿过后厨",
+    "一路走过",
+    "长镜头",
+    "走遍整个",
+    "从房间到街上",
+    "穿过人群"
+   ],
+   "avoid": [
+    "静止"
+   ]
+  },
+  {
+   "id": "cam-move-reverse-track",
+   "kind": "camera",
+   "name": "倒退引导镜头",
+   "group": "跟随",
+   "family": "跟随",
+   "scale": "中近景",
+   "zh": "在主体正面以匹配的相对速度后退，保留指定景别、视线与已有对白。",
+   "en": "Track backward in front of the established subject at matching relative speed; retain the requested framing and actual gaze and dialogue.",
+   "lens": "前方同速后退，不强制正脸或对白",
+   "risk": "不加对镜说话或特写；注意已建立路线。",
+   "cues": [
+    "迎着镜头走",
+    "向前走来",
+    "边走边谈",
+    "并肩前行时说",
+    "走向观众"
+   ],
+   "avoid": [
+    "静止"
+   ]
+  },
+  {
+   "id": "cam-move-follow-pov-run",
+   "kind": "camera",
+   "name": "奔跑背后跟拍",
+   "group": "手持",
+   "family": "手持",
+   "scale": "中景",
+   "zh": "从奔跑主体背后沿真实路线同速跟拍，有限步伐颠簸，保持动作可读。",
+   "en": "Follow closely behind the existing running subject along the established route; match pace, allow controlled frame bob, and retain readable motion.",
+   "lens": "24mm，手持",
+   "risk": "不是第一人称；不新增街道、走廊或旁人。",
+   "cues": [
+    "拼命逃",
+    "夺路而逃",
+    "慌不择路",
+    "跑过巷子",
+    "一路狂奔",
+    "追出门"
+   ],
+   "avoid": [
+    "庄严",
+    "静止"
+   ]
+  },
+  {
+   "id": "cam-move-drone-fly",
+   "kind": "camera",
+   "name": "航拍飞越",
+   "group": "航拍",
+   "family": "航拍",
+   "scale": "全景",
+   "zh": "沿已有地形及可见空间锚点从起点飞向指定终点。",
+   "en": "Move forward through the established terrain from the specified start, following the visible spatial anchors toward the intended end view.",
+   "lens": "空间起止锚点和路径，不以焦段精确值作保证",
+   "risk": "只表达实际视点路径，不加山脉、房屋或其他景观。",
+   "cues": [
+    "飞越",
+    "俯冲而下",
+    "掠过山谷",
+    "江面",
+    "群山之间",
+    "城市上空",
+    "御剑疾驰",
+    "掠过云海",
+    "穿行云端",
+    "俯冲掠过"
+   ],
+   "avoid": [
+    "室内",
+    "对白"
+   ]
+  },
+  {
+   "id": "cam-move-drone-orbit",
+   "kind": "camera",
+   "name": "航拍环绕主体",
+   "group": "航拍",
+   "family": "航拍",
+   "scale": "全景",
+   "zh": "按指定高度半径环绕已有目标，揭示实际空间并明确落点。",
+   "en": "Arc around the established target at the requested height and radius, revealing the actual surrounding space up to the specified end view.",
+   "lens": "按所需半径、高度、终点；不保证完整闭环",
+   "risk": "完整环绕、闭环一致性需要成片验证，不自动写全圈。",
+   "cues": [
+    "环绕着塔",
+    "绕城盘旋",
+    "盘旋",
+    "绕着山顶",
+    "庭院上空"
+   ],
+   "avoid": [
+    "室内"
+   ]
+  },
+  {
+   "id": "cam-move-reveal-pull",
+   "kind": "camera",
+   "name": "拉出揭示（从物到人）",
+   "group": "推拉",
+   "family": "推拉",
+   "scale": "特写到全景",
+   "zh": "从已有细节后拉揭示指定人物、物体或空间。",
+   "en": "Pull back from the established starting detail to reveal the specified existing subject, object or space.",
+   "lens": "35mm，缓慢",
+   "risk": "不默认由某人手持或新增房间。",
+   "cues": [
+    "起于",
+    "先看到手里的",
+    "拉开后",
+    "原来是在",
+    "才发现他坐在"
+   ],
+   "avoid": [
+    "快速"
+   ]
+  },
+  {
+   "id": "cam-move-push-through",
+   "kind": "camera",
+   "name": "穿越物体的推进",
+   "group": "推拉",
+   "family": "推拉",
+   "scale": "中景",
+   "zh": "相机沿已有可通过开口向前移动，边缘掠过并落到实际后方空间。",
+   "en": "Move the camera forward through the existing traversable opening, preserving the visible frame edges and ending in the established space beyond.",
+   "lens": "广角，匀速",
+   "risk": "不增加房间或穿墙；实际开口必须已存在。",
+   "cues": [
+    "镜头穿过窗",
+    "镜头穿过门缝",
+    "镜头钻进",
+    "镜头穿过钥匙孔",
+    "镜头推进到屋内",
+    "镜头穿过裂缝"
+   ],
+   "avoid": [
+    "特写对白"
+   ]
+  },
+  {
+   "id": "cam-focus-deep",
+   "kind": "camera",
+   "name": "深焦前后景同清",
+   "group": "焦点",
+   "family": "焦点",
+   "scale": "中景",
+   "zh": "同一画面内让已有近远两层清晰，按需求同时看清关键信息。",
+   "en": "Keep the established near and distant planes visibly sharp within the same frame so the required existing details can be read together.",
+   "lens": "两层实际纵深可读，不限定两个角色",
+   "risk": "不要求两人或两个新动作。",
+   "cues": [
+    "前景是",
+    "远处另一个人",
+    "同时看到",
+    "一前一后",
+    "前后两人"
+   ],
+   "avoid": [
+    "虚化",
+    "梦境"
+   ]
+  },
+  {
+   "id": "cam-focus-shallow",
+   "kind": "camera",
+   "name": "浅景深孤立主体",
+   "group": "焦点",
+   "family": "焦点",
+   "scale": "近景",
+   "zh": "指定已有主体清晰、其他实际纵深层虚化，不丢关键信息。",
+   "en": "Keep the established target sharp while the other existing depth planes soften, preserving the shot’s required information.",
+   "lens": "主体清晰、背景柔虚",
+   "risk": "不要同时要求被虚化细节清楚；不添加背景。",
+   "cues": [
+    "背景虚化",
+    "人声嘈杂中",
+    "孤立",
+    "周围模糊",
+    "熙攘中独自"
+   ],
+   "avoid": [
+    "群像",
+    "深焦"
+   ]
+  },
+  {
+   "id": "cam-focus-pull-foreground",
+   "kind": "camera",
+   "name": "拉焦到前景",
+   "group": "焦点",
+   "family": "焦点",
+   "scale": "中近景",
+   "zh": "在稳定构图内，从已有远层转焦到指定前层，其他层虚化。",
+   "en": "Within a stable framing, shift sharpness from the established starting plane to the specified foreground target; keep the other plane soft.",
+   "lens": "稳定构图与已有纵深层，转焦起止",
+   "risk": "写明两个已有对象及焦点起止。",
+   "cues": [
+    "看向前面的",
+    "转而看到桌上",
+    "前景的杯子",
+    "视线回到",
+    "手边的"
+   ],
+   "avoid": [
+    "全程运动"
+   ]
+  },
+  {
+   "id": "cam-focus-split-diopter",
+   "kind": "camera",
+   "name": "前后双焦同清对峙",
+   "group": "焦点",
+   "family": "焦点",
+   "scale": "中景",
+   "zh": "保持两个指定近远主体清晰，不改变原位置。",
+   "en": "Keep the specified near and distant subjects sharply readable in the same composition without moving them from their established positions.",
+   "lens": "各指定深度层清楚，位置不变",
+   "risk": "效果取决于真实纵深、构图与生成结果，不强制左右两人。",
+   "cues": [
+    "同时盯着彼此",
+    "一个在近处一个在远处",
+    "都在紧盯",
+    "暗中观察着"
+   ],
+   "avoid": [
+    "快速运动"
+   ]
+  },
+  {
+   "id": "cam-lens-telephoto",
+   "kind": "camera",
+   "name": "长焦压缩空间",
+   "group": "镜头",
+   "family": "镜头",
+   "scale": "中景",
+   "zh": "远机位长焦式压缩透视，让已有前后层相对靠近。",
+   "en": "Frame from a more distant viewpoint with compressed perspective so existing foreground and background layers appear closer together.",
+   "lens": "空间压缩视角",
+   "risk": "不添加街道、车辆、人群；焦段数值不保证画面。",
+   "cues": [
+    "人群中穿行",
+    "拥挤的街道",
+    "远远拍",
+    "压缩",
+    "从远处望着"
+   ],
+   "avoid": [
+    "室内小空间"
+   ]
+  },
+  {
+   "id": "cam-lens-wide-distort",
+   "kind": "camera",
+   "name": "近距广角夸张透视",
+   "group": "镜头",
+   "family": "镜头",
+   "scale": "近景",
+   "zh": "按要求以近广角透视夸张已有前近后远比例，可有指定边缘变形。",
+   "en": "Use the requested close wide-angle perspective to exaggerate existing near elements relative to distant ones, with edge distortion where intended.",
+   "lens": "近距宽视角",
+   "risk": "不强制脸部或喜剧反应；实际畸变强度需看片。",
+   "cues": [
+    "凑近",
+    "逼近脸",
+    "怪诞",
+    "喜剧效果",
+    "夸张地凑过来"
+   ],
+   "avoid": [
+    "美颜",
+    "浪漫"
+   ]
+  },
+  {
+   "id": "cam-lens-fisheye",
+   "kind": "camera",
+   "name": "鱼眼弧形透视",
+   "group": "镜头",
+   "family": "镜头",
+   "scale": "中景",
+   "zh": "按要求表达鱼眼式广视野，画面已有外围线条相对中心弯曲。",
+   "en": "Use the requested fisheye-like wide view, retaining the existing scene while allowing curved outer lines relative to the center.",
+   "lens": "弧形广角透视",
+   "risk": "不是确切光学参数保证；不加入猫眼结构或眩晕。",
+   "cues": [
+    "醉眼",
+    "晕头转向",
+    "街头滑板",
+    "门镜",
+    "猫眼"
+   ],
+   "avoid": [
+    "古装",
+    "写实"
+   ]
+  },
+  {
+   "id": "cam-lens-macro",
+   "kind": "camera",
+   "name": "微距细节",
+   "group": "镜头",
+   "family": "镜头",
+   "scale": "大特写",
+   "zh": "放大既有的小物件或表面细节，维持原材质和读取权限，不补水珠或裂痕。",
+   "en": "Magnify an established small object or surface detail; keep the stated material and what is meant to be legible.",
+   "lens": "微距放大",
+   "risk": "只放一个细节；别要求同镜出现人脸。",
+   "cues": [
+    "睫毛",
+    "水滴",
+    "露珠",
+    "纹理",
+    "蚂蚁",
+    "齿轮",
+    "银针"
+   ],
+   "avoid": [
+    "全景"
+   ]
+  },
+  {
+   "id": "cam-lens-tilt-shift",
+   "kind": "camera",
+   "name": "微缩浅焦带",
+   "group": "镜头",
+   "family": "镜头",
+   "scale": "全景",
+   "zh": "画面上下柔和虚化、仅中间一条水平区域清晰，呈现微缩模型观感。",
+   "en": "Only a narrow horizontal band across the middle of the high view stays sharp while the top and bottom blur softly, giving the scene a miniature model feel.",
+   "lens": "水平窄焦点带",
+   "risk": "风格化；不适合写实正剧。",
+   "cues": [
+    "小人国",
+    "玩具城",
+    "缩影",
+    "沙盘",
+    "微缩景观"
+   ],
+   "avoid": [
+    "表情"
+   ]
+  },
+  {
+   "id": "cam-time-oner",
+   "kind": "camera",
+   "name": "一镜到底长镜头",
+   "group": "特殊",
+   "family": "特殊",
+   "scale": "全景到近景",
+   "zh": "当前已定为连续一镜时，保持既有动作和空间衔接；不能越过明确切点或另造场景。",
+   "en": "For a requested continuous shot, follow the established movement and spaces without inserting a cut or adding a location.",
+   "lens": "平稳连续跟拍",
+   "risk": "长度受单次生成时长限制；要明确起点和终点。",
+   "cues": [
+    "一镜到底",
+    "连续走完",
+    "从开始到结束都没有切",
+    "无缝穿过"
+   ],
+   "avoid": [
+    "蒙太奇"
+   ]
+  },
+  {
+   "id": "cam-time-bullet",
+   "kind": "camera",
+   "name": "凝固瞬间环绕",
+   "group": "特殊",
+   "family": "特殊",
+   "scale": "中景",
+   "zh": "明确需要时，将原有动作短暂近冻结并沿指定弧线改变视点。",
+   "en": "If requested, hold the established action near its specified moment while viewpoint changes along the intended arc, preserving existing scene elements.",
+   "lens": "定格瞬间环绕",
+   "risk": "纯提示词不能保证冻结与转位一致；真实效果需验证，不加特效。",
+   "cues": [
+    "时间冻结",
+    "子弹时间",
+    "一切停滞",
+    "凝固的瞬间",
+    "悬在半空"
+   ],
+   "avoid": [
+    "日常",
+    "对白"
+   ]
+  },
+  {
+   "id": "cam-time-timelapse",
+   "kind": "camera",
+   "name": "延时摄影",
+   "group": "特殊",
+   "family": "特殊",
+   "scale": "全景",
+   "zh": "用原文已有的前后状态缩短经过时间；保留原来的天气、人和光。",
+   "en": "In a time-lapse shot, keep the defined viewpoint and compress the interval between existing states. Do not add clouds, crowds or changes of light.",
+   "lens": "固定机位",
+   "risk": "画面里要有可见的变化；人物清晰度会下降。",
+   "cues": [
+    "云卷云舒",
+    "日夜交替",
+    "人潮涌过",
+    "车流不息",
+    "四季更替"
+   ],
+   "avoid": [
+    "对白"
+   ]
+  },
+  {
+   "id": "cam-time-speed-ramp",
+   "kind": "camera",
+   "name": "变速升格冲击",
+   "group": "特殊",
+   "family": "特殊",
+   "scale": "中景",
+   "zh": "围绕明确指定的已有节拍改变表观速度，再回到指定速度。",
+   "en": "Change apparent playback speed around the explicitly specified existing beat, then return to the requested speed without adding action.",
+   "lens": "明确已有节拍及速度变化，精确同步可后期",
+   "risk": "精确变速点与同步需成片验证或后期；不默认撞击或删对白。",
+   "cues": [
+    "抬手那一下",
+    "出拳前",
+    "落脚的瞬间",
+    "蓄势",
+    "一击落下",
+    "挥剑劈落",
+    "并指为剑",
+    "拔刀出鞘",
+    "骤然发力",
+    "凌空斩下"
+   ],
+   "avoid": [
+    "对白"
+   ]
+  },
+  {
+   "id": "cam-comp-whip-tilt",
+   "kind": "camera",
+   "name": "甩摇转场",
+   "group": "摇",
+   "family": "摇",
+   "scale": "中景",
+   "zh": "向上或向下快速甩过去，到另一个时间或空间。",
+   "en": "A fast vertical whip tilt streaks smoothly upward or downward and lands crisply on the next established subject or scene.",
+   "lens": "快速上下摇",
+   "risk": "落点要稳定；一镜一次。",
+   "cues": [
+    "时空切换",
+    "转到天上",
+    "猛然向下",
+    "一晃而过",
+    "日落夜临"
+   ],
+   "avoid": [
+    "静止"
+   ]
+  },
+  {
+   "id": "cam-shake-quake",
+   "kind": "camera",
+   "name": "震动镜头",
+   "group": "手持",
+   "family": "手持",
+   "scale": "中景",
+   "zh": "画面随原文的冲击、爆炸或震动产生有强弱起伏的晃动。",
+   "en": "The camera shudders in sharp, uneven jolts reacting directly to the stated impact before steadying again.",
+   "lens": "随冲击震颤",
+   "risk": "幅度要有起伏，别全程同一强度。",
+   "cues": [
+    "地震",
+    "爆炸冲击",
+    "震得",
+    "轰然",
+    "剧烈摇晃",
+    "建筑坍塌",
+    "轰鸣",
+    "轰响",
+    "震颤",
+    "都在颤抖",
+    "剧烈震动",
+    "炸裂",
+    "炸开",
+    "炸成",
+    "相撞",
+    "猛然撞击",
+    "山崩地裂"
+   ],
+   "avoid": [
+    "静止",
+    "温柔"
+   ]
+  },
+  {
+   "id": "cam-over-hip",
+   "kind": "camera",
+   "name": "过腰前景对峙镜头",
+   "group": "固定",
+   "family": "固定",
+   "scale": "中景",
+   "zh": "从低位髋旁取景，用已有前景人物或持物作空间锚点，远处目标可读。",
+   "en": "Use the requested low over-hip viewpoint with the established foreground person or held object as an anchor and the actual farther target readable.",
+   "lens": "低位前景虚化、后景清晰",
+   "risk": "不凭空添加对手、持物或动作。",
+   "cues": [
+    "手按在腰间",
+    "握刀的手",
+    "腰间的枪",
+    "暗中握紧",
+    "藏在身后的手"
+   ],
+   "avoid": [
+    "泪水"
+   ]
+  },
+  {
+   "id": "cam-split-screen",
+   "kind": "camera",
+   "name": "双画面并置",
+   "group": "构图",
+   "family": "构图",
+   "scale": "中景",
+   "zh": "仅当用户明确要求分屏、而且当前出口与稿件允许时，并置原有空间；普通多参考不是分屏。",
+   "en": "Use split screen only when explicitly requested and supported. Show only the established locations and subjects in their intended panels.",
+   "lens": "固定",
+   "risk": "两边机位高度要匹配，别一边特写一边全景。",
+   "cues": [
+    "电话两端",
+    "同时在两个地方",
+    "两地",
+    "隔着千里",
+    "分屏"
+   ],
+   "avoid": [
+    "快速运动"
+   ]
+  },
+  {
+   "id": "cam-through-gap",
+   "kind": "camera",
+   "name": "缝隙窥视",
+   "group": "构图",
+   "family": "构图",
+   "scale": "近景",
+   "zh": "从门缝、窗帘缝、手指缝里偷看，画面被窄条框住。",
+   "en": "The view looks through a narrow existing gap, showing a crisp vertical or horizontal strip of the subject while the edges around the opening stay dark.",
+   "lens": "固定",
+   "risk": "缝要在画面里有明确位置，别写成黑屏。",
+   "cues": [
+    "透过缝",
+    "手指缝",
+    "窗帘缝",
+    "屏息偷看",
+    "门缝里"
+   ],
+   "avoid": [
+    "全景"
+   ]
+  },
+  {
+   "id": "cam-point-of-view-object",
+   "kind": "camera",
+   "name": "物件视角",
+   "group": "特殊",
+   "family": "特殊",
+   "scale": "近景",
+   "zh": "镜头代表一件物体的视角，比如被丢出的球、一只猫、一把剑。",
+   "en": "The camera takes the point of view of the moving object itself — thrown, falling or carried — the world swinging past in its path.",
+   "lens": "广角，贴近",
+   "risk": "必须明确是哪件物体；轨迹单一。",
+   "cues": [
+    "被抛出的",
+    "猫的视角",
+    "从剑尖看",
+    "从杯子里看",
+    "掉进井里"
+   ],
+   "avoid": [
+    "表情"
+   ]
+  },
+  {
+   "id": "cam-cut-in-eye",
+   "kind": "camera",
+   "name": "眼部带光反射特写",
+   "group": "固定",
+   "family": "固定",
+   "scale": "大特写",
+   "zh": "聚焦已出现的眼部细节，用原有视线或表情变化呈现观察，不增添反光或目标物。",
+   "en": "Frame the established eye detail without introducing a reflection, light source or new target of the gaze.",
+   "lens": "微距或 100mm",
+   "risk": "反射内容要与场景设定一致，别臆造不存在的光源。",
+   "cues": [
+    "瞳孔里映出",
+    "眼中的火光",
+    "瞳中倒映",
+    "眼里闪过"
+   ],
+   "avoid": [
+    "全景"
+   ]
+  },
+  {
+   "id": "cam-hands-detail",
+   "kind": "camera",
+   "name": "手部动作特写",
+   "group": "固定",
+   "family": "固定",
+   "scale": "特写",
+   "zh": "靠近原本出现的手部动作；既定动作、道具和对白继续保留。",
+   "en": "Frame the hands closely on the stated action, keeping the same objects, movements and any existing speech.",
+   "lens": "85mm",
+   "risk": "手指数量与姿势要写清，避免畸形。",
+   "cues": [
+    "颤抖的手",
+    "握紧拳头",
+    "指节发白",
+    "写下",
+    "拨动琴弦",
+    "解开"
+   ],
+   "avoid": [
+    "全景"
+   ]
+  },
+  {
+   "id": "cam-back-shot-walkaway",
+   "kind": "camera",
+   "name": "背影远去",
+   "group": "固定",
+   "family": "固定",
+   "scale": "全景",
+   "zh": "当人物已有离开动作时，后向机位保留原方向和结束状态；没有离开就不补。",
+   "en": "From behind, frame the departure already described, retaining its direction and end state.",
+   "lens": "长焦或广角，固定",
+   "risk": "适合段尾；别同时要求看清表情。",
+   "cues": [
+    "背影渐远",
+    "越走越远",
+    "一直看着他走",
+    "消失在尽头",
+    "走出画面"
+   ],
+   "avoid": [
+    "紧张",
+    "追"
+   ]
+  },
+  {
+   "id": "cam-empty-cutaway",
+   "kind": "camera",
+   "name": "空镜过渡",
+   "group": "固定",
+   "family": "固定",
+   "scale": "全景",
+   "zh": "只在原稿有无人空镜或经明确要求时单独交代环境；不把有人的主镜改为空镜。",
+   "en": "Use a cutaway without people only where an empty insert is established or requested, preserving the existing location and sound.",
+   "lens": "固定",
+   "risk": "别在空镜里塞人物；声音可保留环境音。",
+   "cues": [
+    "空镜",
+    "没有人的房间",
+    "无人空景"
+   ],
+   "avoid": [
+    "对白",
+    "动作"
+   ]
+  }
+ ],
+ "emotions": [
+  {
+   "id": "emo-anger",
+   "kind": "acting",
+   "name": "愤怒",
+   "group": "情绪",
+   "scale": "",
+   "zh": "",
+   "risk": "",
+   "cues": [
+    "怒",
+    "愤慨",
+    "恼怒",
+    "咬牙",
+    "拍桌",
+    "质问",
+    "呵斥",
+    "火冒",
+    "摔在桌上",
+    "摔门",
+    "怒视"
+   ],
+   "avoid": [
+    "微笑着说",
+    "温柔"
+   ],
+   "en": "Render tension and controlled release as written at a readable moderate intensity; preserve movement and speech.",
+   "levels": {
+    "restrained": "Keep tension and controlled release as written, with restrained emphasis. Add no gesture or utterance.",
+    "medium": "Render tension and controlled release as written at a readable moderate intensity; preserve movement and speech.",
+    "expressive": "Give clear emphasis to tension and controlled release as written, only where supported; add no gesture, action or vocalization."
+   },
+   "tone4": {
+    "restrained": "压着火的冷；力度低而稳；音质紧、偏低；节奏慢、字字咬实",
+    "medium": "明显的怒；力度中高；音质硬；节奏加快、句尾下压",
+    "expressive": "爆发的怒；力度很强；音质劈裂；节奏急促、句间换气明显"
+   }
+  },
+  {
+   "id": "emo-sadness",
+   "kind": "acting",
+   "name": "悲伤",
+   "group": "情绪",
+   "scale": "",
+   "zh": "",
+   "risk": "",
+   "cues": [
+    "哭",
+    "泪水",
+    "流泪",
+    "悲伤",
+    "悲痛",
+    "伤心",
+    "哽咽",
+    "失去",
+    "离世",
+    "含泪",
+    "泪流满面",
+    "泪眼"
+   ],
+   "avoid": [
+    "大笑"
+   ],
+   "en": "Render loss of energy and gaze as written at a readable moderate intensity; preserve movement and speech.",
+   "levels": {
+    "restrained": "Keep loss of energy and gaze as written, with restrained emphasis. Add no gesture or utterance.",
+    "medium": "Render loss of energy and gaze as written at a readable moderate intensity; preserve movement and speech.",
+    "expressive": "Give clear emphasis to loss of energy and gaze as written, only where supported; add no gesture, action or vocalization."
+   },
+   "tone4": {
+    "restrained": "压住的哀；力度轻；音质沙哑发紧；节奏缓慢、句间停顿",
+    "medium": "清晰的悲；力度中等偏弱；音质带颤；节奏断续",
+    "expressive": "崩溃的悲；力度忽强忽弱；音质哭腔；节奏破碎、喘息打断"
+   }
+  },
+  {
+   "id": "emo-joy",
+   "kind": "acting",
+   "name": "喜悦",
+   "group": "情绪",
+   "scale": "",
+   "zh": "",
+   "risk": "",
+   "cues": [
+    "大笑",
+    "笑容",
+    "笑了笑",
+    "开心",
+    "高兴",
+    "欣喜",
+    "雀跃",
+    "惊喜",
+    "兴奋"
+   ],
+   "avoid": [
+    "沉默",
+    "哽咽"
+   ],
+   "en": "Render the already present positive expression and its timing as written at a readable moderate intensity; preserve movement and speech.",
+   "levels": {
+    "restrained": "Keep the already present positive expression and its timing as written, with restrained emphasis. Add no gesture or utterance.",
+    "medium": "Render the already present positive expression and its timing as written at a readable moderate intensity; preserve movement and speech.",
+    "expressive": "Give clear emphasis to the already present positive expression and its timing as written, only where supported; add no gesture, action or vocalization."
+   },
+   "tone4": {
+    "restrained": "含蓄的喜；力度轻；音质柔亮；节奏舒缓",
+    "medium": "明朗的喜；力度中等；音质明亮；节奏轻快",
+    "expressive": "狂喜；力度强；音质高亢带笑声；节奏跳跃、句子抢着出口"
+   }
+  },
+  {
+   "id": "emo-fear",
+   "kind": "acting",
+   "name": "恐惧",
+   "group": "情绪",
+   "scale": "",
+   "zh": "",
+   "risk": "",
+   "cues": [
+    "害怕",
+    "惧怕",
+    "恐惧",
+    "吓得",
+    "吓到",
+    "颤抖",
+    "惊恐",
+    "后退",
+    "惊慌",
+    "不敢"
+   ],
+   "avoid": [
+    "从容"
+   ],
+   "en": "Render the existing protective reaction and attention to the threat as written at a readable moderate intensity; preserve movement and speech.",
+   "levels": {
+    "restrained": "Keep the existing protective reaction and attention to the threat as written, with restrained emphasis. Add no gesture or utterance.",
+    "medium": "Render the existing protective reaction and attention to the threat as written at a readable moderate intensity; preserve movement and speech.",
+    "expressive": "Give clear emphasis to the existing protective reaction and attention to the threat as written, only where supported; add no gesture, action or vocalization."
+   },
+   "tone4": {
+    "restrained": "压低的怕；力度轻；音质发干发紧；节奏小心、带停顿",
+    "medium": "明显的怕；力度中；音质发颤；节奏急促",
+    "expressive": "惊恐；力度忽高；音质尖利或失声；节奏破碎、倒吸气"
+   }
+  },
+  {
+   "id": "emo-surprise",
+   "kind": "acting",
+   "name": "惊讶",
+   "group": "情绪",
+   "scale": "",
+   "zh": "",
+   "risk": "",
+   "cues": [
+    "惊讶",
+    "愣住",
+    "没想到",
+    "竟然",
+    "错愕",
+    "难以置信",
+    "瞪大"
+   ],
+   "avoid": [
+    "早已知道"
+   ],
+   "en": "Render the onset of the established reaction as written at a readable moderate intensity; preserve movement and speech.",
+   "levels": {
+    "restrained": "Keep the onset of the established reaction as written, with restrained emphasis. Add no gesture or utterance.",
+    "medium": "Render the onset of the established reaction as written at a readable moderate intensity; preserve movement and speech.",
+    "expressive": "Give clear emphasis to the onset of the established reaction as written, only where supported; add no gesture, action or vocalization."
+   },
+   "tone4": {
+    "restrained": "克制的惊；力度轻；音质平；节奏一顿后才开口",
+    "medium": "明显的惊；力度中；音质扬起；节奏短促",
+    "expressive": "大惊；力度强；音质拔高；节奏抢拍、重复半句"
+   }
+  },
+  {
+   "id": "emo-disgust",
+   "kind": "acting",
+   "name": "厌恶",
+   "group": "情绪",
+   "scale": "",
+   "zh": "",
+   "risk": "",
+   "cues": [
+    "厌恶",
+    "恶心",
+    "嫌弃",
+    "皱眉",
+    "不屑",
+    "受不了",
+    "鄙视"
+   ],
+   "avoid": [
+    "喜欢"
+   ],
+   "en": "Render existing facial tension and withdrawal as written at a readable moderate intensity; preserve movement and speech.",
+   "levels": {
+    "restrained": "Keep existing facial tension and withdrawal as written, with restrained emphasis. Add no gesture or utterance.",
+    "medium": "Render existing facial tension and withdrawal as written at a readable moderate intensity; preserve movement and speech.",
+    "expressive": "Give clear emphasis to existing facial tension and withdrawal as written, only where supported; add no gesture, action or vocalization."
+   },
+   "tone4": {
+    "restrained": "淡淡的嫌；力度轻；音质平冷；节奏慢、拖长字音",
+    "medium": "明显的厌；力度中；音质挑起；节奏短促",
+    "expressive": "强烈的厌；力度强；音质尖锐；节奏爆破式"
+   }
+  },
+  {
+   "id": "emo-contempt",
+   "kind": "acting",
+   "name": "轻蔑",
+   "group": "情绪",
+   "scale": "",
+   "zh": "",
+   "risk": "",
+   "cues": [
+    "冷笑",
+    "嘲讽",
+    "不屑一顾",
+    "轻蔑",
+    "讥讽",
+    "冷哼",
+    "蔑视",
+    "冷冷地",
+    "冷眼",
+    "不以为然"
+   ],
+   "avoid": [
+    "敬佩"
+   ],
+   "en": "Render the established gaze or mouth expression as written at a readable moderate intensity; preserve movement and speech.",
+   "levels": {
+    "restrained": "Keep the established gaze or mouth expression as written, with restrained emphasis. Add no gesture or utterance.",
+    "medium": "Render the established gaze or mouth expression as written at a readable moderate intensity; preserve movement and speech.",
+    "expressive": "Give clear emphasis to the established gaze or mouth expression as written, only where supported; add no gesture, action or vocalization."
+   },
+   "tone4": {
+    "restrained": "淡的轻蔑；力度轻；音质平稳带凉；节奏慢",
+    "medium": "冷嘲；力度中；音质上扬后下压；节奏拖长句尾",
+    "expressive": "放肆的嘲弄；力度强；音质讥诮带笑；节奏夸张停顿"
+   }
+  },
+  {
+   "id": "emo-guilt",
+   "kind": "acting",
+   "name": "愧疚",
+   "group": "情绪",
+   "scale": "",
+   "zh": "",
+   "risk": "",
+   "cues": [
+    "愧疚",
+    "自责",
+    "对不起",
+    "后悔",
+    "亏欠",
+    "内疚",
+    "歉意"
+   ],
+   "avoid": [
+    "理直气壮"
+   ],
+   "en": "Render the existing hesitation and attention to the affected person as written at a readable moderate intensity; preserve movement and speech.",
+   "levels": {
+    "restrained": "Keep the existing hesitation and attention to the affected person as written, with restrained emphasis. Add no gesture or utterance.",
+    "medium": "Render the existing hesitation and attention to the affected person as written at a readable moderate intensity; preserve movement and speech.",
+    "expressive": "Give clear emphasis to the existing hesitation and attention to the affected person as written, only where supported; add no gesture, action or vocalization."
+   },
+   "tone4": {
+    "restrained": "压着的愧；力度轻；音质低、带哑；节奏迟疑",
+    "medium": "明显的愧；力度弱；音质发虚；节奏断续",
+    "expressive": "崩溃的愧；力度弱到失声；音质哽；节奏碎"
+   }
+  },
+  {
+   "id": "emo-shame",
+   "kind": "acting",
+   "name": "羞耻",
+   "group": "情绪",
+   "scale": "",
+   "zh": "",
+   "risk": "",
+   "cues": [
+    "羞耻",
+    "羞愧",
+    "脸红",
+    "尴尬",
+    "难堪",
+    "无地自容",
+    "窘迫"
+   ],
+   "avoid": [
+    "自豪"
+   ],
+   "en": "Render existing gaze and posture changes as written at a readable moderate intensity; preserve movement and speech.",
+   "levels": {
+    "restrained": "Keep existing gaze and posture changes as written, with restrained emphasis. Add no gesture or utterance.",
+    "medium": "Render existing gaze and posture changes as written at a readable moderate intensity; preserve movement and speech.",
+    "expressive": "Give clear emphasis to existing gaze and posture changes as written, only where supported; add no gesture, action or vocalization."
+   },
+   "tone4": {
+    "restrained": "压住的窘；力度轻；音质略干；节奏迟疑",
+    "medium": "明显的窘；力度弱；音质发虚；节奏结巴",
+    "expressive": "羞极；力度弱；音质颤；节奏支吾"
+   }
+  },
+  {
+   "id": "emo-jealousy",
+   "kind": "acting",
+   "name": "嫉妒",
+   "group": "情绪",
+   "scale": "",
+   "zh": "",
+   "risk": "",
+   "cues": [
+    "嫉妒",
+    "吃醋",
+    "酸溜溜",
+    "羡慕",
+    "眼红",
+    "凭什么"
+   ],
+   "avoid": [
+    "祝福"
+   ],
+   "en": "Render attention between the already established subjects as written at a readable moderate intensity; preserve movement and speech.",
+   "levels": {
+    "restrained": "Keep attention between the already established subjects as written, with restrained emphasis. Add no gesture or utterance.",
+    "medium": "Render attention between the already established subjects as written at a readable moderate intensity; preserve movement and speech.",
+    "expressive": "Give clear emphasis to attention between the already established subjects as written, only where supported; add no gesture, action or vocalization."
+   },
+   "tone4": {
+    "restrained": "表面平静底下酸；力度轻；音质克制带刺；节奏略快",
+    "medium": "明显的酸；力度中；音质尖；节奏短促",
+    "expressive": "外露的妒；力度强；音质刻薄；节奏急"
+   }
+  },
+  {
+   "id": "emo-anxiety",
+   "kind": "acting",
+   "name": "焦虑",
+   "group": "情绪",
+   "scale": "",
+   "zh": "",
+   "risk": "",
+   "cues": [
+    "焦虑",
+    "担心",
+    "不安",
+    "坐立不安",
+    "紧张",
+    "忐忑",
+    "焦急"
+   ],
+   "avoid": [
+    "淡定"
+   ],
+   "en": "Render existing nervous motion and breath as written at a readable moderate intensity; preserve movement and speech.",
+   "levels": {
+    "restrained": "Keep existing nervous motion and breath as written, with restrained emphasis. Add no gesture or utterance.",
+    "medium": "Render existing nervous motion and breath as written at a readable moderate intensity; preserve movement and speech.",
+    "expressive": "Give clear emphasis to existing nervous motion and breath as written, only where supported; add no gesture, action or vocalization."
+   },
+   "tone4": {
+    "restrained": "压着的急；力度轻；音质略紧；节奏略快",
+    "medium": "明显的焦；力度中；音质绷；节奏急",
+    "expressive": "失控的焦；力度忽高；音质发抖；节奏抢话"
+   }
+  },
+  {
+   "id": "emo-calm",
+   "kind": "acting",
+   "name": "平静",
+   "group": "情绪",
+   "scale": "",
+   "zh": "",
+   "risk": "",
+   "cues": [
+    "平静",
+    "从容",
+    "镇定",
+    "不慌",
+    "沉着",
+    "淡然"
+   ],
+   "avoid": [
+    "崩溃",
+    "怒吼"
+   ],
+   "en": "Render the established relaxed posture or rhythm as written at a readable moderate intensity; preserve movement and speech.",
+   "levels": {
+    "restrained": "Keep the established relaxed posture or rhythm as written, with restrained emphasis. Add no gesture or utterance.",
+    "medium": "Render the established relaxed posture or rhythm as written at a readable moderate intensity; preserve movement and speech.",
+    "expressive": "Give clear emphasis to the established relaxed posture or rhythm as written, only where supported; add no gesture, action or vocalization."
+   },
+   "tone4": {
+    "restrained": "极稳；力度轻；音质平；节奏慢匀",
+    "medium": "从容；力度中；音质温平；节奏稳",
+    "expressive": "淡定到近乎笑；力度轻；音质松；节奏悠"
+   }
+  },
+  {
+   "id": "emo-determination",
+   "kind": "acting",
+   "name": "坚定",
+   "group": "情绪",
+   "scale": "",
+   "zh": "",
+   "risk": "",
+   "cues": [
+    "决心",
+    "坚定",
+    "下定",
+    "发誓",
+    "绝不",
+    "咬牙",
+    "决意"
+   ],
+   "avoid": [
+    "犹豫"
+   ],
+   "en": "Render the clarity of the existing gaze and purposeful action as written at a readable moderate intensity; preserve movement and speech.",
+   "levels": {
+    "restrained": "Keep the clarity of the existing gaze and purposeful action as written, with restrained emphasis. Add no gesture or utterance.",
+    "medium": "Render the clarity of the existing gaze and purposeful action as written at a readable moderate intensity; preserve movement and speech.",
+    "expressive": "Give clear emphasis to the clarity of the existing gaze and purposeful action as written, only where supported; add no gesture, action or vocalization."
+   },
+   "tone4": {
+    "restrained": "稳的决意；力度中低；音质沉；节奏慢、字字清",
+    "medium": "明确的决；力度中；音质结实；节奏稳",
+    "expressive": "誓死的决；力度强；音质洪亮；节奏有力、句尾下沉"
+   }
+  },
+  {
+   "id": "emo-hesitation",
+   "kind": "acting",
+   "name": "犹豫",
+   "group": "情绪",
+   "scale": "",
+   "zh": "",
+   "risk": "",
+   "cues": [
+    "犹豫",
+    "迟疑",
+    "踌躇",
+    "纠结",
+    "欲言又止",
+    "拿不定"
+   ],
+   "avoid": [
+    "果断"
+   ],
+   "en": "Render the duration of the existing pause or unfinished movement as written at a readable moderate intensity; preserve movement and speech.",
+   "levels": {
+    "restrained": "Keep the duration of the existing pause or unfinished movement as written, with restrained emphasis. Add no gesture or utterance.",
+    "medium": "Render the duration of the existing pause or unfinished movement as written at a readable moderate intensity; preserve movement and speech.",
+    "expressive": "Give clear emphasis to the duration of the existing pause or unfinished movement as written, only where supported; add no gesture, action or vocalization."
+   },
+   "tone4": {
+    "restrained": "迟疑的轻；力度轻；音质略虚；节奏断续",
+    "medium": "明显犹豫；力度弱；音质不稳；节奏停停顿顿",
+    "expressive": "纠结；力度忽强忽弱；音质起伏；节奏反复"
+   }
+  },
+  {
+   "id": "emo-tenderness",
+   "kind": "acting",
+   "name": "温柔",
+   "group": "情绪",
+   "scale": "",
+   "zh": "",
+   "risk": "",
+   "cues": [
+    "温柔",
+    "轻抚",
+    "柔声",
+    "安慰",
+    "心疼",
+    "呵护",
+    "爱怜"
+   ],
+   "avoid": [
+    "发怒",
+    "怒吼",
+    "怒意"
+   ],
+   "en": "Render the established gentle expression or interaction as written at a readable moderate intensity; preserve movement and speech.",
+   "levels": {
+    "restrained": "Keep the established gentle expression or interaction as written, with restrained emphasis. Add no gesture or utterance.",
+    "medium": "Render the established gentle expression or interaction as written at a readable moderate intensity; preserve movement and speech.",
+    "expressive": "Give clear emphasis to the established gentle expression or interaction as written, only where supported; add no gesture, action or vocalization."
+   },
+   "tone4": {
+    "restrained": "淡淡的柔；力度轻；音质温润；节奏缓",
+    "medium": "明显的柔；力度轻；音质暖；节奏舒缓",
+    "expressive": "满溢的柔；力度极轻；音质气声；节奏极慢"
+   }
+  },
+  {
+   "id": "emo-longing",
+   "kind": "acting",
+   "name": "思念",
+   "group": "情绪",
+   "scale": "",
+   "zh": "",
+   "risk": "",
+   "cues": [
+    "思念",
+    "想念",
+    "怀念",
+    "回忆",
+    "旧照",
+    "惦记",
+    "牵挂"
+   ],
+   "avoid": [
+    "兴奋"
+   ],
+   "en": "Render existing gaze and attention to its established target as written at a readable moderate intensity; preserve movement and speech.",
+   "levels": {
+    "restrained": "Keep existing gaze and attention to its established target as written, with restrained emphasis. Add no gesture or utterance.",
+    "medium": "Render existing gaze and attention to its established target as written at a readable moderate intensity; preserve movement and speech.",
+    "expressive": "Give clear emphasis to existing gaze and attention to its established target as written, only where supported; add no gesture, action or vocalization."
+   },
+   "tone4": {
+    "restrained": "淡淡的念；力度轻；音质温；节奏慢、带停",
+    "medium": "明显的念；力度轻；音质柔；节奏缓",
+    "expressive": "浓烈的念；力度弱；音质带哽；节奏断续"
+   }
+  },
+  {
+   "id": "emo-pride",
+   "kind": "acting",
+   "name": "自豪",
+   "group": "情绪",
+   "scale": "",
+   "zh": "",
+   "risk": "",
+   "cues": [
+    "自豪",
+    "骄傲",
+    "得意",
+    "荣耀",
+    "扬眉",
+    "自信满满"
+   ],
+   "avoid": [
+    "自卑"
+   ],
+   "en": "Render existing carriage and expression as written at a readable moderate intensity; preserve movement and speech.",
+   "levels": {
+    "restrained": "Keep existing carriage and expression as written, with restrained emphasis. Add no gesture or utterance.",
+    "medium": "Render existing carriage and expression as written at a readable moderate intensity; preserve movement and speech.",
+    "expressive": "Give clear emphasis to existing carriage and expression as written, only where supported; add no gesture, action or vocalization."
+   },
+   "tone4": {
+    "restrained": "含蓄的傲；力度中低；音质稳；节奏慢",
+    "medium": "明显的自豪；力度中；音质亮；节奏稳",
+    "expressive": "昂扬；力度强；音质洪亮；节奏有力"
+   }
+  },
+  {
+   "id": "emo-despair",
+   "kind": "acting",
+   "name": "绝望",
+   "group": "情绪",
+   "scale": "",
+   "zh": "",
+   "risk": "",
+   "cues": [
+    "绝望",
+    "崩溃",
+    "没有希望",
+    "认命",
+    "放弃",
+    "万念俱灰"
+   ],
+   "avoid": [
+    "希望"
+   ],
+   "en": "Render the existing change of energy and posture as written at a readable moderate intensity; preserve movement and speech.",
+   "levels": {
+    "restrained": "Keep the existing change of energy and posture as written, with restrained emphasis. Add no gesture or utterance.",
+    "medium": "Render the existing change of energy and posture as written at a readable moderate intensity; preserve movement and speech.",
+    "expressive": "Give clear emphasis to the existing change of energy and posture as written, only where supported; add no gesture, action or vocalization."
+   },
+   "tone4": {
+    "restrained": "空洞；力度很轻；音质平且哑；节奏极慢",
+    "medium": "灰暗；力度弱；音质沙；节奏拖沓",
+    "expressive": "崩塌；力度忽强；音质撕裂；节奏破碎"
+   }
+  },
+  {
+   "id": "emo-hope",
+   "kind": "acting",
+   "name": "希望",
+   "group": "情绪",
+   "scale": "",
+   "zh": "",
+   "risk": "",
+   "cues": [
+    "希望",
+    "曙光",
+    "有救"
+   ],
+   "avoid": [
+    "绝望"
+   ],
+   "en": "Render the visible change in attention or expression as written at a readable moderate intensity; preserve movement and speech.",
+   "levels": {
+    "restrained": "Keep the visible change in attention or expression as written, with restrained emphasis. Add no gesture or utterance.",
+    "medium": "Render the visible change in attention or expression as written at a readable moderate intensity; preserve movement and speech.",
+    "expressive": "Give clear emphasis to the visible change in attention or expression as written, only where supported; add no gesture, action or vocalization."
+   },
+   "tone4": {
+    "restrained": "小心的盼；力度轻；音质略亮；节奏稍快",
+    "medium": "明显的盼；力度中；音质明；节奏上扬",
+    "expressive": "涌上的喜；力度强；音质亮；节奏跳跃"
+   }
+  },
+  {
+   "id": "emo-suspicion",
+   "kind": "acting",
+   "name": "怀疑",
+   "group": "情绪",
+   "scale": "",
+   "zh": "",
+   "risk": "",
+   "cues": [
+    "怀疑",
+    "狐疑",
+    "不信",
+    "审视",
+    "起疑",
+    "可疑",
+    "试探"
+   ],
+   "avoid": [
+    "深信"
+   ],
+   "en": "Render existing shifts of gaze and scrutiny as written at a readable moderate intensity; preserve movement and speech.",
+   "levels": {
+    "restrained": "Keep existing shifts of gaze and scrutiny as written, with restrained emphasis. Add no gesture or utterance.",
+    "medium": "Render existing shifts of gaze and scrutiny as written at a readable moderate intensity; preserve movement and speech.",
+    "expressive": "Give clear emphasis to existing shifts of gaze and scrutiny as written, only where supported; add no gesture, action or vocalization."
+   },
+   "tone4": {
+    "restrained": "压住的疑；力度轻；音质平；节奏慢、带试探停顿",
+    "medium": "明显的疑；力度中；音质上挑；节奏紧凑",
+    "expressive": "逼问；力度强；音质锐；节奏连珠"
+   }
+  },
+  {
+   "id": "emo-resignation",
+   "kind": "acting",
+   "name": "无奈",
+   "group": "情绪",
+   "scale": "",
+   "zh": "",
+   "risk": "",
+   "cues": [
+    "无奈",
+    "苦笑",
+    "叹气",
+    "摇头",
+    "算了",
+    "没办法",
+    "认了"
+   ],
+   "avoid": [
+    "斗志"
+   ],
+   "en": "Render the established settling of motion as written at a readable moderate intensity; preserve movement and speech.",
+   "levels": {
+    "restrained": "Keep the established settling of motion as written, with restrained emphasis. Add no gesture or utterance.",
+    "medium": "Render the established settling of motion as written at a readable moderate intensity; preserve movement and speech.",
+    "expressive": "Give clear emphasis to the established settling of motion as written, only where supported; add no gesture, action or vocalization."
+   },
+   "tone4": {
+    "restrained": "淡淡的无奈；力度轻；音质平；节奏慢",
+    "medium": "苦笑；力度轻；音质略哑；节奏叹着说",
+    "expressive": "自嘲；力度弱；音质空；节奏拖长"
+   }
+  },
+  {
+   "id": "emo-shock",
+   "kind": "acting",
+   "name": "震惊",
+   "group": "情绪",
+   "scale": "",
+   "zh": "",
+   "risk": "",
+   "cues": [
+    "震惊",
+    "呆住",
+    "僵住",
+    "不可能",
+    "晴天霹雳",
+    "难以接受",
+    "脑中一片空白"
+   ],
+   "avoid": [
+    "早有预料"
+   ],
+   "en": "Render the interruption already visible in the action as written at a readable moderate intensity; preserve movement and speech.",
+   "levels": {
+    "restrained": "Keep the interruption already visible in the action as written, with restrained emphasis. Add no gesture or utterance.",
+    "medium": "Render the interruption already visible in the action as written at a readable moderate intensity; preserve movement and speech.",
+    "expressive": "Give clear emphasis to the interruption already visible in the action as written, only where supported; add no gesture, action or vocalization."
+   },
+   "tone4": {
+    "restrained": "愣住后才开口；力度轻；音质平；节奏滞后",
+    "medium": "失声；力度弱；音质发虚；节奏停顿后短句",
+    "expressive": "震撼；力度忽弱；音质哑；节奏破碎"
+   }
+  },
+  {
+   "id": "emo-embarrassed-affection",
+   "kind": "acting",
+   "name": "害羞心动",
+   "group": "情绪",
+   "scale": "",
+   "zh": "",
+   "risk": "",
+   "cues": [
+    "心动",
+    "脸红",
+    "害羞",
+    "偷看",
+    "不敢看",
+    "紧张地",
+    "怦然"
+   ],
+   "avoid": [
+    "冷漠"
+   ],
+   "en": "Render the contrast between the established affection and embarrassment as written at a readable moderate intensity; preserve movement and speech.",
+   "levels": {
+    "restrained": "Keep the contrast between the established affection and embarrassment as written, with restrained emphasis. Add no gesture or utterance.",
+    "medium": "Render the contrast between the established affection and embarrassment as written at a readable moderate intensity; preserve movement and speech.",
+    "expressive": "Give clear emphasis to the contrast between the established affection and embarrassment as written, only where supported; add no gesture, action or vocalization."
+   },
+   "tone4": {
+    "restrained": "藏着的羞；力度轻；音质软；节奏略慢",
+    "medium": "明显的羞；力度轻；音质软糯；节奏结巴一点",
+    "expressive": "羞极；力度弱；音质带笑；节奏支吾"
+   }
+  },
+  {
+   "id": "emo-grief-composed",
+   "kind": "acting",
+   "name": "强忍悲痛",
+   "group": "情绪",
+   "scale": "",
+   "zh": "",
+   "risk": "",
+   "cues": [
+    "强忍",
+    "忍住",
+    "不能哭",
+    "故作坚强",
+    "硬撑",
+    "装作没事",
+    "强忍泪水",
+    "忍着泪",
+    "眼眶红",
+    "含着泪"
+   ],
+   "avoid": [
+    "放声大哭"
+   ],
+   "en": "Render the established restraint within grief as written at a readable moderate intensity; preserve movement and speech.",
+   "levels": {
+    "restrained": "Keep the established restraint within grief as written, with restrained emphasis. Add no gesture or utterance.",
+    "medium": "Render the established restraint within grief as written at a readable moderate intensity; preserve movement and speech.",
+    "expressive": "Give clear emphasis to the established restraint within grief as written, only where supported; add no gesture, action or vocalization."
+   },
+   "tone4": {
+    "restrained": "硬撑的稳；力度低；音质绷紧；节奏刻意平",
+    "medium": "将裂未裂；力度中低；音质微颤；节奏偶尔卡住",
+    "expressive": "撑不住；力度忽弱；音质哽；节奏断"
+   }
+  },
+  {
+   "id": "emo-hesitate-to-speak",
+   "kind": "acting",
+   "name": "欲言又止 · 没说出口",
+   "group": "情绪",
+   "scale": "",
+   "zh": "",
+   "risk": "",
+   "cues": [
+    "欲言又止",
+    "话到嘴边又咽回去",
+    "张了张嘴没说",
+    "想开口又闭上嘴"
+   ],
+   "avoid": [],
+   "en": "Render the existing unfinished speech movement or silence as written at a readable moderate intensity; preserve movement and speech.",
+   "levels": {
+    "restrained": "Keep the existing unfinished speech movement or silence as written, with restrained emphasis. Add no gesture or utterance.",
+    "medium": "Render the existing unfinished speech movement or silence as written at a readable moderate intensity; preserve movement and speech.",
+    "expressive": "Give clear emphasis to the existing unfinished speech movement or silence as written, only where supported; add no gesture, action or vocalization."
+   },
+   "tone4": {
+    "restrained": "犹豫；力度轻；音质平；起音前短停",
+    "medium": "未决；力度中；音质稍紧；起音前有停顿",
+    "expressive": "难以启齿；力度先弱；音质紧；起音前明显停顿"
+   }
+  },
+  {
+   "id": "emo-mask-discomfort",
+   "kind": "acting",
+   "name": "表面镇定 · 掩住不安",
+   "group": "情绪",
+   "scale": "",
+   "zh": "",
+   "risk": "",
+   "cues": [
+    "佯装镇定",
+    "装作若无其事",
+    "故作轻松",
+    "勉强维持笑容"
+   ],
+   "avoid": [],
+   "en": "Render the contrast between outward composure and visible discomfort as written at a readable moderate intensity; preserve movement and speech.",
+   "levels": {
+    "restrained": "Keep the contrast between outward composure and visible discomfort as written, with restrained emphasis. Add no gesture or utterance.",
+    "medium": "Render the contrast between outward composure and visible discomfort as written at a readable moderate intensity; preserve movement and speech.",
+    "expressive": "Give clear emphasis to the contrast between outward composure and visible discomfort as written, only where supported; add no gesture, action or vocalization."
+   },
+   "tone4": {
+    "restrained": "掩住不安；力度轻；音质平；句间短停",
+    "medium": "故作从容；力度中；音质平；词尾略收",
+    "expressive": "强作从容；力度先紧后稳；音质稍涩；起音迟一拍"
+   }
+  },
+  {
+   "id": "emo-guard-softens",
+   "kind": "acting",
+   "name": "戒备松动 · 从僵到缓",
+   "group": "情绪",
+   "scale": "",
+   "zh": "",
+   "risk": "",
+   "cues": [
+    "戒备终于松动",
+    "放下了戒备",
+    "卸下心防",
+    "紧绷的神情松开"
+   ],
+   "avoid": [],
+   "en": "Render the established transition from alertness to ease as written at a readable moderate intensity; preserve movement and speech.",
+   "levels": {
+    "restrained": "Keep the established transition from alertness to ease as written, with restrained emphasis. Add no gesture or utterance.",
+    "medium": "Render the established transition from alertness to ease as written at a readable moderate intensity; preserve movement and speech.",
+    "expressive": "Give clear emphasis to the established transition from alertness to ease as written, only where supported; add no gesture, action or vocalization."
+   },
+   "tone4": {
+    "restrained": "稍放松；力度平；音质柔；节奏略慢",
+    "medium": "释然；力度由紧转缓；音质平；句尾舒展",
+    "expressive": "终于放松；力度由强转弱；音质由紧转松；句尾放松"
+   }
+  },
+  {
+   "id": "emo-awe",
+   "kind": "acting",
+   "name": "敬畏惊叹",
+   "group": "情绪",
+   "scale": "",
+   "zh": "",
+   "risk": "",
+   "cues": [
+    "敬畏",
+    "叹为观止",
+    "震撼地看着",
+    "肃然起敬",
+    "仰望着",
+    "壮观",
+    "目瞪口呆地望着"
+   ],
+   "avoid": [
+    "不屑"
+   ],
+   "en": "Render the existing gaze toward the established object as written at a readable moderate intensity; preserve movement and speech.",
+   "levels": {
+    "restrained": "Keep the existing gaze toward the established object as written, with restrained emphasis. Add no gesture or utterance.",
+    "medium": "Render the existing gaze toward the established object as written at a readable moderate intensity; preserve movement and speech.",
+    "expressive": "Give clear emphasis to the existing gaze toward the established object as written, only where supported; add no gesture, action or vocalization."
+   },
+   "tone4": {
+    "restrained": "屏息的敬；力度极轻；音质低而稳；节奏极慢、字间停顿",
+    "medium": "惊叹；力度轻；音质带气声；节奏缓慢、句子被呼吸打断",
+    "expressive": "震撼；力度忽高忽低；音质发颤；节奏断续、抢不上话"
+   }
+  },
+  {
+   "id": "emo-nostalgia",
+   "kind": "acting",
+   "name": "怀旧缅怀",
+   "group": "情绪",
+   "scale": "",
+   "zh": "",
+   "risk": "",
+   "cues": [
+    "怀旧",
+    "旧时光",
+    "那些年",
+    "物是人非",
+    "重游故地",
+    "老照片",
+    "往日"
+   ],
+   "avoid": [
+    "兴奋"
+   ],
+   "en": "Render the established attention or expression toward the remembered subject as written at a readable moderate intensity; preserve movement and speech.",
+   "levels": {
+    "restrained": "Keep the established attention or expression toward the remembered subject as written, with restrained emphasis. Add no gesture or utterance.",
+    "medium": "Render the established attention or expression toward the remembered subject as written at a readable moderate intensity; preserve movement and speech.",
+    "expressive": "Give clear emphasis to the established attention or expression toward the remembered subject as written, only where supported; add no gesture, action or vocalization."
+   },
+   "tone4": {
+    "restrained": "淡淡的念；力度轻；音质温；节奏缓慢",
+    "medium": "温柔的怀；力度轻；音质柔哑；节奏随回忆放慢",
+    "expressive": "酸甜的怀；力度轻到发哽；音质带笑带泪；节奏起伏"
+   }
+  },
+  {
+   "id": "emo-relief",
+   "kind": "acting",
+   "name": "如释重负",
+   "group": "情绪",
+   "scale": "",
+   "zh": "",
+   "risk": "",
+   "cues": [
+    "松了一口气",
+    "如释重负",
+    "终于放下",
+    "没事了",
+    "谢天谢地",
+    "虚惊一场"
+   ],
+   "avoid": [
+    "紧张地"
+   ],
+   "en": "Render the visible easing already written as written at a readable moderate intensity; preserve movement and speech.",
+   "levels": {
+    "restrained": "Keep the visible easing already written as written, with restrained emphasis. Add no gesture or utterance.",
+    "medium": "Render the visible easing already written as written at a readable moderate intensity; preserve movement and speech.",
+    "expressive": "Give clear emphasis to the visible easing already written as written, only where supported; add no gesture, action or vocalization."
+   },
+   "tone4": {
+    "restrained": "轻叹的松；力度轻；音质软；节奏放慢",
+    "medium": "释然；力度中低；音质略哑；节奏拖长",
+    "expressive": "又哭又笑；力度忽高；音质颤；节奏破碎"
+   }
+  },
+  {
+   "id": "emo-disappointment",
+   "kind": "acting",
+   "name": "失望",
+   "group": "情绪",
+   "scale": "",
+   "zh": "",
+   "risk": "",
+   "cues": [
+    "失望",
+    "希望落空",
+    "白高兴",
+    "辜负",
+    "大失所望",
+    "不过如此"
+   ],
+   "avoid": [
+    "满意"
+   ],
+   "en": "Render the existing decline in expectation or energy as written at a readable moderate intensity; preserve movement and speech.",
+   "levels": {
+    "restrained": "Keep the existing decline in expectation or energy as written, with restrained emphasis. Add no gesture or utterance.",
+    "medium": "Render the existing decline in expectation or energy as written at a readable moderate intensity; preserve movement and speech.",
+    "expressive": "Give clear emphasis to the existing decline in expectation or energy as written, only where supported; add no gesture, action or vocalization."
+   },
+   "tone4": {
+    "restrained": "平静的失望；力度轻；音质平淡；节奏放慢",
+    "medium": "明显失落；力度弱；音质低；节奏拖",
+    "expressive": "受伤；力度忽弱；音质带哑；节奏断续"
+   }
+  },
+  {
+   "id": "emo-boredom",
+   "kind": "acting",
+   "name": "无聊厌倦",
+   "group": "情绪",
+   "scale": "",
+   "zh": "",
+   "risk": "",
+   "cues": [
+    "无聊",
+    "百无聊赖",
+    "打哈欠",
+    "心不在焉",
+    "敷衍",
+    "兴味索然"
+   ],
+   "avoid": [
+    "专注"
+   ],
+   "en": "Render the established attention and tempo as written at a readable moderate intensity; preserve movement and speech.",
+   "levels": {
+    "restrained": "Keep the established attention and tempo as written, with restrained emphasis. Add no gesture or utterance.",
+    "medium": "Render the established attention and tempo as written at a readable moderate intensity; preserve movement and speech.",
+    "expressive": "Give clear emphasis to the established attention and tempo as written, only where supported; add no gesture, action or vocalization."
+   },
+   "tone4": {
+    "restrained": "懒的平；力度很轻；音质含混；节奏拖拉",
+    "medium": "敷衍；力度轻；音质无精打采；节奏拖沓",
+    "expressive": "夸张的厌倦；力度弱；音质拖腔；节奏极慢"
+   }
+  },
+  {
+   "id": "emo-curiosity",
+   "kind": "acting",
+   "name": "好奇",
+   "group": "情绪",
+   "scale": "",
+   "zh": "",
+   "risk": "",
+   "cues": [
+    "好奇",
+    "凑近看",
+    "探头",
+    "想知道",
+    "忍不住问",
+    "打量着",
+    "东张西望"
+   ],
+   "avoid": [
+    "漠不关心"
+   ],
+   "en": "Render the visible attention directed to the established object as written at a readable moderate intensity; preserve movement and speech.",
+   "levels": {
+    "restrained": "Keep the visible attention directed to the established object as written, with restrained emphasis. Add no gesture or utterance.",
+    "medium": "Render the visible attention directed to the established object as written at a readable moderate intensity; preserve movement and speech.",
+    "expressive": "Give clear emphasis to the visible attention directed to the established object as written, only where supported; add no gesture, action or vocalization."
+   },
+   "tone4": {
+    "restrained": "探询的轻；力度轻；音质平；节奏略慢带停",
+    "medium": "兴致；力度中；音质上扬；节奏轻快",
+    "expressive": "雀跃的好奇；力度强；音质明亮；节奏抢着问"
+   }
+  },
+  {
+   "id": "emo-vigilance",
+   "kind": "acting",
+   "name": "警觉戒备",
+   "group": "情绪",
+   "scale": "",
+   "zh": "",
+   "risk": "",
+   "cues": [
+    "警觉",
+    "戒备",
+    "提防",
+    "绷紧神经",
+    "环顾四周",
+    "屏息听",
+    "风吹草动"
+   ],
+   "avoid": [
+    "放松"
+   ],
+   "en": "Render the existing observation and bodily readiness as written at a readable moderate intensity; preserve movement and speech.",
+   "levels": {
+    "restrained": "Keep the existing observation and bodily readiness as written, with restrained emphasis. Add no gesture or utterance.",
+    "medium": "Render the existing observation and bodily readiness as written at a readable moderate intensity; preserve movement and speech.",
+    "expressive": "Give clear emphasis to the existing observation and bodily readiness as written, only where supported; add no gesture, action or vocalization."
+   },
+   "tone4": {
+    "restrained": "压低的警；力度很轻；音质紧；节奏短而稳",
+    "medium": "紧绷；力度轻；音质压低；节奏短促",
+    "expressive": "一触即发；力度忽强；音质尖锐；节奏急"
+   }
+  },
+  {
+   "id": "emo-admiration",
+   "kind": "acting",
+   "name": "钦佩信赖",
+   "group": "情绪",
+   "scale": "",
+   "zh": "",
+   "risk": "",
+   "cues": [
+    "钦佩",
+    "佩服",
+    "崇拜",
+    "信得过",
+    "敬重",
+    "心悦诚服",
+    "肃然起敬地看着"
+   ],
+   "avoid": [
+    "轻蔑"
+   ],
+   "en": "Render the existing attention toward its target as written at a readable moderate intensity; preserve movement and speech.",
+   "levels": {
+    "restrained": "Keep the existing attention toward its target as written, with restrained emphasis. Add no gesture or utterance.",
+    "medium": "Render the existing attention toward its target as written at a readable moderate intensity; preserve movement and speech.",
+    "expressive": "Give clear emphasis to the existing attention toward its target as written, only where supported; add no gesture, action or vocalization."
+   },
+   "tone4": {
+    "restrained": "敬重的稳；力度中低；音质平稳；节奏慢",
+    "medium": "真诚的敬；力度中；音质明亮；节奏平稳",
+    "expressive": "崇拜；力度强；音质带颤；节奏急切"
+   }
+  },
+  {
+   "id": "emo-loneliness",
+   "kind": "acting",
+   "name": "孤独",
+   "group": "情绪",
+   "scale": "",
+   "zh": "",
+   "risk": "",
+   "cues": [
+    "孤独",
+    "形单影只",
+    "独自一人",
+    "没有人陪",
+    "空荡荡的房间",
+    "寂寞",
+    "无人问津"
+   ],
+   "avoid": [
+    "热闹"
+   ],
+   "en": "Render the existing distance or isolated expression as written at a readable moderate intensity; preserve movement and speech.",
+   "levels": {
+    "restrained": "Keep the existing distance or isolated expression as written, with restrained emphasis. Add no gesture or utterance.",
+    "medium": "Render the existing distance or isolated expression as written at a readable moderate intensity; preserve movement and speech.",
+    "expressive": "Give clear emphasis to the existing distance or isolated expression as written, only where supported; add no gesture, action or vocalization."
+   },
+   "tone4": {
+    "restrained": "空的轻；力度很轻；音质平哑；节奏很慢",
+    "medium": "寂寞；力度轻；音质低；节奏缓、字间空",
+    "expressive": "孤苦；力度弱；音质哽；节奏断续"
+   }
+  },
+  {
+   "id": "emo-confusion",
+   "kind": "acting",
+   "name": "困惑",
+   "group": "情绪",
+   "scale": "",
+   "zh": "",
+   "risk": "",
+   "cues": [
+    "困惑",
+    "一头雾水",
+    "不明白",
+    "搞不懂",
+    "茫然",
+    "疑惑地看着",
+    "摸不着头脑"
+   ],
+   "avoid": [
+    "了然"
+   ],
+   "en": "Render the already visible uncertainty in expression or attention as written at a readable moderate intensity; preserve movement and speech.",
+   "levels": {
+    "restrained": "Keep the already visible uncertainty in expression or attention as written, with restrained emphasis. Add no gesture or utterance.",
+    "medium": "Render the already visible uncertainty in expression or attention as written at a readable moderate intensity; preserve movement and speech.",
+    "expressive": "Give clear emphasis to the already visible uncertainty in expression or attention as written, only where supported; add no gesture, action or vocalization."
+   },
+   "tone4": {
+    "restrained": "迟疑的问；力度轻；音质平；节奏慢",
+    "medium": "疑惑；力度中；音质上扬；节奏停顿",
+    "expressive": "懵；力度忽高；音质发飘；节奏结巴"
+   }
+  },
+  {
+   "id": "emo-panic",
+   "kind": "acting",
+   "name": "惊慌失措",
+   "group": "情绪",
+   "scale": "",
+   "zh": "",
+   "risk": "",
+   "cues": [
+    "惊慌",
+    "慌了神",
+    "手足无措",
+    "乱了阵脚",
+    "慌忙",
+    "六神无主",
+    "吓得发抖"
+   ],
+   "avoid": [
+    "从容"
+   ],
+   "en": "Render the existing urgent reaction, not additional frantic behavior as written at a readable moderate intensity; preserve movement and speech.",
+   "levels": {
+    "restrained": "Keep the existing urgent reaction, not additional frantic behavior as written, with restrained emphasis. Add no gesture or utterance.",
+    "medium": "Render the existing urgent reaction, not additional frantic behavior as written at a readable moderate intensity; preserve movement and speech.",
+    "expressive": "Give clear emphasis to the existing urgent reaction, not additional frantic behavior as written, only where supported; add no gesture, action or vocalization."
+   },
+   "tone4": {
+    "restrained": "强压的慌；力度轻；音质发紧；节奏略快",
+    "medium": "慌；力度中高；音质发抖；节奏急促",
+    "expressive": "失控；力度强；音质破裂；节奏连珠"
+   }
+  },
+  {
+   "id": "emo-amusement",
+   "kind": "acting",
+   "name": "忍俊不禁",
+   "group": "情绪",
+   "scale": "",
+   "zh": "",
+   "risk": "",
+   "cues": [
+    "忍俊不禁",
+    "差点笑出来",
+    "被逗笑",
+    "憋着笑",
+    "哭笑不得",
+    "莞尔",
+    "捧腹"
+   ],
+   "avoid": [
+    "严肃地宣布"
+   ],
+   "en": "Render the established humorous reaction as written at a readable moderate intensity; preserve movement and speech.",
+   "levels": {
+    "restrained": "Keep the established humorous reaction as written, with restrained emphasis. Add no gesture or utterance.",
+    "medium": "Render the established humorous reaction as written at a readable moderate intensity; preserve movement and speech.",
+    "expressive": "Give clear emphasis to the established humorous reaction as written, only where supported; add no gesture, action or vocalization."
+   },
+   "tone4": {
+    "restrained": "憋着的笑；力度轻；音质带笑意；节奏被打断",
+    "medium": "忍笑；力度中；音质上扬；节奏跳",
+    "expressive": "大笑；力度强；音质洪亮；节奏喘不过气"
+   }
+  },
+  {
+   "id": "emo-smug",
+   "kind": "acting",
+   "name": "得意",
+   "group": "情绪",
+   "scale": "",
+   "zh": "",
+   "risk": "",
+   "cues": [
+    "得意",
+    "洋洋得意",
+    "志得意满",
+    "沾沾自喜",
+    "邪魅一笑",
+    "嘚瑟",
+    "自鸣得意"
+   ],
+   "avoid": [
+    "谦虚"
+   ],
+   "en": "Render the already visible self-satisfaction as written at a readable moderate intensity; preserve movement and speech.",
+   "levels": {
+    "restrained": "Keep the already visible self-satisfaction as written, with restrained emphasis. Add no gesture or utterance.",
+    "medium": "Render the already visible self-satisfaction as written at a readable moderate intensity; preserve movement and speech.",
+    "expressive": "Give clear emphasis to the already visible self-satisfaction as written, only where supported; add no gesture, action or vocalization."
+   },
+   "tone4": {
+    "restrained": "含着笑的得意；力度轻；音质平带挑；节奏慢",
+    "medium": "明显得意；力度中；音质上扬；节奏慢条斯理",
+    "expressive": "嘚瑟；力度强；音质洪亮；节奏夸张"
+   }
+  },
+  {
+   "id": "emo-exhaustion",
+   "kind": "acting",
+   "name": "精疲力竭",
+   "group": "情绪",
+   "scale": "",
+   "zh": "",
+   "risk": "",
+   "cues": [
+    "精疲力竭",
+    "筋疲力尽",
+    "累瘫",
+    "撑不住了",
+    "眼皮打架",
+    "连轴转",
+    "体力透支"
+   ],
+   "avoid": [
+    "精神饱满"
+   ],
+   "en": "Render existing posture, movement or tempo suggesting fatigue as written at a readable moderate intensity; preserve movement and speech.",
+   "levels": {
+    "restrained": "Keep existing posture, movement or tempo suggesting fatigue as written, with restrained emphasis. Add no gesture or utterance.",
+    "medium": "Render existing posture, movement or tempo suggesting fatigue as written at a readable moderate intensity; preserve movement and speech.",
+    "expressive": "Give clear emphasis to existing posture, movement or tempo suggesting fatigue as written, only where supported; add no gesture, action or vocalization."
+   },
+   "tone4": {
+    "restrained": "疲惫的轻；力度很轻；音质沙哑；节奏慢",
+    "medium": "累透；力度弱；音质低哑；节奏拖",
+    "expressive": "虚脱；力度极弱；音质气声；节奏断续"
+   }
+  },
+  {
+   "id": "emo-defiance",
+   "kind": "acting",
+   "name": "倔强不服",
+   "group": "情绪",
+   "scale": "",
+   "zh": "",
+   "risk": "",
+   "cues": [
+    "倔强",
+    "不服",
+    "偏不",
+    "咬紧牙关",
+    "梗着脖子",
+    "昂起头",
+    "不肯低头"
+   ],
+   "avoid": [
+    "顺从"
+   ],
+   "en": "Render existing stance and gaze toward its actual target as written at a readable moderate intensity; preserve movement and speech.",
+   "levels": {
+    "restrained": "Keep existing stance and gaze toward its actual target as written, with restrained emphasis. Add no gesture or utterance.",
+    "medium": "Render existing stance and gaze toward its actual target as written at a readable moderate intensity; preserve movement and speech.",
+    "expressive": "Give clear emphasis to existing stance and gaze toward its actual target as written, only where supported; add no gesture, action or vocalization."
+   },
+   "tone4": {
+    "restrained": "硬撑的稳；力度中；音质紧；节奏慢",
+    "medium": "倔；力度中高；音质硬；节奏短",
+    "expressive": "不服到发抖；力度强；音质高；节奏急"
+   }
+  },
+  {
+   "id": "emo-empathy",
+   "kind": "acting",
+   "name": "心疼同情",
+   "group": "情绪",
+   "scale": "",
+   "zh": "",
+   "risk": "",
+   "cues": [
+    "心疼",
+    "同情",
+    "不忍",
+    "于心不忍",
+    "怜惜",
+    "难过地看着",
+    "陪着她"
+   ],
+   "avoid": [
+    "幸灾乐祸"
+   ],
+   "en": "Render the already written attention to another person's state as written at a readable moderate intensity; preserve movement and speech.",
+   "levels": {
+    "restrained": "Keep the already written attention to another person's state as written, with restrained emphasis. Add no gesture or utterance.",
+    "medium": "Render the already written attention to another person's state as written at a readable moderate intensity; preserve movement and speech.",
+    "expressive": "Give clear emphasis to the already written attention to another person's state as written, only where supported; add no gesture, action or vocalization."
+   },
+   "tone4": {
+    "restrained": "心疼的柔；力度轻；音质温；节奏慢",
+    "medium": "疼惜；力度轻；音质柔哑；节奏缓",
+    "expressive": "哽咽的疼；力度弱；音质颤；节奏断续"
+   }
+  },
+  {
+   "id": "emo-regret",
+   "kind": "acting",
+   "name": "悔恨",
+   "group": "情绪",
+   "scale": "",
+   "zh": "",
+   "risk": "",
+   "cues": [
+    "后悔",
+    "悔恨",
+    "早知如此",
+    "追悔莫及",
+    "错过了",
+    "悔不当初",
+    "如果当初"
+   ],
+   "avoid": [
+    "无所谓"
+   ],
+   "en": "Render the established hesitation or expression on the actual event as written at a readable moderate intensity; preserve movement and speech.",
+   "levels": {
+    "restrained": "Keep the established hesitation or expression on the actual event as written, with restrained emphasis. Add no gesture or utterance.",
+    "medium": "Render the established hesitation or expression on the actual event as written at a readable moderate intensity; preserve movement and speech.",
+    "expressive": "Give clear emphasis to the established hesitation or expression on the actual event as written, only where supported; add no gesture, action or vocalization."
+   },
+   "tone4": {
+    "restrained": "沉的悔；力度很轻；音质哑；节奏慢",
+    "medium": "苦涩；力度弱；音质低；节奏拖",
+    "expressive": "痛悔；力度忽强；音质哽；节奏碎"
+   }
+  },
+  {
+   "id": "emo-desire",
+   "kind": "acting",
+   "name": "心动撩拨",
+   "group": "情绪",
+   "scale": "",
+   "zh": "",
+   "risk": "",
+   "cues": [
+    "撩拨",
+    "暧昧",
+    "勾人",
+    "眼神拉丝",
+    "调情",
+    "心跳加速",
+    "喜欢上"
+   ],
+   "avoid": [
+    "厌恶"
+   ],
+   "en": "Render the existing attention toward its established target as written at a readable moderate intensity; preserve movement and speech.",
+   "levels": {
+    "restrained": "Keep the existing attention toward its established target as written, with restrained emphasis. Add no gesture or utterance.",
+    "medium": "Render the existing attention toward its established target as written at a readable moderate intensity; preserve movement and speech.",
+    "expressive": "Give clear emphasis to the existing attention toward its established target as written, only where supported; add no gesture, action or vocalization."
+   },
+   "tone4": {
+    "restrained": "含蓄的撩；力度很轻；音质低柔；节奏慢",
+    "medium": "暧昧；力度轻；音质带气声；节奏缓",
+    "expressive": "明撩；力度中；音质低哑带笑；节奏拖长"
+   }
+  },
+  {
+   "id": "emo-vulnerable",
+   "kind": "acting",
+   "name": "脆弱无助",
+   "group": "情绪",
+   "scale": "",
+   "zh": "",
+   "risk": "",
+   "cues": [
+    "脆弱",
+    "无助",
+    "孤立无援",
+    "瑟瑟发抖",
+    "蜷缩",
+    "不堪一击",
+    "软弱"
+   ],
+   "avoid": [
+    "强势"
+   ],
+   "en": "Render the established exposed emotion or hesitation as written at a readable moderate intensity; preserve movement and speech.",
+   "levels": {
+    "restrained": "Keep the established exposed emotion or hesitation as written, with restrained emphasis. Add no gesture or utterance.",
+    "medium": "Render the established exposed emotion or hesitation as written at a readable moderate intensity; preserve movement and speech.",
+    "expressive": "Give clear emphasis to the established exposed emotion or hesitation as written, only where supported; add no gesture, action or vocalization."
+   },
+   "tone4": {
+    "restrained": "小声的弱；力度很轻；音质颤；节奏慢",
+    "medium": "无助；力度弱；音质发抖；节奏断续",
+    "expressive": "崩溃的弱；力度忽弱；音质哭腔；节奏破碎"
+   }
+  },
+  {
+   "id": "emo-disbelief",
+   "kind": "acting",
+   "name": "难以置信",
+   "group": "情绪",
+   "scale": "",
+   "zh": "",
+   "risk": "",
+   "cues": [
+    "难以置信",
+    "不敢相信",
+    "怎么可能",
+    "这不可能",
+    "揉了揉眼睛",
+    "以为自己看错了"
+   ],
+   "avoid": [
+    "早已知晓"
+   ],
+   "en": "Render the visible disbelief already in the action as written at a readable moderate intensity; preserve movement and speech.",
+   "levels": {
+    "restrained": "Keep the visible disbelief already in the action as written, with restrained emphasis. Add no gesture or utterance.",
+    "medium": "Render the visible disbelief already in the action as written at a readable moderate intensity; preserve movement and speech.",
+    "expressive": "Give clear emphasis to the visible disbelief already in the action as written, only where supported; add no gesture, action or vocalization."
+   },
+   "tone4": {
+    "restrained": "愣着的轻；力度轻；音质平；节奏滞后",
+    "medium": "不敢信；力度中；音质上扬；节奏重复",
+    "expressive": "否认；力度强；音质拔高；节奏急"
+   }
+  }
+ ],
+ "relations": [
+  {
+   "id": "rel-lovers-reunion",
+   "kind": "relation",
+   "name": "恋人重逢",
+   "group": "双人关系",
+   "scale": "",
+   "zh": "恋人重逢",
+   "en": "Show the two people becoming aware of each other and preserve their actual distance, timing and response. Do not add an approach or embrace.",
+   "lens": "",
+   "risk": "",
+   "cues": [
+    "重逢",
+    "久别",
+    "再见",
+    "相拥",
+    "等你",
+    "回来了"
+   ],
+   "avoid": []
+  },
+  {
+   "id": "rel-lovers-quarrel",
+   "kind": "relation",
+   "name": "恋人争吵",
+   "group": "双人关系",
+   "scale": "",
+   "zh": "恋人争吵",
+   "en": "Let the existing lines, pauses and changes in attention carry the disagreement. Keep the established distance, actions, words and resolution.",
+   "lens": "",
+   "risk": "",
+   "cues": [
+    "争吵",
+    "吵架",
+    "冷战",
+    "背过身",
+    "你从来",
+    "为什么不"
+   ],
+   "avoid": []
+  },
+  {
+   "id": "rel-parent-child",
+   "kind": "relation",
+   "name": "亲子温情",
+   "group": "双人关系",
+   "scale": "",
+   "zh": "亲子温情",
+   "en": "Keep the actual positions and interaction of parent and child. Use the incoming look or reply already present; do not add grooming, touch or agreement.",
+   "lens": "",
+   "risk": "",
+   "cues": [
+    "母亲",
+    "父亲",
+    "孩子",
+    "妈妈",
+    "爸爸",
+    "儿子",
+    "女儿",
+    "叮嘱"
+   ],
+   "avoid": []
+  },
+  {
+   "id": "rel-siblings-tease",
+   "kind": "relation",
+   "name": "兄妹打闹",
+   "group": "双人关系",
+   "scale": "",
+   "zh": "兄妹打闹",
+   "en": "Let the original lines and the existing response carry the playfulness. Preserve the stated distance, contact and outcome; no new chase or physical teasing.",
+   "lens": "",
+   "risk": "",
+   "cues": [
+    "兄妹",
+    "姐弟",
+    "打闹",
+    "斗嘴",
+    "抢夺",
+    "抢着",
+    "逗笑",
+    "逗弄",
+    "调侃"
+   ],
+   "avoid": []
+  },
+  {
+   "id": "rel-master-disciple",
+   "kind": "relation",
+   "name": "师徒传承",
+   "group": "双人关系",
+   "scale": "",
+   "zh": "师徒传承",
+   "en": "Make the existing exchange between teacher and learner readable. Preserve who acts, who watches and what each knows. Do not add a demonstration, bow, or lesson.",
+   "lens": "",
+   "risk": "",
+   "cues": [
+    "师父",
+    "徒弟",
+    "传授",
+    "教导",
+    "门下",
+    "拜师",
+    "弟子"
+   ],
+   "avoid": []
+  },
+  {
+   "id": "rel-rivals",
+   "kind": "relation",
+   "name": "对手对视",
+   "group": "双人关系",
+   "scale": "",
+   "zh": "对手对视",
+   "en": "Keep the original distance and direction of attention. Let the given pauses, looks or words carry the tension; do not add a smirk or movement.",
+   "lens": "",
+   "risk": "",
+   "cues": [
+    "对手",
+    "宿敌",
+    "对峙",
+    "互相",
+    "棋逢",
+    "较量",
+    "不分上下"
+   ],
+   "avoid": []
+  },
+  {
+   "id": "rel-boss-subordinate",
+   "kind": "relation",
+   "name": "上下级汇报",
+   "group": "双人关系",
+   "scale": "",
+   "zh": "上下级汇报",
+   "en": "Show the relationship through the supplied positions, address and responses. Keep posture, movement and props as given; do not add gestures of rank.",
+   "lens": "",
+   "risk": "",
+   "cues": [
+    "汇报",
+    "老板",
+    "下属",
+    "领导",
+    "总监",
+    "批评",
+    "会议室",
+    "职场"
+   ],
+   "avoid": []
+  },
+  {
+   "id": "rel-interrogation",
+   "kind": "relation",
+   "name": "审问与对抗",
+   "group": "双人关系",
+   "scale": "",
+   "zh": "审问与对抗",
+   "en": "Keep the speaker, listener and original response sequence readable. Use only the given shifts in attention; do not imply an admission or change the source outcome.",
+   "lens": "",
+   "risk": "",
+   "cues": [
+    "审问",
+    "逼问",
+    "口供",
+    "盘问",
+    "嫌疑",
+    "坦白"
+   ],
+   "avoid": []
+  },
+  {
+   "id": "rel-friends-comfort",
+   "kind": "relation",
+   "name": "朋友安慰",
+   "group": "双人关系",
+   "scale": "",
+   "zh": "朋友安慰",
+   "en": "Keep the known forms of support, existing silence and each person's actual response; do not add touch or imply that their distress resolves.",
+   "lens": "",
+   "risk": "",
+   "cues": [
+    "安慰",
+    "陪着",
+    "拍拍",
+    "朋友",
+    "闺蜜",
+    "兄弟",
+    "别难过"
+   ],
+   "avoid": []
+  },
+  {
+   "id": "rel-strangers-wary",
+   "kind": "relation",
+   "name": "陌生人戒备",
+   "group": "双人关系",
+   "scale": "",
+   "zh": "陌生人戒备",
+   "en": "Use the existing distance and directions of attention. Keep uncertainty visible through the reactions actually given; do not add a retreat or another person.",
+   "lens": "",
+   "risk": "",
+   "cues": [
+    "陌生",
+    "初见",
+    "打量",
+    "保持距离",
+    "不认识",
+    "警惕"
+   ],
+   "avoid": []
+  },
+  {
+   "id": "rel-farewell",
+   "kind": "relation",
+   "name": "离别",
+   "group": "双人关系",
+   "scale": "",
+   "zh": "离别",
+   "en": "Honor the last confirmed exchange and departure state. Give the existing look or words time to register; do not add a look back, a wave or a final line.",
+   "lens": "",
+   "risk": "",
+   "cues": [
+    "告别",
+    "送别",
+    "分别",
+    "再见",
+    "出发",
+    "远行",
+    "站台",
+    "渡口"
+   ],
+   "avoid": []
+  },
+  {
+   "id": "rel-confession",
+   "kind": "relation",
+   "name": "告白",
+   "group": "双人关系",
+   "scale": "",
+   "zh": "告白",
+   "en": "Make the stated words and the reaction already present legible in order. Leave an unanswered confession unanswered; do not add a smile or agreement.",
+   "lens": "",
+   "risk": "",
+   "cues": [
+    "告白",
+    "表白",
+    "喜欢你",
+    "心意",
+    "我想说",
+    "勇气",
+    "等了很久"
+   ],
+   "avoid": []
+  },
+  {
+   "id": "rel-reconcile",
+   "kind": "relation",
+   "name": "和解",
+   "group": "双人关系",
+   "scale": "",
+   "zh": "和解",
+   "en": "Keep who speaks first, what is acknowledged and the response exactly as given. A pause or silence is not consent or reconciliation.",
+   "lens": "",
+   "risk": "",
+   "cues": [
+    "和解",
+    "道歉",
+    "冰释前嫌",
+    "握手言和",
+    "对不起",
+    "原谅",
+    "重归于好"
+   ],
+   "avoid": []
+  },
+  {
+   "id": "rel-betrayal",
+   "kind": "relation",
+   "name": "背叛揭穿",
+   "group": "双人关系",
+   "scale": "",
+   "zh": "背叛揭穿",
+   "en": "Make the established point of recognition readable through the given action or words. Preserve each person's knowledge and response without adding an admission.",
+   "lens": "",
+   "risk": "",
+   "cues": [
+    "背叛",
+    "出卖",
+    "原来是你",
+    "揭穿",
+    "骗了我",
+    "信错了人",
+    "暗中勾结"
+   ],
+   "avoid": []
+  },
+  {
+   "id": "rel-proposal",
+   "kind": "relation",
+   "name": "求婚",
+   "group": "双人关系",
+   "scale": "",
+   "zh": "求婚",
+   "en": "Preserve the original request, the exact response or lack of response, and the established positions and props. Do not add a box, kneeling, a nod or consent.",
+   "lens": "",
+   "risk": "",
+   "cues": [
+    "求婚",
+    "单膝跪地",
+    "戒指盒",
+    "愿意嫁给我",
+    "你愿意吗",
+    "婚约"
+   ],
+   "avoid": []
+  },
+  {
+   "id": "rel-breakup",
+   "kind": "relation",
+   "name": "分手",
+   "group": "双人关系",
+   "scale": "",
+   "zh": "分手",
+   "en": "Keep the exact exchange, the known response and the final distance. Retain any silence and do not add tears, blame or a change of mind.",
+   "lens": "",
+   "risk": "",
+   "cues": [
+    "分手",
+    "结束了",
+    "我们不合适",
+    "离开你",
+    "别再联系",
+    "各走各的路"
+   ],
+   "avoid": []
+  },
+  {
+   "id": "rel-negotiation",
+   "kind": "relation",
+   "name": "谈判",
+   "group": "双人关系",
+   "scale": "",
+   "zh": "谈判",
+   "en": "Make the original turns and responses legible. Show only the documents and positions already present, and preserve whether any agreement is actually reached.",
+   "lens": "",
+   "risk": "",
+   "cues": [
+    "谈判",
+    "讨价还价",
+    "条件",
+    "让步",
+    "筹码",
+    "签字",
+    "底线"
+   ],
+   "avoid": []
+  },
+  {
+   "id": "rel-teacher-student",
+   "kind": "relation",
+   "name": "师生授课",
+   "group": "双人关系",
+   "scale": "",
+   "zh": "师生授课",
+   "en": "Show the established task and who takes each turn. Keep existing gestures, props and answers; do not add a board, lesson or question.",
+   "lens": "",
+   "risk": "",
+   "cues": [
+    "老师讲",
+    "学生举手",
+    "讲台",
+    "黑板",
+    "课堂上",
+    "批评学生",
+    "课后留下"
+   ],
+   "avoid": []
+  },
+  {
+   "id": "rel-grandparent-child",
+   "kind": "relation",
+   "name": "祖孙相处",
+   "group": "双人关系",
+   "scale": "",
+   "zh": "祖孙相处",
+   "en": "Frame the already established distance, exchange and response. Preserve any existing touch but do not add it or change the child's position.",
+   "lens": "",
+   "risk": "",
+   "cues": [
+    "爷爷奶奶",
+    "外公外婆",
+    "祖孙",
+    "哄孙子",
+    "给孩子剥",
+    "老人和孩子"
+   ],
+   "avoid": []
+  },
+  {
+   "id": "rel-doctor-patient",
+   "kind": "relation",
+   "name": "医患沟通",
+   "group": "双人关系",
+   "scale": "",
+   "zh": "医患沟通",
+   "en": "Make each statement, pause and given reaction readable. Preserve who speaks and hears; do not add medical details, reassuring gestures or a new diagnosis.",
+   "lens": "",
+   "risk": "",
+   "cues": [
+    "医生对病人",
+    "病历",
+    "诊断",
+    "检查结果",
+    "病房",
+    "告知病情",
+    "家属"
+   ],
+   "avoid": []
+  },
+  {
+   "id": "rel-stalker-threat",
+   "kind": "relation",
+   "name": "跟踪威胁",
+   "group": "双人关系",
+   "scale": "",
+   "zh": "跟踪威胁",
+   "en": "In fiction, maintain the established screen positions and visibility. Preserve who is aware of whom and the stated outcome; give no real-world pursuit method.",
+   "lens": "",
+   "risk": "",
+   "cues": [
+    "跟踪",
+    "尾随",
+    "被盯上",
+    "威胁",
+    "恐吓",
+    "阴影里的人",
+    "偷偷跟着"
+   ],
+   "avoid": []
+  },
+  {
+   "id": "rel-celebration",
+   "kind": "relation",
+   "name": "庆祝胜利",
+   "group": "双人关系",
+   "scale": "",
+   "zh": "庆祝胜利",
+   "en": "Let the existing celebration actions and voices be readable. Do not add contact, a new group member or an unheard sound.",
+   "lens": "",
+   "risk": "",
+   "cues": [
+    "庆祝",
+    "欢呼",
+    "拥抱庆祝",
+    "击掌",
+    "干杯",
+    "大获全胜",
+    "胜利了"
+   ],
+   "avoid": []
+  },
+  {
+   "id": "rel-funeral-comfort",
+   "kind": "relation",
+   "name": "葬礼上的安慰",
+   "group": "双人关系",
+   "scale": "",
+   "zh": "葬礼上的安慰",
+   "en": "Preserve the stillness, distance and support already given. Keep the original reaction open; silence does not imply acceptance, and new touch is not added.",
+   "lens": "",
+   "risk": "",
+   "cues": [
+    "葬礼",
+    "追悼",
+    "墓碑",
+    "送别逝者",
+    "灵堂",
+    "节哀",
+    "守灵"
+   ],
+   "avoid": []
+  },
+  {
+   "id": "rel-secret-share",
+   "kind": "relation",
+   "name": "悄悄话",
+   "group": "双人关系",
+   "scale": "",
+   "zh": "悄悄话",
+   "en": "Keep who says what, who can hear it and their actual response. Preserve the original volume and timing; do not reveal the secret before its stated beat.",
+   "lens": "",
+   "risk": "",
+   "cues": [
+    "悄悄话",
+    "凑到耳边",
+    "小声告诉",
+    "保密",
+    "只告诉你",
+    "压低声音说",
+    "别让别人听见"
+   ],
+   "avoid": []
+  }
+ ],
+ "lighting": [
+  {
+   "id": "lit-rembrandt",
+   "cat": "布光",
+   "name": "伦勃朗光",
+   "zh": "按所需侧上方光位和现有脸朝向呈现明暗三角。",
+   "en": "Use the requested side-above light pattern on the established face, forming a small bright triangle on the shadow cheek if the actual orientation supports it.",
+   "cues": [
+    "伦勃朗",
+    "三角光",
+    "半边脸亮",
+    "侧上方的光",
+    "油画般的光"
+   ],
+   "avoid": [
+    "高调",
+    "平光"
+   ],
+   "risk": "侧上方光位要固定；脸部转向会让三角消失，写清人物面向。",
+   "kind": "lighting",
+   "group": "布光"
+  },
+  {
+   "id": "lit-butterfly",
+   "cat": "布光",
+   "name": "蝴蝶光（派拉蒙光）",
+   "zh": "明确需要时以前上方光照已有脸部，鼻下投影按实际朝向。",
+   "en": "Where requested, use front-above light across the established face, with the corresponding small central nose shadow and balanced cheeks.",
+   "cues": [
+    "蝴蝶光",
+    "美人",
+    "明星般",
+    "无瑕",
+    "精致的妆容",
+    "广告大片"
+   ],
+   "avoid": [
+    "阴森",
+    "沧桑"
+   ],
+   "risk": "不适合需要沧桑、粗粝质感的脸。",
+   "kind": "lighting",
+   "group": "布光"
+  },
+  {
+   "id": "lit-loop",
+   "cat": "布光",
+   "name": "环形光",
+   "zh": "按所需侧前上光位表达小环形鼻影，保留脸朝向。",
+   "en": "Use the requested slightly off-center upper light direction on the established face, with a small angled nose shadow if the face orientation supports it.",
+   "cues": [
+    "自然的人像光",
+    "柔和侧光",
+    "日常人物",
+    "访谈"
+   ],
+   "avoid": [
+    "戏剧性"
+   ],
+   "risk": "整体偏安全，需要强风格时换伦勃朗或分割光。",
+   "kind": "lighting",
+   "group": "布光"
+  },
+  {
+   "id": "lit-split",
+   "cat": "布光",
+   "name": "分割光（阴阳脸）",
+   "zh": "明确要求时用已有或指定侧光分开脸两侧明暗。",
+   "en": "When split light is requested, use the existing illumination or specified light direction to separate the lit and shadow sides of the face.",
+   "cues": [
+    "阴阳脸",
+    "半明半暗",
+    "双重人格",
+    "一半隐在黑暗",
+    "内心挣扎",
+    "善恶"
+   ],
+   "avoid": [
+    "喜剧",
+    "轻松"
+   ],
+   "risk": "人物转头会破坏分割；写清人物保持面向。",
+   "kind": "lighting",
+   "group": "布光"
+  },
+  {
+   "id": "lit-short",
+   "cat": "布光",
+   "name": "窄面光（短光）",
+   "zh": "需要时以光照较窄的可见脸侧，保持原面向。",
+   "en": "When requested, light the narrower visible side of the established face, allowing the broader near side to remain relatively darker.",
+   "cues": [
+    "显瘦",
+    "轮廓分明",
+    "深邃的脸",
+    "瘦削"
+   ],
+   "avoid": [
+    "圆润",
+    "可爱"
+   ],
+   "risk": "不适合需要亲切圆润的角色。",
+   "kind": "lighting",
+   "group": "布光"
+  },
+  {
+   "id": "lit-broad",
+   "cat": "布光",
+   "name": "宽面光（阔光）",
+   "zh": "需要时让较宽的近脸侧受光，保留原表情。",
+   "en": "When requested, light the broad visible side of the established face, with relative shadow on the other side; preserve actual expression.",
+   "cues": [
+    "亲切",
+    "开阔的脸",
+    "慈祥",
+    "笑盈盈的脸"
+   ],
+   "avoid": [
+    "阴森"
+   ],
+   "risk": "显得更圆；脸型偏宽的角色谨慎使用。",
+   "kind": "lighting",
+   "group": "布光"
+  },
+  {
+   "id": "lit-rim",
+   "cat": "布光",
+   "name": "轮廓光（边缘光）",
+   "zh": "存在或指定轮廓光时，按真实光向写可见轮廓边缘。",
+   "en": "Where rim lighting is established or requested, describe the illuminated edge of the existing outline from the specified direction.",
+   "cues": [
+    "勾出轮廓",
+    "发丝发光",
+    "光边",
+    "头发泛光",
+    "镶边",
+    "周身泛光",
+    "边缘泛亮",
+    "背侧微亮"
+   ],
+   "avoid": [
+    "平光"
+   ],
+   "risk": "背景要比人物暗，否则边光不明显。",
+   "kind": "lighting",
+   "group": "布光"
+  },
+  {
+   "id": "lit-backlit-halo",
+   "cat": "布光",
+   "name": "逆光光晕",
+   "zh": "原文有背光或明确选择逆光时，写已有的亮边；只有实际有光晕才描述。",
+   "en": "Where backlighting is established or requested, keep the source behind the subject and preserve the visible edge separation.",
+   "cues": [
+    "逆光",
+    "光晕",
+    "神圣",
+    "光芒万丈",
+    "圣光",
+    "梦幻的光"
+   ],
+   "avoid": [
+    "看清表情"
+   ],
+   "risk": "不用风格形容词添圣光、光晕或强曝光。",
+   "kind": "lighting",
+   "group": "布光"
+  },
+  {
+   "id": "lit-underlight",
+   "cat": "布光",
+   "name": "底光（恐怖光）",
+   "zh": "当现有主光来自下方或明确要求下打光时，让已有表面的阴影与光位对应。",
+   "en": "When underlighting is established or explicitly requested, keep the light low and show its effect on the existing subject.",
+   "cues": [
+    "手电筒从下往上",
+    "篝火下的脸",
+    "烛光照着下巴",
+    "恐怖",
+    "邪笑",
+    "阴森"
+   ],
+   "avoid": [
+    "温馨"
+   ],
+   "risk": "恐惧或阴森不证明手电、篝火或烛光在场。",
+   "kind": "lighting",
+   "group": "布光"
+  },
+  {
+   "id": "lit-top",
+   "cat": "布光",
+   "name": "顶光（头顶光）",
+   "zh": "按指定上方光向与强度照亮目标，保留实际光源环境。",
+   "en": "Light the established target from the specified overhead direction with the requested intensity, preserving actual sources and surroundings.",
+   "cues": [
+    "头顶一盏灯",
+    "审讯室",
+    "吊灯下",
+    "孤立无援",
+    "聚光",
+    "舞台独白"
+   ],
+   "avoid": [
+    "柔和"
+   ],
+   "risk": "不默认硬光或新增单灯。",
+   "kind": "lighting",
+   "group": "布光"
+  },
+  {
+   "id": "lit-window-soft",
+   "cat": "布光",
+   "name": "窗光柔侧光",
+   "zh": "已有窗户实际供光时，柔和侧向光自然落在可见表面。",
+   "en": "If the established window is a lighting source, let its soft directional light fall naturally across the visible surfaces.",
+   "cues": [
+    "窗边",
+    "透过窗帘的光",
+    "午后的窗",
+    "窗户透进来",
+    "日常室内"
+   ],
+   "avoid": [
+    "夜景"
+   ],
+   "risk": "不凭空加窗、晨光或改时间。",
+   "kind": "lighting",
+   "group": "布光"
+  },
+  {
+   "id": "lit-ring-flat",
+   "cat": "布光",
+   "name": "环形平光（美妆光）",
+   "zh": "正面平光存在或明确需要时，保留低反差和主体可见细节。",
+   "en": "When flat frontal light is established or requested, keep face or subject contrast low and retain its visible details.",
+   "cues": [
+    "美妆",
+    "直播",
+    "皮肤通透",
+    "无阴影",
+    "产品展示脸"
+   ],
+   "avoid": [
+    "戏剧性",
+    "立体感"
+   ],
+   "risk": "缺少立体感，剧情片慎用。",
+   "kind": "lighting",
+   "group": "布光"
+  },
+  {
+   "id": "lit-highkey",
+   "cat": "对比调性",
+   "name": "高调（明亮低对比）",
+   "zh": "按指定的高调低反差表达已有光线，保留对象和亮部。",
+   "en": "Apply the requested bright, low-contrast exposure to the established illumination and retain the existing subjects, colors and highlight details.",
+   "cues": [
+    "明亮干净",
+    "清新",
+    "白色房间",
+    "治愈",
+    "阳光般",
+    "喜剧"
+   ],
+   "avoid": [
+    "悬疑",
+    "恐怖"
+   ],
+   "risk": "过曝会丢细节；写明高光不过曝。",
+   "kind": "lighting",
+   "group": "对比调性"
+  },
+  {
+   "id": "lit-lowkey",
+   "cat": "对比调性",
+   "name": "低调（暗背景强对比）",
+   "zh": "低调光存在或明确要求时保留光向及暗区，不加灯或遮住关键动作。",
+   "en": "Where low-key lighting is requested or established, retain the light direction and controlled darker regions without adding fixtures or obscuring required action.",
+   "cues": [
+    "昏暗的房间",
+    "只有一盏灯",
+    "黑暗中",
+    "黑色电影",
+    "压抑的暗",
+    "深邃的阴影"
+   ],
+   "avoid": [
+    "喜剧",
+    "清新"
+   ],
+   "risk": "暗部要保留细节，写「暗部仍可读」。",
+   "kind": "lighting",
+   "group": "对比调性"
+  },
+  {
+   "id": "lit-chiaroscuro",
+   "cat": "对比调性",
+   "name": "明暗对照（强对比单束光）",
+   "zh": "已有或指定明暗强对比时保留实际方向、亮暗区和动作。",
+   "en": "Where strong light-dark contrast is established or requested, keep its actual direction and visible fields without changing the scene or action.",
+   "cues": [
+    "油画",
+    "巴洛克",
+    "教堂里的光束",
+    "烛火映面",
+    "明暗强烈"
+   ],
+   "avoid": [
+    "平光",
+    "清新"
+   ],
+   "risk": "适合古典、宗教和戏剧场景；现代都市别硬套。",
+   "kind": "lighting",
+   "group": "对比调性"
+  },
+  {
+   "id": "lit-silhouette",
+   "cat": "对比调性",
+   "name": "纯剪影",
+   "zh": "已有背景比主体亮时，按意图保留暗轮廓及必要信息。",
+   "en": "Where the established background is brighter, retain the intended dark outline of the subject while preserving necessary visible information.",
+   "cues": [
+    "黑色剪影",
+    "只剩轮廓",
+    "逆着夕阳的身影",
+    "窗前的人影"
+   ],
+   "avoid": [
+    "看清表情"
+   ],
+   "risk": "不新增天空或窗口，不强制隐藏重要动作。",
+   "kind": "lighting",
+   "group": "对比调性"
+  },
+  {
+   "id": "lit-flat-overcast",
+   "cat": "对比调性",
+   "name": "阴天平光",
+   "zh": "阴天漫射光存在时保留柔和光照及真实曝光。",
+   "en": "When overcast daylight is established, preserve its soft diffuse illumination and the actual scene exposure.",
+   "cues": [
+    "阴天",
+    "灰蒙蒙",
+    "细雨天",
+    "没有影子",
+    "压抑的灰",
+    "纪实"
+   ],
+   "avoid": [
+    "戏剧性",
+    "金色"
+   ],
+   "risk": "色彩偏灰，可用服装或道具的一点颜色提亮。",
+   "kind": "lighting",
+   "group": "对比调性"
+  },
+  {
+   "id": "lit-hard-noon",
+   "cat": "对比调性",
+   "name": "正午硬光",
+   "zh": "正午硬光存在或明确要求时保留顶向短影与表面细节。",
+   "en": "Where hard overhead midday sunlight is established or requested, retain its short directional shadows and actual surface detail.",
+   "cues": [
+    "正午",
+    "烈日",
+    "暴晒",
+    "沙漠",
+    "毒辣的太阳",
+    "头顶的太阳"
+   ],
+   "avoid": [
+    "温柔",
+    "夜晚"
+   ],
+   "risk": "皮肤高光容易过曝，要写「肤色保留细节」。",
+   "kind": "lighting",
+   "group": "对比调性"
+  },
+  {
+   "id": "lit-golden-hour",
+   "cat": "时间自然光",
+   "name": "黄金时刻",
+   "zh": "已有或指定低角暖阳时，保持原来的方向、光色和投影关系。",
+   "en": "Where golden-hour sunlight is established or requested, preserve its low direction, warmth and shadows on the existing objects.",
+   "cues": [
+    "黄金时刻",
+    "夕阳西下",
+    "日落前",
+    "暖金色的光",
+    "傍晚的阳光",
+    "落日余晖",
+    "残阳如血",
+    "黄昏余晖",
+    "晚霞漫天",
+    "落日熔金"
+   ],
+   "avoid": [
+    "正午",
+    "冷调"
+   ],
+   "risk": "怀旧或温暖不是光照时刻；不擅改昼夜和天气。",
+   "kind": "lighting",
+   "group": "时间自然光"
+  },
+  {
+   "id": "lit-blue-hour",
+   "cat": "时间自然光",
+   "name": "蓝调时刻",
+   "zh": "已有蓝调时段时，按原来的天光和曝光表现空气清晰度和色温。",
+   "en": "When the shot is set in the blue hour, describe the existing sky light and exposure, without adding another light source.",
+   "cues": [
+    "蓝调",
+    "天快黑",
+    "暮色",
+    "黎明前",
+    "傍晚的蓝",
+    "夜幕降临前",
+    "暮色四合",
+    "天色将暗",
+    "破晓前夕",
+    "拂晓微蓝"
+   ],
+   "avoid": [
+    "正午"
+   ],
+   "risk": "不把蓝色道具、冷调画风或夜景直接写成蓝调时刻。",
+   "kind": "lighting",
+   "group": "时间自然光"
+  },
+  {
+   "id": "lit-sunrise",
+   "cat": "时间自然光",
+   "name": "日出晨光",
+   "zh": "晨光确实照到这里时，低角度的暖光只作用于现有表面；沿用原来的天气、雾和湿度。",
+   "en": "Describe low, warm sunlight only where sunrise light is visible or requested. Follow the established light direction and keep the existing weather.",
+   "cues": [
+    "日出",
+    "清晨的光",
+    "晨光",
+    "黎明",
+    "朝阳",
+    "晨雾"
+   ],
+   "avoid": [
+    "夜晚"
+   ],
+   "risk": "晨雾不证明太阳可见；没有雾、露珠和空气发光的画面依据就不加入。",
+   "kind": "lighting",
+   "group": "时间自然光"
+  },
+  {
+   "id": "lit-moonlight",
+   "cat": "时间自然光",
+   "name": "月光夜景",
+   "zh": "只把有依据的月光方向和表面亮度写清，颜色和软硬沿用原文或参考。",
+   "en": "Where moonlight is established, preserve its direction, softness and effect on the existing surfaces. Keep the source's color and exposure.",
+   "cues": [
+    "月光",
+    "月夜",
+    "月下",
+    "银色的光",
+    "清冷的夜",
+    "弯月当空",
+    "圆月高悬",
+    "残月之下",
+    "冷月高照",
+    "月色清冷"
+   ],
+   "avoid": [
+    "正午"
+   ],
+   "risk": "夜景不等于有月亮；不擅自叠冷蓝光。",
+   "kind": "lighting",
+   "group": "时间自然光"
+  },
+  {
+   "id": "lit-dappled",
+   "cat": "时间自然光",
+   "name": "树影斑驳光",
+   "zh": "已有光斑或遮挡时，说明光斑从哪里来和落在哪里；有依据才写变化。",
+   "en": "Retain the pattern and position of existing patches of light, and describe movement only when it is observed or explicitly requested.",
+   "cues": [
+    "树影",
+    "斑驳的阳光",
+    "林间",
+    "穿过树叶",
+    "树荫下",
+    "林荫光斑"
+   ],
+   "avoid": [
+    "室内",
+    "夜",
+    "月光",
+    "深更",
+    "凌晨",
+    "日落后"
+   ],
+   "risk": "不要因为林地就加日光、树叶摇动或流动光斑。",
+   "kind": "lighting",
+   "group": "时间自然光"
+  },
+  {
+   "id": "lit-god-rays",
+   "cat": "时间自然光",
+   "name": "丁达尔光束",
+   "zh": "只有原文、已知参考或明确拍摄要求给定可见光束时，写现有光源穿过已有介质所形成的光柱。",
+   "en": "If a visible beam is established, describe its direction from the existing light source and how it passes through the medium already in the shot.",
+   "cues": [
+    "光柱",
+    "光束穿过",
+    "尘埃在光里",
+    "教堂的窗",
+    "穿过烟雾的光",
+    "丁达尔",
+    "光束斜射",
+    "光柱垂落",
+    "破云光束"
+   ],
+   "avoid": [
+    "平光"
+   ],
+   "risk": "窗、雾和体积光不是同义词；不为造光柱新增烟、尘或雾。",
+   "kind": "lighting",
+   "group": "时间自然光"
+  },
+  {
+   "id": "lit-overcast-rain",
+   "cat": "时间自然光",
+   "name": "雨夜湿润反光",
+   "zh": "只用现场已有的光源；受光处明暗和湿表面的反射和现场亮度相符。",
+   "en": "Light and reflections on surfaces already shown as wet follow the established sources and exposure in the scene. Keep the existing color and rain intensity.",
+   "cues": [
+    "雨夜",
+    "夜雨",
+    "暴雨夜",
+    "雨幕",
+    "细雨夜",
+    "湿滑石板",
+    "湿漉漉的街",
+    "街灯下的雨",
+    "路面的倒影",
+    "雨丝",
+    "霓虹反光"
+   ],
+   "avoid": [
+    "正午",
+    "沙漠"
+   ],
+   "risk": "雨夜不等于城市、霓虹或路灯；原文明确有相应灯才写。",
+   "kind": "lighting",
+   "group": "时间自然光"
+  },
+  {
+   "id": "lit-snow-soft",
+   "cat": "时间自然光",
+   "name": "雪地柔反光",
+   "zh": "实际有雪且能影响受光面时，写雪面反光与现场明暗，不改变天气或增加降雪。",
+   "en": "Where snow is already present, preserve how it reflects the existing light. Keep the established weather and shadow detail.",
+   "cues": [
+    "雪地",
+    "雪后",
+    "漫天大雪",
+    "白茫茫",
+    "雪夜",
+    "风雪之中",
+    "积雪覆盖",
+    "鹅毛大雪",
+    "雪原之上"
+   ],
+   "avoid": [
+    "沙漠"
+   ],
+   "risk": "地面白色、冷调和雪花是不同信息。",
+   "kind": "lighting",
+   "group": "时间自然光"
+  },
+  {
+   "id": "lit-candle",
+   "cat": "光源特效",
+   "name": "烛光暖光",
+   "zh": "仅写实际点燃的蜡烛位置、颜色、衰减及光效；闪动需依据。",
+   "en": "Describe the existing lit candle’s position, color, falloff and visible effect. Mention flicker only if established or explicitly requested.",
+   "cues": [
+    "烛光",
+    "蜡烛",
+    "烛火",
+    "烛台",
+    "摇曳的火光",
+    "油灯"
+   ],
+   "avoid": [
+    "明亮"
+   ],
+   "risk": "光比要写清，别全黑。",
+   "kind": "lighting",
+   "group": "光源特效"
+  },
+  {
+   "id": "lit-firelight",
+   "cat": "光源特效",
+   "name": "篝火火光",
+   "zh": "按已有燃烧火源表达其对实际表面的光效，保留原强度与颜色。",
+   "en": "Describe the light from the established active fire and its visible effect on existing surfaces; retain the actual intensity and color.",
+   "cues": [
+    "篝火",
+    "营火",
+    "火堆",
+    "火光映照",
+    "炉火",
+    "壁炉"
+   ],
+   "avoid": [
+    "正午"
+   ],
+   "risk": "火光位置固定，避免整镜光源位置乱跳。",
+   "kind": "lighting",
+   "group": "光源特效"
+  },
+  {
+   "id": "lit-neon",
+   "cat": "光源特效",
+   "name": "霓虹色光",
+   "zh": "让确实发光的霓虹照在其能照到的已有表面上，颜色与原样或用户指定一致。",
+   "en": "Keep the colors and falloff of the neon sources actually present, limited to the surfaces they illuminate.",
+   "cues": [
+    "霓虹",
+    "赛博朋克",
+    "夜店",
+    "招牌灯",
+    "粉蓝光",
+    "光污染"
+   ],
+   "avoid": [
+    "古装",
+    "田园"
+   ],
+   "risk": "标牌或建筑风格不等于会发光；不补粉蓝紫灯条。",
+   "kind": "lighting",
+   "group": "光源特效"
+  },
+  {
+   "id": "lit-screen-glow",
+   "cat": "光源特效",
+   "name": "屏幕冷光",
+   "zh": "只写屏幕实际给场景带来的亮度、颜色和照到的位置，采用已有状态。",
+   "en": "Keep the established light from the screen, describing only where it falls and how bright it is compared with its surroundings.",
+   "cues": [
+    "屏幕的光",
+    "手机屏幕",
+    "电脑前",
+    "深夜刷手机",
+    "荧幕光",
+    "加班到深夜"
+   ],
+   "avoid": [
+    "户外"
+   ],
+   "risk": "设备出现但没有证据发光时不补脸上冷光；原文要可读的屏幕文字不能删。",
+   "kind": "lighting",
+   "group": "光源特效"
+  },
+  {
+   "id": "lit-practical",
+   "cat": "光源特效",
+   "name": "实景灯具光（有来源）",
+   "zh": "把真实在场且已照亮场景的灯具与受光面一一对应，保持灯色与方向。",
+   "en": "Describe the light from fixtures already established as active; retain their color, direction and the way the light falls off.",
+   "cues": [
+    "台灯",
+    "吊灯",
+    "路灯",
+    "床头灯",
+    "灯泡",
+    "灯笼"
+   ],
+   "avoid": [
+    "大片舞台光"
+   ],
+   "risk": "灯存在不等于在发光；不改变其开关状态或无故变成暖色。",
+   "kind": "lighting",
+   "group": "光源特效"
+  },
+  {
+   "id": "lit-lantern-warm",
+   "cat": "光源特效",
+   "name": "灯笼暖光（古装夜景）",
+   "zh": "只写已经点亮且属于本镜的灯笼、照到的位置和柔和程度，灯色以依据为准。",
+   "en": "Describe the softness and coverage of the lantern already shown to be lit, keeping its established color and position.",
+   "cues": [
+    "灯笼",
+    "灯会",
+    "夜市",
+    "红灯笼",
+    "古镇的夜",
+    "元宵"
+   ],
+   "avoid": [
+    "赛博"
+   ],
+   "risk": "有灯笼或古风项目不意味着它发光。",
+   "kind": "lighting",
+   "group": "光源特效"
+  },
+  {
+   "id": "lit-flashlight",
+   "cat": "光源特效",
+   "name": "手电筒窄光束",
+   "zh": "手电实际开启时保留光束方向、色彩和强度，按原动作写移动。",
+   "en": "Keep the active flashlight beam in its established direction, color and intensity, showing movement only as specified.",
+   "cues": [
+    "手电筒",
+    "手电",
+    "探照",
+    "黑暗中扫过",
+    "摸黑前进",
+    "矿洞"
+   ],
+   "avoid": [
+    "明亮"
+   ],
+   "risk": "光束照向哪里要和视线一致。",
+   "kind": "lighting",
+   "group": "光源特效"
+  },
+  {
+   "id": "lit-lightning",
+   "cat": "光源特效",
+   "name": "闪电瞬亮",
+   "zh": "原文确实让观众看到闪光时，按原有位置写短暂提亮和恢复到原来照明。",
+   "en": "If a lightning flash is visible in the source or requested, show one brief change in illumination, returning to the established exposure at the end.",
+   "cues": [
+    "闪电",
+    "雷鸣",
+    "电光",
+    "惊雷",
+    "一道白光",
+    "霹雳",
+    "雷霆劈落",
+    "雷电交加",
+    "电弧闪亮",
+    "天雷落下"
+   ],
+   "avoid": [
+    "温馨"
+   ],
+   "risk": "只听见雷声不补闪光；不把室外改成室内，也不增加闪光次数。",
+   "kind": "lighting",
+   "group": "光源特效"
+  },
+  {
+   "id": "lit-car-headlights",
+   "cat": "光源特效",
+   "name": "车灯眩光",
+   "zh": "用原有车灯的方向和亮度说明实际受光范围；只有明确要求时才加眩光。",
+   "en": "Show light from the existing headlights at their established position and direction. Preserve the car's actual motion or stillness.",
+   "cues": [
+    "车灯",
+    "远光灯",
+    "前照灯",
+    "汽车灯"
+   ],
+   "avoid": [
+    "室内"
+   ],
+   "risk": "车不默认朝镜头移动；不增加公路上的新人物或新增眩光。",
+   "kind": "lighting",
+   "group": "光源特效"
+  },
+  {
+   "id": "lit-stage-spot",
+   "cat": "光源特效",
+   "name": "舞台追光",
+   "zh": "沿用已有追光照到的人或区域，以及原来的光束位置和变化；不改变演出站位。",
+   "en": "Keep the established stage spotlight on its known subject or area, with the same color, movement and exposure.",
+   "cues": [
+    "舞台",
+    "追光",
+    "聚光灯",
+    "演唱会",
+    "谢幕",
+    "独唱"
+   ],
+   "avoid": [
+    "自然光"
+   ],
+   "risk": "舞台不等于已开追光；不补烟机、彩色侧灯或独唱。",
+   "kind": "lighting",
+   "group": "光源特效"
+  },
+  {
+   "id": "lit-motivated-window-night",
+   "cat": "光源特效",
+   "name": "窗外街灯入室",
+   "zh": "按视图已有的窗外光、窗框和室内受光面写照明，不强制纹理、投影或灯色。",
+   "en": "Where exterior light actually enters through the window, preserve the existing source, direction and visible shadow pattern.",
+   "cues": [
+    "窗格的影子",
+    "百叶窗",
+    "百叶窗的光",
+    "窗外街灯",
+    "床头墙上的光影"
+   ],
+   "avoid": [
+    "正午"
+   ],
+   "risk": "窗、百叶窗或夜晚不自动得到街灯、窗格投影、床或蓝色照明。",
+   "kind": "lighting",
+   "group": "光源特效"
+  },
+  {
+   "id": "lit-colored-gel",
+   "cat": "光源特效",
+   "name": "双色对打光",
+   "zh": "仅按指定颜色和方向表达已有光线，保留光源及场景事实。",
+   "en": "Apply only the specified colors and directions to established light; preserve its sources and the scene’s existing details.",
+   "cues": [
+    "冷暖对比",
+    "橙青",
+    "青橙色",
+    "两种颜色的光",
+    "蓝光红光"
+   ],
+   "avoid": [
+    "纪实",
+    "古典"
+   ],
+   "risk": "未指定颜色不默认橙青；不添加灯具。",
+   "kind": "lighting",
+   "group": "光源特效"
+  }
+ ],
+ "composition": [
+  {
+   "id": "cmp-thirds",
+   "cat": "位置与平衡",
+   "name": "三分法",
+   "zh": "已有主体落在所需三分位置，保留姿态、视线及空间。",
+   "en": "Frame the existing subject near the requested third of the image, preserving its pose, gaze and the existing balance of space.",
+   "cues": [
+    "三分线",
+    "偏向一侧",
+    "站在画面一侧",
+    "留出空间"
+   ],
+   "avoid": [
+    "正中",
+    "对称"
+   ],
+   "risk": "不强制站立或眼睛位置；允许辅助构图相容。",
+   "kind": "composition",
+   "group": "位置与平衡"
+  },
+  {
+   "id": "cmp-center",
+   "cat": "位置与平衡",
+   "name": "正中居中构图",
+   "zh": "已有主体居中，保留原姿势、朝向、环境。",
+   "en": "Place the existing subject centrally within the frame while retaining its established posture, orientation and environment.",
+   "cues": [
+    "正中央",
+    "仪式感",
+    "正面站定",
+    "肖像般",
+    "一动不动地站在中间"
+   ],
+   "avoid": [
+    "三分"
+   ],
+   "risk": "不默认正面、坐姿或增加对称物件。",
+   "kind": "composition",
+   "group": "位置与平衡"
+  },
+  {
+   "id": "cmp-symmetry",
+   "cat": "位置与平衡",
+   "name": "对称构图",
+   "zh": "沿已有对称几何平衡画面，不复制道具或修改站位。",
+   "en": "Center the composition on existing symmetric geometry and balance the visible elements without duplicating objects or changing staging.",
+   "cues": [
+    "对称",
+    "走廊尽头",
+    "两侧一样",
+    "整齐的列柱",
+    "镜像",
+    "两排"
+   ],
+   "avoid": [
+    "自然随意"
+   ],
+   "risk": "只有场景实际对称或明确要求时使用。",
+   "kind": "composition",
+   "group": "位置与平衡"
+  },
+  {
+   "id": "cmp-golden-ratio",
+   "cat": "位置与平衡",
+   "name": "螺旋引导平衡",
+   "zh": "沿已有曲线引向指定主体，不加路径或移动对象。",
+   "en": "Guide attention along existing curved lines toward the intended subject; do not add paths, objects or change their placement.",
+   "cues": [
+    "螺旋",
+    "黄金分割",
+    "旋涡般",
+    "盘旋的楼梯",
+    "贝壳"
+   ],
+   "avoid": [
+    "正中"
+   ],
+   "risk": "需要真实的弯曲元素（楼梯、河流、拱廊）作载体。",
+   "kind": "composition",
+   "group": "位置与平衡"
+  },
+  {
+   "id": "cmp-diagonal",
+   "cat": "位置与平衡",
+   "name": "对角线构图",
+   "zh": "主体或景物沿对角线排布，画面更有动感与张力，不稳定。",
+   "en": "The main architectural lines, slope or movement path cut diagonally from one corner of the frame to the opposite corner, placing the subject along that slanted axis.",
+   "cues": [
+    "斜坡",
+    "斜穿画面",
+    "对角",
+    "倾斜的桅杆",
+    "斜着走来",
+    "斜拉",
+    "斜劈而下",
+    "陡峭山壁",
+    "斜向掠过"
+   ],
+   "avoid": [
+    "安静",
+    "对称"
+   ],
+   "risk": "对角线要由真实物体构成，别靠倾斜镜头硬造。",
+   "kind": "composition",
+   "group": "位置与平衡"
+  },
+  {
+   "id": "cmp-leading-lines",
+   "cat": "引导与框架",
+   "name": "引导线",
+   "zh": "路、栏杆、轨道、墙缝把视线引向主体。",
+   "en": "Existing straight lines in the scene such as a road, railing or floor seam run from the outer frame edges straight toward the subject, guiding the eye directly to them.",
+   "cues": [
+    "铁轨",
+    "长路",
+    "栏杆",
+    "小路",
+    "通向",
+    "延伸向远方",
+    "指向"
+   ],
+   "avoid": [
+    "杂乱"
+   ],
+   "risk": "线条要确实指向主体，指向别处会误导视线。",
+   "kind": "composition",
+   "group": "引导与框架"
+  },
+  {
+   "id": "cmp-frame-in-frame",
+   "cat": "引导与框架",
+   "name": "框中框",
+   "zh": "已有门窗等边缘时，可利用它们框住主体；不添加前景物或改变角色位置。",
+   "en": "Use an existing doorway, window or other clear edge to frame the established subject; keep the positions and foreground objects as given.",
+   "cues": [
+    "门框里",
+    "窗框里",
+    "拱门",
+    "透过门洞",
+    "镜框里",
+    "画框",
+    "石门之中",
+    "廊柱之间",
+    "檐下窗棂"
+   ],
+   "avoid": [
+    "全景无遮"
+   ],
+   "risk": "框要真实存在并足够大，别遮住人物表情。",
+   "kind": "composition",
+   "group": "引导与框架"
+  },
+  {
+   "id": "cmp-natural-vignette",
+   "cat": "引导与框架",
+   "name": "自然暗角（前景树枝/帘布）",
+   "zh": "只用已有的前景遮挡形成画面边缘，保持主体和关键动作可见。",
+   "en": "Use existing foreground edges as a soft frame while keeping the subject and key action readable.",
+   "cues": [
+    "隔着树枝",
+    "透过帘子",
+    "枝叶间",
+    "栏杆后",
+    "隔着花丛"
+   ],
+   "avoid": [
+    "纯净背景"
+   ],
+   "risk": "前景虚化量要写清，别遮挡主体。",
+   "kind": "composition",
+   "group": "引导与框架"
+  },
+  {
+   "id": "cmp-depth-layers",
+   "cat": "空间与层次",
+   "name": "前中后景分层",
+   "zh": "按已有空间关系表现前、中、后景；空层保留，不临时添物。",
+   "en": "Keep the established foreground, middle ground and background legible. Preserve any empty layer rather than populating it.",
+   "cues": [
+    "前景有",
+    "中景是",
+    "远景是",
+    "层次",
+    "纵深",
+    "前后景",
+    "层峦叠嶂",
+    "重重殿宇"
+   ],
+   "avoid": [
+    "特写"
+   ],
+   "risk": "前中后景的内容都要具体写出，否则只会出现空泛背景。",
+   "kind": "composition",
+   "group": "空间与层次"
+  },
+  {
+   "id": "cmp-foreground-overlap",
+   "cat": "空间与层次",
+   "name": "前景压边",
+   "zh": "当前景已有物件时，可利用边缘做浅遮挡，别挡重要动作和视线。",
+   "en": "A foreground object already present may overlap the edge of the frame while the key action and eyelines remain clear.",
+   "cues": [
+    "肩膀入画",
+    "前景一角",
+    "遮了一半",
+    "一角的",
+    "偷窥视角",
+    "前景是模糊的"
+   ],
+   "avoid": [
+    "全景无遮"
+   ],
+   "risk": "前景物件不能遮挡人物的脸或关键手部。",
+   "kind": "composition",
+   "group": "空间与层次"
+  },
+  {
+   "id": "cmp-negative-space",
+   "cat": "空间与层次",
+   "name": "负空间留白",
+   "zh": "围绕已有主体保留所需空白区域，保留原比例与方向。",
+   "en": "Leave the requested open region of the established environment around the subject, preserving actual scale and orientation.",
+   "cues": [
+    "大片留白",
+    "孤零零",
+    "空白",
+    "天空占了大半",
+    "渺小",
+    "空旷的墙",
+    "孑然一身",
+    "孤影独立",
+    "空寂无声"
+   ],
+   "avoid": [
+    "拥挤"
+   ],
+   "risk": "不添加空旷背景或情绪。",
+   "kind": "composition",
+   "group": "空间与层次"
+  },
+  {
+   "id": "cmp-silhouette-skyline",
+   "cat": "空间与层次",
+   "name": "天际线分割",
+   "zh": "已有可见地平线时，按指定高度构图并保留真实内容。",
+   "en": "Where the existing scene has a visible horizon, place that division at the requested height while preserving its actual contents.",
+   "cues": [
+    "地平线",
+    "天边",
+    "海天一线",
+    "天际线",
+    "水天相接"
+   ],
+   "avoid": [
+    "室内"
+   ],
+   "risk": "地平线要水平；倾斜会像错误。",
+   "kind": "composition",
+   "group": "空间与层次"
+  },
+  {
+   "id": "cmp-eyeline-lead",
+   "cat": "关系与视线",
+   "name": "视线留空（前方留白）",
+   "zh": "沿原视线方向预留画面空间，不移动主体或虚构目标。",
+   "en": "Leave relevant space in the established gaze direction without moving the subject or inventing what it sees.",
+   "cues": [
+    "看向右边",
+    "朝左看",
+    "向前方望去",
+    "目光所向",
+    "眺望远处",
+    "凝望远方",
+    "遥望天际",
+    "望向尽头"
+   ],
+   "avoid": [
+    "背对"
+   ],
+   "risk": "实际视线不明时仅按用户构图设计，不猜视线。",
+   "kind": "composition",
+   "group": "关系与视线"
+  },
+  {
+   "id": "cmp-headroom",
+   "cat": "关系与视线",
+   "name": "头顶空间控制",
+   "zh": "按所需顶部留白构图，保留现有主体关键动作。",
+   "en": "Keep the requested top margin around the established subject, ensuring the actual critical movement remains visible.",
+   "cues": [
+    "头顶几乎碰到",
+    "压迫",
+    "头顶留白",
+    "紧贴画面上沿"
+   ],
+   "avoid": [],
+   "risk": "不要切掉头顶又不是有意；尤其近景。",
+   "kind": "composition",
+   "group": "关系与视线"
+  },
+  {
+   "id": "cmp-two-sides",
+   "cat": "关系与视线",
+   "name": "双人对角站位",
+   "zh": "让两人的已有距离、朝向和站位在构图里读得清；不创造高低位、前后位或关系等级。",
+   "en": "Frame the two people so their established distance, positions and orientation are readable. Keep the existing staging and exchange.",
+   "cues": [
+    "一前一后",
+    "一高一低",
+    "一个站着一个坐着",
+    "两人之间隔着",
+    "居高临下",
+    "遥遥相对",
+    "隔空对峙",
+    "两道身影对峙",
+    "分立两侧"
+   ],
+   "avoid": [
+    "群戏"
+   ],
+   "risk": "谁在前景谁在后景要写明，避免主次混乱。",
+   "kind": "composition",
+   "group": "关系与视线"
+  },
+  {
+   "id": "cmp-triangle",
+   "cat": "关系与视线",
+   "name": "三角形人物排布",
+   "zh": "已有三个焦点时，可用它们原有的相对位置组织视线；不补人、不挪道具。",
+   "en": "If three visual anchors are already present, use their existing positions to guide attention between them.",
+   "cues": [
+    "三人",
+    "三个人围着",
+    "一家三口",
+    "三足鼎立",
+    "三方"
+   ],
+   "avoid": [
+    "单人"
+   ],
+   "risk": "三个人站位和朝向要写清，别重叠。",
+   "kind": "composition",
+   "group": "关系与视线"
+  },
+  {
+   "id": "cmp-crowd-lone",
+   "cat": "关系与视线",
+   "name": "人群中的孤立者",
+   "zh": "在已有群像里用取景分辨主体和其他人；沿用各自原本的动作和运动方向。",
+   "en": "Frame the focal person distinctly within the crowd already present. Keep the existing movement and direction of every visible group.",
+   "cues": [
+    "逆着人流",
+    "人潮中站着不动",
+    "众人皆往",
+    "独自站在原地",
+    "擦肩而过的人群"
+   ],
+   "avoid": [
+    "安静空旷"
+   ],
+   "risk": "人群虚化程度要写清，避免主体被淹没。",
+   "kind": "composition",
+   "group": "关系与视线"
+  },
+  {
+   "id": "cmp-low-horizon",
+   "cat": "画幅与留白",
+   "name": "低地平线大天空",
+   "zh": "已有地平线时将它置低，保留主体及两侧实际内容。",
+   "en": "Position the existing visible horizon low in the frame while preserving the actual subject and the content on both sides.",
+   "cues": [
+    "辽阔的天空",
+    "云海",
+    "天空很大",
+    "仰望天空",
+    "天际压得很低"
+   ],
+   "avoid": [
+    "室内"
+   ],
+   "risk": "云要有形态，不然显空。",
+   "kind": "composition",
+   "group": "画幅与留白"
+  },
+  {
+   "id": "cmp-high-horizon",
+   "cat": "画幅与留白",
+   "name": "高地平线重地面",
+   "zh": "已有地平线时将它置高，保留主体实际动作或静止。",
+   "en": "Position the existing visible horizon high in the frame while preserving the actual subject and its motion or stillness.",
+   "cues": [
+    "荒凉的地面",
+    "大地",
+    "田野占满",
+    "负重前行",
+    "泥泞的路"
+   ],
+   "avoid": [
+    "天空"
+   ],
+   "risk": "地面要有纹理和细节，别是一片空色。",
+   "kind": "composition",
+   "group": "画幅与留白"
+  },
+  {
+   "id": "cmp-tight-closed",
+   "cat": "画幅与留白",
+   "name": "封闭式紧构图",
+   "zh": "围绕已有主体收紧已有景物构图，保留姿态及动作结果。",
+   "en": "Crop the established surroundings tightly around the subject, preserving its actual posture and the outcome of the action.",
+   "cues": [
+    "逼仄",
+    "无处可逃",
+    "狭小的空间",
+    "被夹在",
+    "墙壁紧贴",
+    "电梯里"
+   ],
+   "avoid": [
+    "开阔"
+   ],
+   "risk": "不凭空加入墙壁、家具等遮挡。",
+   "kind": "composition",
+   "group": "画幅与留白"
+  },
+  {
+   "id": "cmp-open-wide",
+   "cat": "画幅与留白",
+   "name": "开放式宽构图",
+   "zh": "保留已有主体及周围必要空间，原动作能完整显示。",
+   "en": "Keep the established subject and the relevant existing surroundings visible with sufficient space for the actual action.",
+   "cues": [
+    "自由",
+    "辽阔的草地",
+    "张开双臂",
+    "广阔的",
+    "毫无遮挡"
+   ],
+   "avoid": [
+    "拥挤"
+   ],
+   "risk": "不强制站姿或增加空场景。",
+   "kind": "composition",
+   "group": "画幅与留白"
+  },
+  {
+   "id": "cmp-vertical-frame",
+   "cat": "画幅与留白",
+   "name": "竖构图（9:16）布局",
+   "zh": "使用当前已经选择的竖向画幅，给关键动作留出上下空间，不改人物位置和画幅。",
+   "en": "Within the configured portrait frame, keep the important action legible at the top and bottom without changing the actor's position.",
+   "cues": [
+    "竖屏",
+    "手机视角",
+    "短视频",
+    "直播间",
+    "竖着拍"
+   ],
+   "avoid": [
+    "宽银幕"
+   ],
+   "risk": "字幕和 UI 常占下方，主体别压在最下沿。",
+   "kind": "composition",
+   "group": "画幅与留白"
+  },
+  {
+   "id": "cmp-widescreen-letter",
+   "cat": "画幅与留白",
+   "name": "宽银幕横向构图",
+   "zh": "只在既定横向画幅内使用横向构图，不加黑边、不改画幅设置。",
+   "en": "Compose laterally within the supplied wide frame. Keep the existing aspect ratio and avoid adding letterbox bars.",
+   "cues": [
+    "宽银幕",
+    "横向展开",
+    "一字排开",
+    "并肩站成一列",
+    "电影宽画幅"
+   ],
+   "avoid": [
+    "竖屏"
+   ],
+   "risk": "左右两端也要有内容，不要只填中间。",
+   "kind": "composition",
+   "group": "画幅与留白"
+  },
+  {
+   "id": "cmp-reflection-compo",
+   "cat": "空间与层次",
+   "name": "倒影对称",
+   "zh": "画面已有可信倒影时，用它强调主体与空间关系；不能把普通玻璃或水面自动做成镜像。",
+   "en": "Frame an existing reflection so it helps establish the subject or space; do not invent a mirrored surface.",
+   "cues": [
+    "水中倒影",
+    "镜面般",
+    "湖面倒映",
+    "镜中的世界",
+    "倒映着"
+   ],
+   "avoid": [
+    "快速运动"
+   ],
+   "risk": "倒影左右上下要正确，别写成同向。",
+   "kind": "composition",
+   "group": "空间与层次"
+  }
+ ]
+}

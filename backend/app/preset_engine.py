@@ -221,7 +221,14 @@ def check_instructions(rules, scope="prompt"):
             continue
         _ov = (rules.get("check_overrides") or {}).get(cid) or {}
         _ttl = str((_ov.get("title") if isinstance(_ov, dict) else "") or c.get("title") or "")
-        lines.append("- %s %s" % (c.get("code") or cid, _ttl))
+        _desc_s = str(c.get("desc") or "").strip().replace("\n", " ")
+        _terms_s = [str(x).strip() for x in ((_ov.get("terms") if isinstance(_ov, dict) else None) or c.get("terms") or []) if str(x).strip()]
+        _extra_s = ""
+        if _desc_s:
+            _extra_s += " —— " + _desc_s[:90]
+        if _terms_s:
+            _extra_s += "（检测词参考：" + "、".join(_terms_s[:8]) + "）"
+        lines.append("- %s %s%s" % (c.get("code") or cid, _ttl, _extra_s))
         ids.append(cid)
     for cu in (rules.get("custom_checks") or []):
         if not isinstance(cu, dict) or cu.get("deleted"):
@@ -399,6 +406,78 @@ def _pick_chat_rule(txt):
         if any(k in t for k in kws):
             return rid
     return ""
+
+
+# __CINE_SUB_ENGINE_PATCH__: 资产专属美学视觉锚(assetVisual按类型取用) + 180 资产配方按需匹配 1 条（防身份照搬与画幅锁定）
+try:
+    from .cinecore_sub_data import CINE_MD_SOFT_IDS as _CINE_MD_SOFT
+    for _tk in ("prompt", "prompt_fix"):
+        TASK_RULE_IDS[_tk] = list(dict.fromkeys(list(TASK_RULE_IDS.get(_tk) or []) + list(_CINE_MD_SOFT)))
+except Exception:
+    pass
+
+def _asset_sub_detail_block(rules, task, extra, shot):
+    if task not in ("asset_extract", "asset_optimize", "asset_design", "asset_fill", "asset_rebuild"):
+        return ""
+    kinds = []
+    if isinstance(extra, dict):
+        if isinstance(extra.get("kinds"), list):
+            kinds = [str(k).upper() for k in extra["kinds"] if k]
+        elif extra.get("kind"):
+            kinds = [str(extra.get("kind")).upper()]
+    if not kinds and isinstance(shot, dict):
+        k0 = str(shot.get("kind") or shot.get("type") or "").upper()
+        if k0: kinds = [k0]
+    k0 = kinds[0] if kinds else ""
+    if k0 in ("人物", "角色", "CHARACTER"): k0 = "CHR"
+    elif k0 in ("场景", "SCENE"): k0 = "SCN"
+    elif k0 in ("道具", "PROP"): k0 = "PRP"
+    label_map = {"CHR": ("人物造型配方", "人物 character"), "SCN": ("场景配方", "场景 scene"), "PRP": ("道具配方", "道具 prop")}
+    # 文本素材用于匹配标签
+    hay = ""
+    if isinstance(extra, dict):
+        hay = " ".join(str(extra.get(k) or "") for k in ("text", "prompt", "description", "desc", "asset_desc", "summary", "body", "name", "instruction", "title", "user_text"))
+    if isinstance(shot, dict):
+        hay += " " + " ".join(str(shot.get(k) or "") for k in ("title", "name", "description", "prompt"))
+    hay_l = hay.lower()
+    out_lines = []
+    try:
+        act = active_presets(rules) or []
+        # 1) 当前启用美学预设中的 assetVisual 对应类型英文子锚
+        anchor = ""
+        for ap in act:
+            pr = str(ap.get("prompt") or "")
+            if "【四类资产专属视觉提示词" not in pr:
+                continue
+            want_tag = ("人物 character" if k0 == "CHR" else ("场景 scene" if k0 == "SCN" else ("道具 prop" if k0 == "PRP" else "公共 common")))
+            for ln in pr.splitlines():
+                ls = ln.strip()
+                if ls.startswith("- ") and want_tag in ls and "：" in ls:
+                    anchor = ls.split("：", 1)[1].strip()
+                    break
+            if anchor: break
+        if anchor:
+            out_lines.append("【当前画风·%s专属视觉渲染锚】%s" % (k0 or "通用", anchor))
+        # 2) 对应资产配方库按标签命中匹配最多 1 条（无命中不强塞）
+        if k0 in label_map:
+            cat_w = label_map[k0][0]
+            best = None; best_sc = 0
+            from .rules import BUILTIN_PRESETS as _ALL_BP
+            for p0 in _ALL_BP:
+                if (p0.get("cat") or "") != cat_w:
+                    continue
+                sc = 0
+                for tg in (p0.get("tags") or []):
+                    tg = str(tg or "").strip().lower()
+                    if len(tg) >= 2 and tg != cat_w.lower() and tg in hay_l:
+                        sc += 2 if len(tg) >= 3 else 1
+                if sc > best_sc:
+                    best = p0; best_sc = sc
+            if best is not None and best_sc >= 2:
+                out_lines.append("【%s·同类细节刻画参考（匹配度 %d，仅作材质/细节颗粒参考，严禁替换当前资产主体身份特征）】\n%s" % (cat_w, best_sc, str(best.get("prompt") or "")[:850]))
+    except Exception:
+        pass
+    return ("\n\n".join(out_lines)) if out_lines else ""
 
 def compose_prompt_context(task, rules=None, shot=None, extra=None, include_checks=True, script=None, roster=None, model=None, **kwargs):
     """返回 {'text': 追加到 system prompt 的文本, 'trace': 注入记录}。"""
@@ -687,6 +766,15 @@ def compose_prompt_context(task, rules=None, shot=None, extra=None, include_chec
                 blocks.append(_sbres)
         except Exception as _sb_err:
             trace["bible"] = {"chars": 0, "sections": [], "error": str(_sb_err)[:140]}
+
+    # 2.8) 资产专属视觉子锚与资产配方按需参考（子级适配）
+    try:
+        _asb = _asset_sub_detail_block(r, task, extra, shot)
+        if _asb:
+            blocks.append(_asb)
+            trace["asset_sub_recipe"] = True
+    except Exception:
+        pass
 
     # 3) 检查要求前置
     if include_checks and task in ("segments", "storyboard", "resplit", "prompt", "prompt_fix"):

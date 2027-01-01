@@ -122,6 +122,46 @@ def builtin_library():
             seen.add(x["id"])
             cmp_.append(x)
     _BUILTIN_LIB = {"camera": cam, "emotions": emos, "relations": rels, "lighting": lit2, "composition": cmp_}
+    # __CINE_RECIPE_REF_MERGE__: 同 id 升级为参考完整配方（含三档 levels、tone4、lens、risk 等全子级字段）
+    try:
+        _ref_lib = _load("recipes-cine-ref.json") or {}
+        for _rk, _rv in _ref_lib.items():
+            if _rk not in _BUILTIN_LIB or not isinstance(_rv, list):
+                continue
+            _orig_by_id = {x["id"]: x for x in _BUILTIN_LIB[_rk]}
+            _out_l = []
+            _used = set()
+            for _rr in _rv:
+                if not isinstance(_rr, dict) or not _rr.get("id"):
+                    continue
+                _rid = str(_rr["id"])
+                _used.add(_rid)
+                if _rk == "emotions":
+                    _base_e = {
+                        "id": _rid[:64], "kind": "acting", "name": str(_rr.get("name") or _rid)[:40],
+                        "group": "情绪", "scale": "", "zh": "", "risk": "",
+                        "cues": [str(x) for x in (_rr.get("cues") or []) if isinstance(x, str)][:30],
+                        "avoid": [str(x) for x in (_rr.get("avoid") or []) if isinstance(x, str)][:20],
+                        "en": str(_rr.get("en") or _rr.get("medium") or "")[:600],
+                        "levels": {
+                            "restrained": str((_rr.get("levels") or {}).get("restrained") or "")[:400],
+                            "medium": str((_rr.get("levels") or {}).get("medium") or "")[:400],
+                            "expressive": str((_rr.get("levels") or {}).get("expressive") or "")[:400],
+                        },
+                        "tone4": _rr.get("tone4") if isinstance(_rr.get("tone4"), dict) else {},
+                    }
+                    _out_l.append(_base_e)
+                else:
+                    _nn = _norm(_rr, _rr.get("kind") or _rk)
+                    if _nn:
+                        _out_l.append(_nn)
+            # 保留原有同 id 不在参考列表里的兜底（正常 100% 同 id 对应）
+            for _ox in _BUILTIN_LIB[_rk]:
+                if _ox["id"] not in _used:
+                    _out_l.append(_ox)
+            _BUILTIN_LIB[_rk] = _out_l
+    except Exception as _re:
+        print("cine ref recipe merge warn:", _re)
     return _BUILTIN_LIB
 
 

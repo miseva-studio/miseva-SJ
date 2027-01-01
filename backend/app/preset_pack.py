@@ -315,6 +315,41 @@ try:
 except Exception:
     pass
 
+
+# __CINE_SUB_PRESETS_MERGE__: 升级 66 美学/26 模式全子级正文 + 9 子风格方向 + 28 漏项预设 + 180 资产配方子库
+try:
+    from .cinecore_sub_data import (CINE_STYLE_PRESETS_FULL as _CSF, CINE_DIRECTION_PRESETS as _CDP,
+                                    CINE_MODE_PRESETS_FULL as _CMF, CINE_EXTRA_PRESETS_2 as _CE2,
+                                    CINE_ASSET_RECIPE_PRESETS as _CARP)
+    _stat_up = {"style": 0, "mode": 0}
+    def _norm_nm(x):
+        return str(x or "").replace(" ", "").strip()
+    def _upgrade_or_add(arr, cat):
+        global _ITEMS
+        for _it in arr:
+            _found = None
+            for _ex in _ITEMS:
+                if (_ex.get("cat") or "") == cat and _norm_nm(_ex.get("name")) == _norm_nm(_it["name"]):
+                    _found = _ex; break
+            if _found is not None:
+                _found["prompt"] = _it["prompt"]
+                if _it.get("desc"):
+                    _found["desc"] = _it["desc"][:280]
+            else:
+                _add(cat, _it["name"], _it.get("desc") or "", _it["prompt"], _it.get("tags") or [])
+    _upgrade_or_add(_CSF, "美学风格")
+    _upgrade_or_add(_CMF, "内容模式")
+    _have_pairs = {((_x.get("cat") or ""), _norm_nm(_x.get("name"))) for _x in _ITEMS}
+    for _arr in (_CDP, _CE2, _CARP):
+        for _it in _arr:
+            _k = (_it["cat"], _norm_nm(_it["name"]))
+            if _k in _have_pairs:
+                continue
+            _have_pairs.add(_k)
+            _add(_it["cat"], _it["name"], _it.get("desc") or "", _it["prompt"], _it.get("tags") or [])
+except Exception as _e:
+    print("cine sub presets merge warn:", _e)
+
 BUILTIN_PRESETS_PACK = _ITEMS
 
 

@@ -130,12 +130,15 @@ export default function RulesPanel(P) {
 
   return (
     <section className="rlib" aria-label="内置规则全文">
+      {view === "cine402" ? (<CineCatalogBrowser />) : (<>
+
       <div className="rlib-filters">
         <input className="rlib-input" type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="搜索规则名称或正文" aria-label="搜索内置规则全文" />
         <select className="rlib-input" value={view} onChange={e => { setView(e.target.value); setCat(''); setOpenMap({}); setEditId('') }} aria-label="规则展示范围">
           <option value="guidance">写作与优化规则</option>
           <option value="all">全部规则与预设</option>
           <option value="implementation">执行代码全文</option>
+          <option value="cine402">参考全量目录（402项·含子级树）</option>
         </select>
         <select className="rlib-input" value={cat} onChange={e => setCat(e.target.value)} aria-label="规则分类">
           <option value="">全部分类</option>
@@ -210,6 +213,170 @@ export default function RulesPanel(P) {
           </section>
         ))}
       </div>
+    
+      </>)}
     </section>
+  )
+}
+
+/* __CINE_CATALOG_BROWSER__: 参考 402 条全量四层目录（环节页签 -> group 分类 -> 条目 -> 子级树/原文） */
+function CineJNode({ name, value, depth }) {
+  const [open, setOpen] = useState(depth < 1)
+  const isObj = value !== null && typeof value === 'object'
+  if (!isObj) {
+    const txt = String(value === undefined ? 'undefined' : value)
+    return (
+      <div style={{ display: 'flex', gap: 8, padding: '3px 0', fontSize: 12, lineHeight: 1.6, borderBottom: '1px solid rgba(120,160,200,0.07)' }}>
+        <span style={{ color: '#8fb8d8', minWidth: 110, flexShrink: 0, wordBreak: 'break-all' }}>{name}</span>
+        <span style={{ color: '#e4eef8', whiteSpace: 'pre-wrap', wordBreak: 'break-word', flex: 1 }}>{txt}</span>
+      </div>
+    )
+  }
+  const isArr = Array.isArray(value)
+  const keys = isArr ? value.map((_, i) => i) : Object.keys(value)
+  return (
+    <div style={{ marginLeft: depth === 0 ? 0 : 14, borderLeft: depth === 0 ? 'none' : '1px solid rgba(120,160,200,0.16)', paddingLeft: depth === 0 ? 0 : 10, marginTop: 2 }}>
+      <div onClick={() => setOpen(o => !o)} style={{ cursor: 'pointer', fontSize: 12, color: '#7fd3ff', padding: '4px 0', userSelect: 'none' }}>
+        <span style={{ display: 'inline-block', width: 16 }}>{open ? '▾' : '▸'}</span>
+        <b>{name}</b>
+        <span style={{ color: '#9ab2c6', marginLeft: 8 }}>{isArr ? `数组 · ${keys.length} 项` : `对象 · ${keys.length} 个子字段`}</span>
+      </div>
+      {open && keys.map(k => (
+        <CineJNode key={String(k)} name={isArr ? `[${k}]` : String(k)} value={value[k]} depth={depth + 1} />
+      ))}
+    </div>
+  )
+}
+
+function CineCatalogBrowser() {
+  const [data, setData] = useState(null)
+  const [err, setErr] = useState('')
+  const [stage, setStage] = useState('script')
+  const [q, setQ] = useState('')
+  const [openG, setOpenG] = useState({})
+  const [selId, setSelId] = useState('')
+  const [mode, setMode] = useState('tree')
+  const [copied, setCopied] = useState(false)
+
+  useEffect(() => {
+    let alive = true
+    fetch('/api/cinecore-catalog').then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json() })
+      .then(d => { if (alive) setData(Array.isArray(d.entries) ? d.entries : []) })
+      .catch(e => { if (alive) setErr(String(e.message || e)) })
+    return () => { alive = false }
+  }, [])
+
+  if (err) return <div style={{ padding: 20, color: '#ff9c9c' }}>读取参考全量目录失败：{err}</div>
+  if (!data) return <div style={{ padding: 24, color: 'var(--muted, #9ab2c6)' }}>正在加载 402 条参考全量目录与子级原文…</div>
+
+  const stages = [['script', '剧本写作'], ['prompt', '提示词与底座'], ['visual', '视觉与生图'], ['sources', '规则来源索引']]
+  const ql = q.trim().toLowerCase()
+  const matchQ = e => !ql || [e.id, e.label, e.group, e.source, e.scope, e.content].filter(Boolean).join('\n').toLowerCase().includes(ql)
+  const stageCounts = {}
+  stages.forEach(([k]) => { stageCounts[k] = data.filter(e => e.stage === k && matchQ(e)).length })
+  let curStage = stage
+  if (ql && !stageCounts[curStage] && stages.some(([k]) => stageCounts[k] > 0)) {
+    curStage = stages.find(([k]) => stageCounts[k] > 0)[0]
+  }
+  const inStage = data.filter(e => e.stage === curStage && matchQ(e))
+  const groupMap = new Map()
+  inStage.forEach(e => { const g = e.group || '未分组'; if (!groupMap.has(g)) groupMap.set(g, []); groupMap.get(g).push(e) })
+  const cur = data.find(e => e.id === selId) || inStage[0] || null
+
+  let parsedContent = null
+  let isJson = false
+  if (cur) {
+    try { parsedContent = JSON.parse(cur.content); isJson = true } catch (e) { isJson = false }
+  }
+
+  const copyText = () => {
+    const txt = cur ? (cur.content || '') : ''
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1800) }).catch(() => {})
+    }
+  }
+
+  const gKeys = Array.from(groupMap.keys())
+  return (
+    <div style={{ padding: '4px 0' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 12 }}>
+        {stages.map(([k, lb]) => (
+          <button key={k} className={'btn small' + (curStage === k ? ' primary' : '')} onClick={() => { setStage(k); setSelId('') }}
+            style={{ fontWeight: 'inherit', borderColor: curStage === k ? '#48c6ef' : undefined, color: curStage === k ? '#8fe3ff' : undefined }}>
+            {lb}（{stageCounts[k]}）
+          </button>
+        ))}
+        <input className="rlib-input" type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="跨全库搜索 402 条名称、分组、正文、子字段…"
+          style={{ flex: 1, minWidth: 220, marginLeft: 'auto' }} />
+      </div>
+      <div style={{ fontSize: 12, color: 'var(--muted, #9ab2c6)', marginBottom: 10 }}>
+        全库共 {data.length} 项（51 个分组，含全部子级字段、预设 JSON 与只读源码原文）· 当前环节 {inStage.length} 项。代码与参数类条目仅作查阅，不会作为提示词发给模型。
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(260px, 34%) 1fr', gap: 14, alignItems: 'start' }}>
+        <div style={{ maxHeight: '68vh', overflowY: 'auto', border: '1px solid rgba(120,160,200,0.2)', borderRadius: 8, padding: 8, background: 'rgba(10,22,36,0.45)' }}>
+          {!gKeys.length && <div style={{ padding: 16, color: 'var(--muted)' }}>当前条件下没有匹配条目</div>}
+          {gKeys.map((g, gi) => {
+            const arr = groupMap.get(g)
+            const isOpen = openG[g] !== undefined ? openG[g] : (gi === 0 || !!ql)
+            return (
+              <div key={g} style={{ marginBottom: 6 }}>
+                <div onClick={() => setOpenG(m => ({ ...m, [g]: !isOpen }))}
+                  style={{ cursor: 'pointer', padding: '7px 9px', fontSize: 13, fontWeight: 500, color: '#bfe7ff', background: 'rgba(40,90,130,0.22)', borderRadius: 6, display: 'flex', justifyContent: 'space-between' }}>
+                  <span>{isOpen ? '▾ ' : '▸ '}{g}</span>
+                  <span style={{ color: '#8fb0c8', fontSize: 12 }}>{arr.length} 项</span>
+                </div>
+                {isOpen && (
+                  <div style={{ padding: '4px 0 2px 10px' }}>
+                    {arr.map(e => {
+                      const active = cur && cur.id === e.id
+                      return (
+                        <div key={e.id} onClick={() => { setSelId(e.id); setCopied(false) }}
+                          style={{ cursor: 'pointer', padding: '6px 9px', margin: '2px 0', borderRadius: 5, fontSize: 12, lineHeight: 1.45, background: active ? 'rgba(72,198,239,0.2)' : 'transparent', color: active ? '#9ce8ff' : '#dde9f3', border: active ? '1px solid rgba(72,198,239,0.5)' : '1px solid transparent' }}>
+                          {e.label}
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
+            )
+          })}
+        </div>
+        <div style={{ minHeight: 420, border: '1px solid rgba(120,160,200,0.2)', borderRadius: 8, padding: 14, background: 'rgba(10,22,36,0.45)' }}>
+          {!cur ? <div style={{ color: 'var(--muted)' }}>请选择左侧条目查看完整原文与子级字段。</div> : (
+            <>
+              <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 10, alignItems: 'flex-start', borderBottom: '1px solid rgba(120,160,200,0.16)', paddingBottom: 10, marginBottom: 10 }}>
+                <div>
+                  <div style={{ fontSize: 15, fontWeight: 600, color: '#ecf6ff' }}>{cur.label}</div>
+                  <div style={{ fontSize: 11, color: '#8fb0c8', marginTop: 4, wordBreak: 'break-all' }}>{cur.id}{cur.source ? ' · 来源：' + cur.source : ''}</div>
+                </div>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  <button className="btn small" onClick={() => setMode('tree')} style={{ borderColor: mode === 'tree' ? '#48c6ef' : undefined, color: mode === 'tree' ? '#8fe3ff' : undefined }}>子级树视图</button>
+                  <button className="btn small" onClick={() => setMode('raw')} style={{ borderColor: mode === 'raw' ? '#48c6ef' : undefined, color: mode === 'raw' ? '#8fe3ff' : undefined }}>原文全文</button>
+                  <button className="btn small" onClick={copyText}>{copied ? '已复制 ✓' : '复制全文'}</button>
+                </div>
+              </div>
+              {cur.scope && (
+                <div style={{ fontSize: 12, color: '#c8d9e8', background: 'rgba(50,90,120,0.18)', padding: '8px 10px', borderRadius: 6, marginBottom: 10, lineHeight: 1.6 }}>
+                  <b>适用范围与边界：</b>{cur.scope}
+                </div>
+              )}
+              <div style={{ maxHeight: '58vh', overflowY: 'auto' }}>
+                {mode === 'raw' ? (
+                  <pre style={{ margin: 0, whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontSize: 12, lineHeight: 1.65, color: '#e2edf7', fontFamily: 'inherit' }}>{cur.content}</pre>
+                ) : (isJson ? (
+                  <CineJNode name="内容根节点" value={parsedContent} depth={0} />
+                ) : (
+                  <div>
+                    <div style={{ fontSize: 11, color: '#9ab2c6', marginBottom: 8 }}>该条目为纯文本/源码原文（非 JSON），以下展示完整原文：</div>
+                    <pre style={{ margin: 0, whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontSize: 12, lineHeight: 1.65, color: '#e2edf7', fontFamily: 'inherit' }}>{cur.content}</pre>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
   )
 }

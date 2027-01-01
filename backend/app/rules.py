@@ -225,6 +225,49 @@ try:
 except Exception:
     pass
 
+
+# __CINE_SUB_FULL_MERGE__: 补入 H3 格式壳 8 条 + 技能规范 md 5 篇 + 检查规则 64 条全子字段与子级判定说明
+try:
+    from .cinecore_sub_data import CINE_SHELL_RULES as _CSR, CINE_MD_RULES as _CMD, CINE_CHECK_FULL_64 as _CC64
+    _w_by_id2 = {it["id"]: it for g in BUILTIN_WRITING_RULES for it in (g.get("items") or [])}
+    _w_cat2 = {g["cat"]: g for g in BUILTIN_WRITING_RULES}
+    for _it in list(_CSR) + list(_CMD):
+        if _it["id"] in _w_by_id2:
+            continue
+        _g = _w_cat2.get(_it["cat"])
+        if _g is None:
+            _g = {"cat": _it["cat"], "items": []}
+            BUILTIN_WRITING_RULES.append(_g)
+            _w_cat2[_it["cat"]] = _g
+        _ic = {k: v for k, v in _it.items() if k != "cat"}
+        _g["items"].append(_ic)
+        _w_by_id2[_it["id"]] = _ic
+    _c_by_code = {str(c.get("code") or "").upper(): c for c in BUILTIN_CHECKS if c.get("code")}
+    _used_cids = {c.get("id") for c in BUILTIN_CHECKS}
+    for _c in _CC64:
+        _code_u = str(_c["code"]).upper()
+        _ex = _c_by_code.get(_code_u)
+        if _ex is not None:
+            # 保留原 id/level/cat 归属（若原项在对应 scope 分类下），升级完整子字段说明与检测词
+            _ex["desc"] = _c["desc"]
+            if _c.get("title") and len(_c["title"]) <= 160:
+                _ex["title"] = _c["title"]
+            if _c.get("terms"):
+                _ex["terms"] = list(_c["terms"])
+        else:
+            _nid = "cc_chk_" + _code_u.lower()
+            _i = 2
+            while _nid in _used_cids:
+                _nid = f"cc_chk_{_code_u.lower()}_{_i}"; _i += 1
+            _used_cids.add(_nid)
+            _nc = {"id": _nid, "code": _c["code"], "cat": _c["cat"], "level": _c["level"], "title": _c["title"], "desc": _c["desc"], "enabled": True}
+            if _c.get("terms"):
+                _nc["terms"] = list(_c["terms"])
+            BUILTIN_CHECKS.append(_nc)
+            _c_by_code[_code_u] = _nc
+except Exception as _e:
+    print("cine sub merge warn:", _e)
+
 def _rule_catalog():
     try:
         from .preset_pack import MODEL_PROFILES as _MP

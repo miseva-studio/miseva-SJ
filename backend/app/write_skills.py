@@ -24,7 +24,7 @@ KIND_LABELS = {k: lb for k, lb, _ in KINDS}
 INJECT_AT = [("system_addon", "系统附加（默认）"), ("user_guidance", "用户指令附加"), ("checklist", "检查清单")]
 MODES = [("on", "始终开启"), ("auto", "按需自动"), ("off", "关闭")]
 TRIGGER_KEYS = ("anyKeywords", "allKeywords", "excludeKeywords", "hasDialogue", "minSpeakers", "formats", "minDuration", "maxDuration", "stages")
-SKILL_MAX_CHARS = 2600
+SKILL_MAX_CHARS = 6000
 DEFAULT_MV_SKILL_ID = "builtin:mv:story"
 _PROMPT_TASKS = ("prompt", "prompt_fix", "storyboard")
 
@@ -263,6 +263,24 @@ BUILTIN_SKILLS += [
 _TRIGGER_STR_LIST = ("anyKeywords", "allKeywords", "excludeKeywords", "formats", "stages")
 FORMATS = ("t2va", "i2va", "fl2va", "ref2va")
 
+
+
+# __CINE_SKILLS_MERGE__: 参考 49 条完整写法 SKILL 并入原生技能库（同 id 升级为参考完整正文，缺项补齐；其余觅映原生技能保留）
+try:
+    from .cinecore_sub_data import CINE_SKILL_ITEMS as _CSI
+    _bs_map = {x["id"]: i for i, x in enumerate(BUILTIN_SKILLS) if isinstance(x, dict) and x.get("id")}
+    for _cs in _CSI:
+        _nd = dict(_cs)
+        _nd["applies_to"] = "all"
+        _nd["enabled"] = True
+        _nd["builtin"] = True
+        if _nd["id"] in _bs_map:
+            BUILTIN_SKILLS[_bs_map[_nd["id"]]] = _nd
+        else:
+            _bs_map[_nd["id"]] = len(BUILTIN_SKILLS)
+            BUILTIN_SKILLS.append(_nd)
+except Exception as _ske:
+    print("cine skills merge warn:", _ske)
 
 def _ensure():
     try:
@@ -577,6 +595,46 @@ def trigger_match(skill, facts):
         return True, ["无触发条件（启用即生效）"]
     hits = []
     low = facts.get("text_l") or ""
+    # __CINE_TRIGGER_EXT__: 支持参考 namedPredicate / requiresCombat / tracks / assetKinds / speakerCountMin
+    _np = str(trig.get("namedPredicate") or "")
+    if _np:
+        _stg = str(facts.get("stage") or "").lower()
+        _ok_np = False
+        if _np.startswith("author:"):
+            _ap = _np.split(":", 1)[1]
+            if _ap == "outline":
+                _ok_np = _stg in ("outline", "premise") or any(k in low for k in ("大纲", "分集", "故事方向", "构思"))
+            elif _ap == "premise":
+                _ok_np = any(k in low for k in ("构思", "方向", "选题", "题材", "提案", "创意")) and _stg in ("outline", "script", "premise")
+            elif _ap == "scene":
+                _ok_np = _stg in ("script", "scene") or any(k in low for k in ("写一集", "写正文", "正文", "场景"))
+            elif _ap == "dialogue":
+                _ok_np = any(k in low for k in ("对白", "台词", "对话")) and _stg in ("script", "revision")
+            elif _ap == "prose":
+                _ok_np = any(k in low for k in ("润色", "叙述", "小说", "文风", "文笔")) or _stg == "prose"
+            elif _ap == "revision":
+                _ok_np = _stg == "revision" or any(k in low for k in ("改稿", "修改", "诊断", "润色"))
+            elif _ap in ("knowledge", "handoff"):
+                _ok_np = any(k in low for k in ("设定", "世界观", "台账", "资料", "交接", "续写", "承接"))
+            else:
+                _ok_np = False
+        elif _np == "isFlfWorkflow":
+            _ok_np = str(facts.get("format") or "") in ("fl2va", "flf", "fl2v")
+        elif _np == "hasPerformanceTransferMedia":
+            _ok_np = any(k in low for k in ("参考视频", "表演参考", "动作参考", "迁移视频"))
+        if not _ok_np:
+            return False, []
+        hits.append("参考触发器：" + _np)
+    if trig.get("requiresCombat") is True:
+        if not any(k in low for k in ("打", "斗", "拳", "剑", "刀", "格挡", "闪避", "攻击", "交手", "搏")):
+            return False, []
+        hits.append("命中打斗动作")
+    if trig.get("speakerCountMin"):
+        try:
+            if int(facts.get("speakers") or 0) < int(trig.get("speakerCountMin")):
+                return False, []
+        except Exception:
+            pass
     if trig.get("anyKeywords"):
         h = [k for k in trig["anyKeywords"] if str(k).lower() in low]
         if not h:

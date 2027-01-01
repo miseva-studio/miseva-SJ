@@ -1857,3 +1857,15 @@ async def comfy_switch(req: Request):
     return {"ok": True, "version": ver, "previous": cur, "restarting": True}
 
 
+# __CINE_CATALOG_API__: 参考 402 条完整规则/预设/检查/源码原文目录（含子级原貌），按需加载
+_CINE_CAT_CACHE = None
+
+@router.get("/api/cinecore-catalog")
+def cinecore_catalog_full():
+    global _CINE_CAT_CACHE
+    import json as _j, os as _os
+    if _CINE_CAT_CACHE is None:
+        fp = _os.path.abspath(_os.path.join(_os.path.dirname(__file__), "..", "data", "cinecore_catalog_402.json"))
+        with open(fp, encoding="utf-8") as _f:
+            _CINE_CAT_CACHE = _j.load(_f)
+    return _CINE_CAT_CACHE
