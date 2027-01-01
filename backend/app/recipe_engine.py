@@ -122,46 +122,38 @@ def builtin_library():
             seen.add(x["id"])
             cmp_.append(x)
     _BUILTIN_LIB = {"camera": cam, "emotions": emos, "relations": rels, "lighting": lit2, "composition": cmp_}
-    # __CINE_RECIPE_REF_MERGE__: 同 id 升级为参考完整配方（含三档 levels、tone4、lens、risk 等全子级字段）
+    # __CINE_RECIPE_REF_MERGE__: v2 同 id 逐字段已取更丰富版合并 + 扩展资产三类(人物73/场景54/道具53)完整desc子库
     try:
+        import copy as _cp
         _ref_lib = _load("recipes-cine-ref.json") or {}
         for _rk, _rv in _ref_lib.items():
-            if _rk not in _BUILTIN_LIB or not isinstance(_rv, list):
+            if not isinstance(_rv, list):
                 continue
-            _orig_by_id = {x["id"]: x for x in _BUILTIN_LIB[_rk]}
-            _out_l = []
-            _used = set()
+            if _rk not in _BUILTIN_LIB:
+                # 新增资产三类：保留完整 desc/imageSpec/gender/age 等原始字段，绝不走 400 字截断
+                _BUILTIN_LIB[_rk] = [_cp.deepcopy(x) for x in _rv if isinstance(x, dict) and x.get("id")]
+                continue
+            _ref_by_id = {}
             for _rr in _rv:
-                if not isinstance(_rr, dict) or not _rr.get("id"):
-                    continue
-                _rid = str(_rr["id"])
-                _used.add(_rid)
-                if _rk == "emotions":
-                    _base_e = {
-                        "id": _rid[:64], "kind": "acting", "name": str(_rr.get("name") or _rid)[:40],
-                        "group": "情绪", "scale": "", "zh": "", "risk": "",
-                        "cues": [str(x) for x in (_rr.get("cues") or []) if isinstance(x, str)][:30],
-                        "avoid": [str(x) for x in (_rr.get("avoid") or []) if isinstance(x, str)][:20],
-                        "en": str(_rr.get("en") or _rr.get("medium") or "")[:600],
-                        "levels": {
-                            "restrained": str((_rr.get("levels") or {}).get("restrained") or "")[:400],
-                            "medium": str((_rr.get("levels") or {}).get("medium") or "")[:400],
-                            "expressive": str((_rr.get("levels") or {}).get("expressive") or "")[:400],
-                        },
-                        "tone4": _rr.get("tone4") if isinstance(_rr.get("tone4"), dict) else {},
-                    }
-                    _out_l.append(_base_e)
-                else:
-                    _nn = _norm(_rr, _rr.get("kind") or _rk)
-                    if _nn:
-                        _out_l.append(_nn)
-            # 保留原有同 id 不在参考列表里的兜底（正常 100% 同 id 对应）
+                if isinstance(_rr, dict) and _rr.get("id"):
+                    _it = _cp.deepcopy(_rr)
+                    _it["cues"] = [str(x) for x in (_rr.get("cues") or []) if isinstance(x, str)][:60]
+                    _it["avoid"] = [str(x) for x in (_rr.get("avoid") or []) if isinstance(x, str)][:40]
+                    _ref_by_id[str(_rr["id"])] = _it
+            _out_l, _used = [], set()
             for _ox in _BUILTIN_LIB[_rk]:
-                if _ox["id"] not in _used:
+                _oid = str(_ox.get("id") or "")
+                if _oid in _ref_by_id:
+                    _out_l.append(_ref_by_id[_oid]); _used.add(_oid)
+                else:
                     _out_l.append(_ox)
+            for _rr in _rv:
+                _rid = str(_rr.get("id") or "")
+                if _rid and _rid not in _used and _rid in _ref_by_id:
+                    _out_l.append(_ref_by_id[_rid]); _used.add(_rid)
             _BUILTIN_LIB[_rk] = _out_l
     except Exception as _re:
-        print("cine ref recipe merge warn:", _re)
+        print("cine ref recipe merge v2 warn:", _re)
     return _BUILTIN_LIB
 
 

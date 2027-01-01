@@ -23,6 +23,7 @@ const EMPTY_EDIT = { id: '', name: '', kind: 'auto', summary: '', body: '', anyT
 export function triggerText(t) {
   if (!t || typeof t !== 'object' || !Object.keys(t).length) return '无触发条件（启用即生效）'
   const parts = []
+  if (t.namedPredicate) { const np = String(t.namedPredicate); parts.push(np.startsWith('author:') ? '按编剧阶段（' + np.split(':')[1] + ' 阶段规则自动挂载）' : (np === 'isFlfWorkflow' ? '首尾帧工作流' : (np === 'hasPerformanceTransferMedia' ? '含表演参考素材' : np))) }
   if (t.anyKeywords && t.anyKeywords.length) parts.push('任一关键词：' + t.anyKeywords.join('、'))
   if (t.allKeywords && t.allKeywords.length) parts.push('全部关键词：' + t.allKeywords.join('、'))
   if (t.excludeKeywords && t.excludeKeywords.length) parts.push('排除：' + t.excludeKeywords.join('、'))

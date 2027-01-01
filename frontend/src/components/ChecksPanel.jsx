@@ -3,6 +3,7 @@ import { uiConfirm } from '../ui.js'
 
 /* 接口配置 · 09 检查规则（仿影核：规则管理列表 + 编辑规则弹窗） */
 const CK_SCOPES = [
+  ['workflow', '制作流程检查'],
   ['prompt', '提示词检查（生成 / 修正 / 出片前）'],
   ['script', '剧本检查（分段 / 分集 / 上传）'],
   ['any', '两者都检查'],
@@ -29,13 +30,13 @@ export default function ChecksPanel(P) {
         builtin: true, id: c.id, code: c.code || c.id, cat: c.cat || '视频提示词', orig: c,
         title: o.title !== undefined ? o.title : (c.title || ''),
         detail: o.desc !== undefined ? o.desc : (c.desc || ''),
-        scope: o.scope || (c.cat === '剧本与内容' ? 'script' : 'prompt'),
+        scope: o.scope || c.scope || (c.cat === '剧本与内容' ? 'script' : 'prompt'),
         condition: o.condition || 'builtin',
         terms: Array.isArray(o.terms) ? o.terms : [],
         sev: o.severity || (o.level ? levelToSev(o.level) : 'original'),
         enabled: o.enabled !== undefined ? o.enabled !== false : true,
         deleted: !!o.deleted,
-        source: 'scripts/validate_prompt.py',
+        source: c.source || '内置检查器',
       }
     })
     const custom = customArr.map(x => ({
@@ -241,6 +242,7 @@ export default function ChecksPanel(P) {
               ? '只改说明不会改变检查方式。可调整提醒等级，或改成按指定词检查；要恢复原来的检查方式，点“还原”。'
               : '逐字查找这些词，不区分英文字母大小写。这些要求也会交给对应的写作任务。'}</p>
             {modal.source && <p className="ckr-src">规则来源：{modal.source}</p>}
+            {modal.orig && modal.orig.runtime_detail && modal.orig.runtime_detail !== fm.detail ? <p className="ckr-src">内置实际口径：{modal.orig.runtime_detail}</p> : null}
             {err && <p className="ckr-err">{err}</p>}
             <div className="ckr-dlg-btns">
               <button className="btn primary" onClick={saveForm}>保存规则</button>

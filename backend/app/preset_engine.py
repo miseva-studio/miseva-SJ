@@ -86,7 +86,7 @@ GENRE_RULE_IDS = set(GENRE_RULE_MAP.values())
 # 创作方案里的动作强度选项 → 对应“动作强度”预设名
 ACTION_PRESET_NAME = {"R1": "克制写实", "R2": "强动作打斗", "R3": "玄幻大招"}
 
-BUDGET_CHARS = 30000  # 适配高细节预设与影核详细写作规则，避免一刀切挤掉后续预设
+BUDGET_CHARS = 45000  # 适配高细节预设与影核详细写作规则，避免一刀切挤掉后续预设
 _RISK_WORDS = ["自杀", "自残", "血腥", "砍头", "枪杀", "毒品", "色情", "裸体"]
 _CHECK_BY_ID = {str(c.get("id")): c for c in BUILTIN_CHECKS}
 
@@ -225,7 +225,7 @@ def check_instructions(rules, scope="prompt"):
         _terms_s = [str(x).strip() for x in ((_ov.get("terms") if isinstance(_ov, dict) else None) or c.get("terms") or []) if str(x).strip()]
         _extra_s = ""
         if _desc_s:
-            _extra_s += " —— " + _desc_s[:90]
+            _extra_s += " —— " + _desc_s[:500]
         if _terms_s:
             _extra_s += "（检测词参考：" + "、".join(_terms_s[:8]) + "）"
         lines.append("- %s %s%s" % (c.get("code") or cid, _ttl, _extra_s))
@@ -417,7 +417,8 @@ except Exception:
     pass
 
 def _asset_sub_detail_block(rules, task, extra, shot):
-    if task not in ("asset_extract", "asset_optimize", "asset_design", "asset_fill", "asset_rebuild"):
+    """资产专属美学视觉锚(assetVisual 精确取 ref_data 原文) + 配方库人物/场景/道具三类按 cues 匹配注入完整 desc（不截断）。"""
+    if task not in ("asset_extract", "asset_optimize", "asset_design", "asset_fill", "asset_rebuild", "asset_prompt"):
         return ""
     kinds = []
     if isinstance(extra, dict):
@@ -426,14 +427,13 @@ def _asset_sub_detail_block(rules, task, extra, shot):
         elif extra.get("kind"):
             kinds = [str(extra.get("kind")).upper()]
     if not kinds and isinstance(shot, dict):
-        k0 = str(shot.get("kind") or shot.get("type") or "").upper()
-        if k0: kinds = [k0]
+        k0s = str(shot.get("kind") or shot.get("type") or "").upper()
+        if k0s: kinds = [k0s]
     k0 = kinds[0] if kinds else ""
     if k0 in ("人物", "角色", "CHARACTER"): k0 = "CHR"
     elif k0 in ("场景", "SCENE"): k0 = "SCN"
     elif k0 in ("道具", "PROP"): k0 = "PRP"
-    label_map = {"CHR": ("人物造型配方", "人物 character"), "SCN": ("场景配方", "场景 scene"), "PRP": ("道具配方", "道具 prop")}
-    # 文本素材用于匹配标签
+    lib_key_map = {"CHR": ("characters", "人物造型配方", "character"), "SCN": ("scenes", "场景配方", "scene"), "PRP": ("props", "道具配方", "prop")}
     hay = ""
     if isinstance(extra, dict):
         hay = " ".join(str(extra.get(k) or "") for k in ("text", "prompt", "description", "desc", "asset_desc", "summary", "body", "name", "instruction", "title", "user_text"))
@@ -443,38 +443,53 @@ def _asset_sub_detail_block(rules, task, extra, shot):
     out_lines = []
     try:
         act = active_presets(rules) or []
-        # 1) 当前启用美学预设中的 assetVisual 对应类型英文子锚
-        anchor = ""
+        # 1) 当前启用美学预设 ref_data 中的 assetVisual 对应类型 + 通用 visual 英文锚原文
+        anchor, common_anchor = "", ""
+        want_key = "character" if k0 == "CHR" else ("scene" if k0 == "SCN" else ("prop" if k0 == "PRP" else "common"))
         for ap in act:
-            pr = str(ap.get("prompt") or "")
-            if "【四类资产专属视觉提示词" not in pr:
-                continue
-            want_tag = ("人物 character" if k0 == "CHR" else ("场景 scene" if k0 == "SCN" else ("道具 prop" if k0 == "PRP" else "公共 common")))
-            for ln in pr.splitlines():
-                ls = ln.strip()
-                if ls.startswith("- ") and want_tag in ls and "：" in ls:
-                    anchor = ls.split("：", 1)[1].strip()
+            av = ((ap.get("ref_data") or {}).get("assetVisual") if isinstance(ap.get("ref_data"), dict) else None)
+            if isinstance(av, dict):
+                if not common_anchor and isinstance(av.get("common"), str):
+                    common_anchor = av["common"].strip()
+                _cand = av.get(want_key)
+                if isinstance(_cand, str) and _cand.strip():
+                    anchor = _cand.strip()
                     break
-            if anchor: break
         if anchor:
-            out_lines.append("【当前画风·%s专属视觉渲染锚】%s" % (k0 or "通用", anchor))
-        # 2) 对应资产配方库按标签命中匹配最多 1 条（无命中不强塞）
-        if k0 in label_map:
-            cat_w = label_map[k0][0]
-            best = None; best_sc = 0
-            from .rules import BUILTIN_PRESETS as _ALL_BP
-            for p0 in _ALL_BP:
-                if (p0.get("cat") or "") != cat_w:
+            out_lines.append("【当前画风·%s专属视觉渲染锚（英文原文）】\n%s" % (k0 or "通用", anchor))
+        if common_anchor and common_anchor != anchor:
+            out_lines.append("【当前画风·通用资产视觉锚】\n" + common_anchor)
+        # 2) 从配方库 8 类的资产三类按 cues/name/cat 匹配最多 1 条，完整注入 desc（不截断）
+        if k0 in lib_key_map:
+            lk, cat_label, _en_k = lib_key_map[k0]
+            try:
+                from . import recipe_engine as _re_eng
+                pool = ((_re_eng.library() or {}).get(lk) or [])
+            except Exception:
+                pool = []
+            best, best_sc = None, 0
+            for r0 in pool:
+                if not isinstance(r0, dict):
                     continue
                 sc = 0
-                for tg in (p0.get("tags") or []):
+                nm = str(r0.get("name") or "").strip().lower()
+                if len(nm) >= 2 and nm in hay_l:
+                    sc += 4
+                for tg in (r0.get("cues") or []):
                     tg = str(tg or "").strip().lower()
-                    if len(tg) >= 2 and tg != cat_w.lower() and tg in hay_l:
-                        sc += 2 if len(tg) >= 3 else 1
+                    if len(tg) >= 2 and tg in hay_l:
+                        sc += 3 if len(tg) >= 3 else 1
+                cat0 = str(r0.get("cat") or "").strip().lower()
+                if len(cat0) >= 2 and cat0 in hay_l and cat0 not in ("人物", "场景", "道具"):
+                    sc += 2
                 if sc > best_sc:
-                    best = p0; best_sc = sc
+                    best, best_sc = r0, sc
             if best is not None and best_sc >= 2:
-                out_lines.append("【%s·同类细节刻画参考（匹配度 %d，仅作材质/细节颗粒参考，严禁替换当前资产主体身份特征）】\n%s" % (cat_w, best_sc, str(best.get("prompt") or "")[:850]))
+                _body_txt = str(best.get("desc") or best.get("zh") or "").strip()
+                _img_sp = str(best.get("imageSpec") or "").strip()
+                if _img_sp and _img_sp not in _body_txt:
+                    _body_txt = _body_txt + "\n【出图规格参考】" + _img_sp
+                out_lines.append("【同类%s配方参考·%s（仅作材质/细节颗粒参考，严禁照搬替换当前资产身份特征与既定外观）】\n%s" % (cat_label[:2], best.get("name") or "", _body_txt))
     except Exception:
         pass
     return ("\n\n".join(out_lines)) if out_lines else ""

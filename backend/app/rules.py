@@ -226,12 +226,12 @@ except Exception:
     pass
 
 
-# __CINE_SUB_FULL_MERGE__: 补入 H3 格式壳 8 条 + 技能规范 md 5 篇 + 检查规则 64 条全子字段与子级判定说明
+# __CINE_SUB_FULL_MERGE__: v2 干净准确版 64 条检查规则（desc 为参考原 detail 全文，runtimeDetail 单独存）+ H3 壳 8 条 + md 5 篇
 try:
-    from .cinecore_sub_data import CINE_SHELL_RULES as _CSR, CINE_MD_RULES as _CMD, CINE_CHECK_FULL_64 as _CC64
+    from .cinecore_sub_data import CINE_SHELL_RULES as _CSR, CINE_MD_RULES as _CMR, CINE_CHECK_FULL_64 as _CC64
     _w_by_id2 = {it["id"]: it for g in BUILTIN_WRITING_RULES for it in (g.get("items") or [])}
     _w_cat2 = {g["cat"]: g for g in BUILTIN_WRITING_RULES}
-    for _it in list(_CSR) + list(_CMD):
+    for _it in list(_CSR) + list(_CMR):
         if _it["id"] in _w_by_id2:
             continue
         _g = _w_cat2.get(_it["cat"])
@@ -242,31 +242,38 @@ try:
         _ic = {k: v for k, v in _it.items() if k != "cat"}
         _g["items"].append(_ic)
         _w_by_id2[_it["id"]] = _ic
-    _c_by_code = {str(c.get("code") or "").upper(): c for c in BUILTIN_CHECKS if c.get("code")}
-    _used_cids = {c.get("id") for c in BUILTIN_CHECKS}
-    for _c in _CC64:
-        _code_u = str(_c["code"]).upper()
-        _ex = _c_by_code.get(_code_u)
+    _c_by_code = {}
+    for _c in BUILTIN_CHECKS:
+        _cu = str(_c.get("code") or "").upper()
+        if _cu:
+            _c_by_code.setdefault(_cu, []).append(_c)
+    for _ck in _CC64:
+        _code_u = str(_ck["code"]).upper()
+        _cands = _c_by_code.get(_code_u) or []
+        _ex = next((c for c in _cands if (c.get("cat") or "") == _ck.get("cat")), None) or (_cands[0] if _cands else None)
+        if _ex is None:
+            _ex = next((c for c in BUILTIN_CHECKS if (c.get("title") or "").replace(" ", "") == (_ck.get("title") or "").replace(" ", "")), None)
+        _fields = {
+            "cat": _ck["cat"], "title": _ck["title"], "desc": _ck["desc"],
+            "scope": _ck["scope"], "source": _ck["source"],
+            "runtime_detail": _ck.get("runtime_detail") or "", "runtime_note": _ck.get("runtime_note") or "",
+            "condition": _ck.get("condition") or "builtin",
+        }
+        if _ck.get("terms"):
+            _fields["terms"] = list(_ck["terms"])
         if _ex is not None:
-            # 保留原 id/level/cat 归属（若原项在对应 scope 分类下），升级完整子字段说明与检测词
-            _ex["desc"] = _c["desc"]
-            if _c.get("title") and len(_c["title"]) <= 160:
-                _ex["title"] = _c["title"]
-            if _c.get("terms"):
-                _ex["terms"] = list(_c["terms"])
+            _ex.update(_fields)
         else:
-            _nid = "cc_chk_" + _code_u.lower()
+            _nid = "cc_chk_" + _code_u.lower().replace(" ", "_")
+            _used_cids = {c.get("id") for c in BUILTIN_CHECKS}
             _i = 2
             while _nid in _used_cids:
-                _nid = f"cc_chk_{_code_u.lower()}_{_i}"; _i += 1
+                _nid = "cc_chk_%s_%d" % (_code_u.lower(), _i); _i += 1
             _used_cids.add(_nid)
-            _nc = {"id": _nid, "code": _c["code"], "cat": _c["cat"], "level": _c["level"], "title": _c["title"], "desc": _c["desc"], "enabled": True}
-            if _c.get("terms"):
-                _nc["terms"] = list(_c["terms"])
-            BUILTIN_CHECKS.append(_nc)
-            _c_by_code[_code_u] = _nc
+            BUILTIN_CHECKS.append({"id": _nid, "code": _ck["code"], "level": "WARN", "enabled": True, **_fields})
 except Exception as _e:
-    print("cine sub merge warn:", _e)
+    print("cine rules v2 merge warn:", _e)
+
 
 def _rule_catalog():
     try:

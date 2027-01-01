@@ -293,62 +293,72 @@ MODEL_PROFILES = [
 for _p in MODEL_PROFILES:
     _p["rec_presets"] = [_BY_NAME[n] for n in _p.get("rec_names", []) if n in _BY_NAME]
 
-# __CINE_ADAPTER_PRESETS_MERGE__: 补齐参考系统预设（同名取更丰富正文升级但不改 id；新增一律末尾追加保证旧 bp_xxx 编号不变）
+# __CINE_PRESETS_V2_MERGE__: 全字段子子级（美学 directions 完整 assetVisual/lookEn/dims + 模式 26 全字段 + workbench 规范分类 95 条）
+# 同名/同分类重复时对比合并取更丰富正文，并迁移上轮临时分类，移除已移入配方库的 3 类资产配方重复预设
 try:
-    from .cinecore_rules_data import CINE_EXTRA_PRESETS as _CEP
-    import re as _re_m
-    for _np in _CEP:
-        _nm_key = _re_m.sub(r"\s+", "", str(_np.get("name") or ""))
-        _hit = None
-        for _old in _ITEMS:
-            if _old.get("cat") == _np.get("cat") and _re_m.sub(r"\s+", "", str(_old.get("name") or "")) == _nm_key:
-                _hit = _old
-                break
-        if _hit is not None:
-            # 我们已有的更丰富则保留；影核更详尽则升级正文，id 保持不变
-            if len(str(_np.get("prompt") or "")) > len(str(_hit.get("prompt") or "")):
-                _hit["prompt"] = str(_np.get("prompt") or "").strip()
-                if _np.get("desc"):
-                    _hit["desc"] = _np["desc"]
-        else:
-            _add(_np["cat"], _np["name"], _np.get("desc") or "", _np.get("prompt") or "", _np.get("tags") or [])
-except Exception:
-    pass
+    import re as _re_v2
+    from .cinecore_sub_data import CINE_PRESETS_V2 as _CPV2
+    try:
+        from .cinecore_rules_data import CINE_EXTRA_PRESETS as _CEP0
+    except Exception:
+        _CEP0 = []
 
+    # 1) 清理上轮放入预设库的三类资产配方（已进配方库 8 类）与 参考· 临时分类（内容已由规范 group 的 workbench 全字段版覆盖）
+    _ITEMS[:] = [x for x in _ITEMS if (x.get("cat") or "") not in ("人物造型配方", "场景配方", "道具配方") and not str(x.get("cat") or "").startswith("参考·")]
 
-# __CINE_SUB_PRESETS_MERGE__: 升级 66 美学/26 模式全子级正文 + 9 子风格方向 + 28 漏项预设 + 180 资产配方子库
-try:
-    from .cinecore_sub_data import (CINE_STYLE_PRESETS_FULL as _CSF, CINE_DIRECTION_PRESETS as _CDP,
-                                    CINE_MODE_PRESETS_FULL as _CMF, CINE_EXTRA_PRESETS_2 as _CE2,
-                                    CINE_ASSET_RECIPE_PRESETS as _CARP)
-    _stat_up = {"style": 0, "mode": 0}
-    def _norm_nm(x):
-        return str(x or "").replace(" ", "").strip()
-    def _upgrade_or_add(arr, cat):
-        global _ITEMS
+    def _nnm(x):
+        return _re_v2.sub(r"\s+", "", str(x or ""))
+
+    # cat 别名兼容（把旧参考临时分类或早期同名分类映射到规范分类后再比对）
+    _CAT_ALIAS = {"H3 写作优化": "H3官方指南优化", "参考·段缝衔接": "段缝衔接", "段缝": "段缝衔接"}
+    def _merge_presets_list(arr):
         for _it in arr:
-            _found = None
-            for _ex in _ITEMS:
-                if (_ex.get("cat") or "") == cat and _norm_nm(_ex.get("name")) == _norm_nm(_it["name"]):
-                    _found = _ex; break
-            if _found is not None:
-                _found["prompt"] = _it["prompt"]
-                if _it.get("desc"):
-                    _found["desc"] = _it["desc"][:280]
-            else:
-                _add(cat, _it["name"], _it.get("desc") or "", _it["prompt"], _it.get("tags") or [])
-    _upgrade_or_add(_CSF, "美学风格")
-    _upgrade_or_add(_CMF, "内容模式")
-    _have_pairs = {((_x.get("cat") or ""), _norm_nm(_x.get("name"))) for _x in _ITEMS}
-    for _arr in (_CDP, _CE2, _CARP):
-        for _it in _arr:
-            _k = (_it["cat"], _norm_nm(_it["name"]))
-            if _k in _have_pairs:
+            if not isinstance(_it, dict) or not _it.get("prompt"):
                 continue
-            _have_pairs.add(_k)
-            _add(_it["cat"], _it["name"], _it.get("desc") or "", _it["prompt"], _it.get("tags") or [])
-except Exception as _e:
-    print("cine sub presets merge warn:", _e)
+            _cat = _it.get("cat") or "其他"
+            _name = str(_it.get("name") or "").strip()
+            _found = None
+            # 先同规范 cat 找同名
+            for _ex in _ITEMS:
+                _ecat = _CAT_ALIAS.get(_ex.get("cat") or "", _ex.get("cat") or "")
+                if _ecat == _cat and _nnm(_ex.get("name")) == _nnm(_name):
+                    _found = _ex; break
+            # 再找别名 cat 同名（命中后把分类归一）
+            if _found is None:
+                for _ex in _ITEMS:
+                    if _ex.get("cat") in _CAT_ALIAS and _CAT_ALIAS[_ex.get("cat")] == _cat and _nnm(_ex.get("name")) == _nnm(_name):
+                        _found = _ex; break
+            _new_pr = str(_it["prompt"]).strip()
+            if _found is not None:
+                # 若原项是觅映原生分类且原正文含有参考正文未覆盖的独立长段落，附加保留（取更丰富并集）
+                _old_pr = str(_found.get("prompt") or "").strip()
+                if _old_pr and _old_pr not in _new_pr and (_found.get("cat") or "") == _cat:
+                    _extra_segs = []
+                    for _seg in _re_v2.split(r"[\n\n]+", _old_pr):
+                        _sg = _seg.strip()
+                        if len(_sg) >= 60 and _sg not in _new_pr and not _sg.startswith("【预设库"):
+                            _extra_segs.append(_sg)
+                    if _extra_segs and len(_old_pr) > len(_new_pr):
+                        _new_pr = _new_pr + "\n\n【既有补充细则（同名合并保留）】\n" + "\n".join(_extra_segs[:4])
+                _found["prompt"] = _new_pr
+                _found["cat"] = _cat
+                if _it.get("desc"):
+                    _found["desc"] = str(_it["desc"])[:280]
+                if _it.get("tags"):
+                    _found["tags"] = list(dict.fromkeys(list(_found.get("tags") or []) + list(_it.get("tags") or [])))[:12]
+                if _it.get("ref_data") is not None:
+                    _found["ref_data"] = _it["ref_data"]
+                _found["ref_full"] = True
+            else:
+                _add(_cat, _name, _it.get("desc") or "", _new_pr, _it.get("tags") or [])
+                _ITEMS[-1]["ref_data"] = _it.get("ref_data")
+                _ITEMS[-1]["ref_full"] = True
+
+    # 早期 CINE_EXTRA_PRESETS 中非美学非模式的补充项先合并，随后 CINE_PRESETS_V2 统一升级去重
+    _merge_presets_list([x for x in _CEP0 if (x.get("cat") or "") not in ("美学风格", "内容模式")])
+    _merge_presets_list(_CPV2)
+except Exception as _e_pp:
+    print("cine presets v2 merge warn:", _e_pp)
 
 BUILTIN_PRESETS_PACK = _ITEMS
 

@@ -265,22 +265,65 @@ FORMATS = ("t2va", "i2va", "fl2va", "ref2va")
 
 
 
-# __CINE_SKILLS_MERGE__: 参考 49 条完整写法 SKILL 并入原生技能库（同 id 升级为参考完整正文，缺项补齐；其余觅映原生技能保留）
+# __CINE_SKILLS_MERGE__: v2 49 条技能全字段正文合并（同 id 参考版更详尽直接替换正文与全字段，保留用户启停覆盖）
 try:
-    from .cinecore_sub_data import CINE_SKILL_ITEMS as _CSI
-    _bs_map = {x["id"]: i for i, x in enumerate(BUILTIN_SKILLS) if isinstance(x, dict) and x.get("id")}
-    for _cs in _CSI:
-        _nd = dict(_cs)
-        _nd["applies_to"] = "all"
-        _nd["enabled"] = True
-        _nd["builtin"] = True
-        if _nd["id"] in _bs_map:
-            BUILTIN_SKILLS[_bs_map[_nd["id"]]] = _nd
-        else:
-            _bs_map[_nd["id"]] = len(BUILTIN_SKILLS)
-            BUILTIN_SKILLS.append(_nd)
-except Exception as _ske:
-    print("cine skills merge warn:", _ske)
+    from .cinecore_sub_data import CINE_SKILL_ITEMS as _CSK
+    _csk_by_id = {str(x["id"]): dict(x, builtin=True, enabled=True) for x in _CSK if isinstance(x, dict) and x.get("id")}
+    _seen_sk = set()
+    for _i, _bs in enumerate(list(BUILTIN_SKILLS)):
+        _bid = str(_bs.get("id") or "")
+        if _bid in _csk_by_id:
+            BUILTIN_SKILLS[_i] = dict(_csk_by_id[_bid])
+            _seen_sk.add(_bid)
+    for _sid, _sv in _csk_by_id.items():
+        if _sid not in _seen_sk:
+            BUILTIN_SKILLS.append(dict(_sv))
+except Exception as _esk:
+    print("cine skills merge v2 warn:", _esk)
+
+# __CINE_SKILLS_DEDUP__: 同名技能合并（参考 49 条为准，同名只保留参考 id，正文合并双方独有句子取更丰富版，旧 id 记 legacyAliases 兼容启停）
+try:
+    import re as _re_d
+    def _merge_bodies_full(new_b, old_b):
+        nb, ob = str(new_b or "").strip(), str(old_b or "").strip()
+        if not ob: return nb
+        if ob == nb or ob in nb: return nb
+        if nb in ob: return ob
+        # 参考正文原样保留在前，原版独有的完整分句补充在后
+        parts = [x.strip() for x in _re_d.split(r"[。；\n]+", ob) if len(x.strip()) >= 6]
+        extras = []
+        for pt in parts:
+            probe = pt[:18]
+            if probe and probe not in nb and pt not in extras:
+                extras.append(pt)
+        if extras:
+            return nb.rstrip("。") + "。" + "；".join(extras) + "。"
+        return nb + "\n" + ob
+
+    _ref_ids = set()
+    try:
+        from .cinecore_sub_data import CINE_SKILL_ITEMS as _CSK_REF
+        _ref_ids = {str(x["id"]) for x in _CSK_REF if x.get("id")}
+    except Exception:
+        _CSK_REF = []
+        _ref_ids = set()
+    for _r in _CSK_REF:
+        _rid = str(_r["id"])
+        _cur = next((x for x in BUILTIN_SKILLS if x.get("id") == _rid), None)
+        if _cur is None:
+            continue
+        _dup_ids = []
+        for _old in list(BUILTIN_SKILLS):
+            _oid = str(_old.get("id") or "")
+            if _oid != _rid and _oid not in _ref_ids and (_old.get("name") or "").strip() == (_r.get("name") or "").strip():
+                _cur["body"] = _merge_bodies_full(_cur.get("body"), _old.get("body"))
+                _dup_ids.append(_oid)
+        if _dup_ids:
+            BUILTIN_SKILLS[:] = [x for x in BUILTIN_SKILLS if str(x.get("id") or "") not in set(_dup_ids)]
+            _cur["legacyAliases"] = list(dict.fromkeys(list(_cur.get("legacyAliases") or []) + _dup_ids))
+except Exception as _edp:
+    print("cine skills dedup warn:", _edp)
+
 
 def _ensure():
     try:
@@ -358,7 +401,7 @@ def _public(d):
         "triggers": t if isinstance(t, dict) else {},
         "inject_at": d.get("inject_at") or "system_addon", "mode": d.get("mode") or "auto",
         "applies_to": d.get("applies_to") or "all", "priority": int(d.get("priority") or 50),
-        "builtin": bool(d.get("builtin")), "enabled": bool(d.get("enabled", 1)),
+        "category": d.get("category") or "", "ownerTag": d.get("ownerTag") or "", "builtin": bool(d.get("builtin")), "enabled": bool(d.get("enabled", 1)),
         "created_at": d.get("created_at"), "updated_at": d.get("updated_at"),
     }
 
@@ -538,7 +581,12 @@ def merged_modes(layers, skills):
     p, e, s = layers.get("project") or {}, layers.get("episode") or {}, layers.get("segment") or {}
     for sk in skills:
         sid = sk["id"]
-        m = s.get(sid) or e.get(sid) or p.get(sid) or sk.get("mode") or "auto"
+        m = s.get(sid) or e.get(sid) or p.get(sid)
+        if not m and sk.get("legacyAliases"):
+            for _la in sk.get("legacyAliases"):
+                m = s.get(_la) or e.get(_la) or p.get(_la)
+                if m: break
+        m = m or sk.get("mode") or "auto"
         out[sid] = m if m in ("on", "off", "auto") else "auto"
     return out
 
@@ -586,7 +634,7 @@ def build_facts(text="", shot=None, segment=None, script=None, plan=None, task="
     fmt = str((plan or {}).get("format") or "").strip().lower()
     dur = _dur(shot.get("duration")) or _dur(segment.get("duration"))
     return {"text": full, "text_l": full.lower(), "hasDialogue": has_dialogue, "speakers": speakers,
-            "format": fmt, "duration": dur, "task": str(task or ""), "stage": str(stage or "").lower(), "isMv": bool(is_mv)}
+            "format": fmt, "duration": dur, "task": str(task or ""), "stage": str(stage or "").lower(), "isMv": bool(is_mv), "track": str((plan or {}).get("track") or "").lower()}
 
 
 def trigger_match(skill, facts):
@@ -595,36 +643,55 @@ def trigger_match(skill, facts):
         return True, ["无触发条件（启用即生效）"]
     hits = []
     low = facts.get("text_l") or ""
-    # __CINE_TRIGGER_EXT__: 支持参考 namedPredicate / requiresCombat / tracks / assetKinds / speakerCountMin
+    # __CINE_TRIGGER_EXT__: v2 严格对齐参考 authorStages 编剧阶段映射 + 其他 namedPredicate 门控
     _np = str(trig.get("namedPredicate") or "")
     if _np:
         _stg = str(facts.get("stage") or "").lower()
-        _ok_np = False
         if _np.startswith("author:"):
             _ap = _np.split(":", 1)[1]
-            if _ap == "outline":
-                _ok_np = _stg in ("outline", "premise") or any(k in low for k in ("大纲", "分集", "故事方向", "构思"))
-            elif _ap == "premise":
-                _ok_np = any(k in low for k in ("构思", "方向", "选题", "题材", "提案", "创意")) and _stg in ("outline", "script", "premise")
-            elif _ap == "scene":
-                _ok_np = _stg in ("script", "scene") or any(k in low for k in ("写一集", "写正文", "正文", "场景"))
-            elif _ap == "dialogue":
-                _ok_np = any(k in low for k in ("对白", "台词", "对话")) and _stg in ("script", "revision")
-            elif _ap == "prose":
-                _ok_np = any(k in low for k in ("润色", "叙述", "小说", "文风", "文笔")) or _stg == "prose"
-            elif _ap == "revision":
-                _ok_np = _stg == "revision" or any(k in low for k in ("改稿", "修改", "诊断", "润色"))
-            elif _ap in ("knowledge", "handoff"):
-                _ok_np = any(k in low for k in ("设定", "世界观", "台账", "资料", "交接", "续写", "承接"))
-            else:
-                _ok_np = False
-        elif _np == "isFlfWorkflow":
-            _ok_np = str(facts.get("format") or "") in ("fl2va", "flf", "fl2v")
+            _AUTHOR_STAGES = {
+                "pitch": ("premise", "knowledge"),
+                "premise": ("premise", "knowledge"),
+                "series": ("premise", "outline", "knowledge"),
+                "outline": ("premise", "outline", "knowledge"),
+                "episodes": ("outline", "knowledge", "handoff"),
+                "episode": ("outline", "knowledge", "handoff"),
+                "plan": ("outline", "knowledge", "handoff"),
+                "draft": ("knowledge", "handoff"),
+                "script": ("knowledge", "handoff"),
+                "scene": ("knowledge", "handoff"),
+                "revision": ("revision", "knowledge", "handoff"),
+                "review": ("revision", "knowledge", "handoff"),
+                "chapter": ("prose", "knowledge", "handoff"),
+                "prose": ("prose", "knowledge", "handoff"),
+                "novel": ("prose", "knowledge", "handoff"),
+            }
+            _keys = list(_AUTHOR_STAGES.get(_stg, ("knowledge", "handoff")))
+            if _stg in ("draft", "script", "scene"):
+                _track = str(facts.get("track") or "").lower()
+                _fiction = _track not in ("jieshuo", "other") if _track else True
+                if _fiction:
+                    _keys.append("scene")
+                    if facts.get("hasDialogue", True) or not facts.get("text"):
+                        _keys.append("dialogue")
+                    else:
+                        # 写正文阶段即使当前无完整对白也保留台词写法指导（参考非静默场景默认挂载 dialogue）
+                        _keys.append("dialogue")
+            if _stg in ("chapter", "prose", "novel"):
+                _keys.insert(0, "revision")
+            return (_ap in set(_keys)), (["编剧阶段路由：" + _stg + " → " + _ap] if _ap in set(_keys) else [])
+        if _np == "isFlfWorkflow":
+            if str(facts.get("format") or "") not in ("fl2va", "flf", "fl2v"):
+                return False, []
+            hits.append("首尾帧工作流")
         elif _np == "hasPerformanceTransferMedia":
-            _ok_np = any(k in low for k in ("参考视频", "表演参考", "动作参考", "迁移视频"))
-        if not _ok_np:
-            return False, []
-        hits.append("参考触发器：" + _np)
+            if not any(k in low for k in ("参考视频", "表演参考", "动作参考", "迁移视频")):
+                return False, []
+            hits.append("含表演参考素材")
+        elif _np:
+            # 其他自定义谓词：若有匹配文本信号则通过，否则仅在明确启用时生效
+            if not trig.get("anyKeywords"):
+                return False, []
     if trig.get("requiresCombat") is True:
         if not any(k in low for k in ("打", "斗", "拳", "剑", "刀", "格挡", "闪避", "攻击", "交手", "搏")):
             return False, []
@@ -684,6 +751,9 @@ def describe_triggers(trig):
     if not isinstance(trig, dict) or not trig:
         return "无触发条件（启用即生效）"
     parts = []
+    if trig.get("namedPredicate"):
+        _npn = str(trig.get("namedPredicate"))
+        parts.append("按编剧阶段触发" if _npn.startswith("author:") else ("首尾帧工作流" if _npn == "isFlfWorkflow" else ("表演参考素材" if _npn == "hasPerformanceTransferMedia" else _npn)))
     if trig.get("anyKeywords"):
         parts.append("任一关键词：" + "、".join(trig["anyKeywords"][:10]))
     if trig.get("allKeywords"):

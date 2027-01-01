@@ -16,8 +16,12 @@ import re
 
 from . import db
 
-KINDS = ("camera", "acting", "relation", "lighting", "composition")
-KIND_LABELS = {"camera": "运镜", "acting": "表演", "relation": "双人关系", "lighting": "光线", "composition": "构图"}
+KINDS = ("camera", "acting", "relation", "lighting", "composition", "character", "scene", "prop")
+KIND_LABELS = {"camera": "镜头运镜", "acting": "表演情绪", "relation": "双人关系", "lighting": "光线影调",
+               "composition": "构图", "character": "人物预设", "scene": "场景预设", "prop": "道具预设"}
+_PAL = {"camera": "camera", "acting": "emotions", "relation": "relations", "lighting": "lighting",
+        "composition": "composition", "character": "characters", "scene": "scenes", "prop": "props"}
+ASSET_KINDS = ("character", "scene", "prop")
 STORE_KEY = "recipes_user"
 COMPAT_KEY = "recipes_compat"
 COMPAT_FILE = os.path.join(os.path.dirname(__file__), "recipe_data", "recipe-aesthetic-compat.json")
@@ -93,91 +97,106 @@ def _builtin_ids(kind):
         lib = recipe_engine.builtin_library()
     except Exception:
         return set()
-    pal = "emotions" if kind == "acting" else ("relations" if kind == "relation" else kind)
+    pal = _PAL.get(kind, kind)
     return {r["id"] for r in (lib.get(pal) or []) if r.get("id")}
 
 
 # ---------------- 校验 ----------------
 def validate_recipe(kind, raw):
-    """返回 (ok, clean, errors)。clean 为入库格式（raw 风格，便于导出再导入）。"""
-    if kind not in KINDS:
-        return False, {}, ["未知配方库类型：%s" % kind]
-    if not isinstance(raw, dict):
-        return False, {}, ["配方对象无效"]
+    raw = raw if isinstance(raw, dict) else {}
     errors = []
+    clean = {}
     rid = _clean_text(raw.get("id"), 64).lower()
-    if not ID_RE.match(rid):
-        errors.append("id 必填，且只允许 2–64 位小写字母、数字、连字符或下划线")
-    name = _clean_text(raw.get("name"), 60)
+    if rid and not re.match(r"^[a-z0-9][a-z0-9_-]{1,63}$", rid):
+        errors.append("id 只允许小写字母、数字、连字符或下划线（2–64 位）")
+    if not rid:
+        # ID 留空自动生成（对齐参考库口径）
+        import hashlib as _hl
+        rid = ("cine-" if kind not in ASSET_KINDS else kind[:3] + "-") + _hl.md5((kind + str(raw.get("name") or "") + str(raw.get("desc") or raw.get("en") or "")).encode("utf-8")).hexdigest()[:12]
+        clean["id"] = rid
+    else:
+        clean["id"] = rid
+    name = _clean_text(raw.get("name"), 80)
     if not name:
-        errors.append("name 必填且不超过 60 字")
-    cues = _clean_list(raw.get("cues"), 30)
-    if not cues:
-        errors.append("cues 至少需要 1 个触发信号词")
-    avoid = _clean_list(raw.get("avoid"), 20)
-
-    clean = {"id": rid, "name": name, "cues": cues}
-    if avoid:
-        clean["avoid"] = avoid
-
+        errors.append("显示名称必填")
+    clean["name"] = name
+    cues = _clean_list(raw.get("cues"), 60, 60)
+    avoid = _clean_list(raw.get("avoid"), 40, 80)
+    clean["cues"] = cues
+    clean["avoid"] = avoid
     if kind == "camera":
-        en = _clean_text(raw.get("en"), 700)
+        en = _clean_text(raw.get("en"), 600)
         zh = _clean_text(raw.get("zh"), 400)
-        if not en or len(en) > 600:
-            errors.append("camera.en 必填且不超过 600 字符")
-        clean.update({
-            "family": _clean_text(raw.get("family") or raw.get("group"), 30) or "用户自定义",
-            "scale": _clean_text(raw.get("scale"), 20) or "常规",
-            "zh": zh, "lens": _clean_text(raw.get("lens"), 200), "en": en,
-            "risk": _clean_text(raw.get("risk"), 200),
-        })
+        if not en:
+            errors.append("camera.en 英文写法必填")
+        clean.update({"family": _clean_text(raw.get("family") or raw.get("group"), 30) or "用户自定义",
+                      "scale": _clean_text(raw.get("scale"), 30) or "常规", "zh": zh, "en": en,
+                      "lens": _clean_text(raw.get("lens"), 120), "risk": _clean_text(raw.get("risk"), 120),
+                      "framingPolicy": _clean_text(raw.get("framingPolicy"), 400)})
     elif kind == "acting":
-        clean["tone4"] = {}
+        levels = {lv: _clean_text(raw.get(lv) or (raw.get("levels") or {}).get(lv), 500) for lv in LEVELS}
         for lv in LEVELS:
-            txt = _clean_text(raw.get(lv), 500)
-            if not txt or len(txt) > 400:
-                errors.append("acting.%s 必填且不超过 400 字符" % lv)
-            clean[lv] = txt
-            t4 = raw.get("tone4") if isinstance(raw.get("tone4"), dict) else {}
-            clean["tone4"][lv] = _clean_text(t4.get(lv), 120)
+            if not levels[lv]: errors.append("acting.%s 必填" % lv)
+        t4 = raw.get("tone4") if isinstance(raw.get("tone4"), dict) else {}
+        clean.update({**levels, "tone4": {lv: _clean_text(t4.get(lv), 120) for lv in LEVELS if _clean_text(t4.get(lv), 120)}})
     elif kind == "relation":
         en = _clean_text(raw.get("en"), 700)
-        if not en or len(en) > 600:
-            errors.append("relation.en 必填且不超过 600 字符")
-        clean.update({"en": en, "zh": _clean_text(raw.get("zh"), 400), "family": _clean_text(raw.get("family") or raw.get("group"), 30)})
-        if not clean["family"]:
-            clean.pop("family")
-    elif kind == "lighting" or kind == "composition":
+        if not en: errors.append("relation.en 必填且不超过 600 字符")
+        clean.update({"en": en, "zh": _clean_text(raw.get("zh"), 400) or name, "family": _clean_text(raw.get("family") or raw.get("group"), 30) or "用户自定义"})
+    elif kind in ("lighting", "composition"):
         zh = _clean_text(raw.get("zh"), 400)
         en = _clean_text(raw.get("en"), 700)
-        if not zh:
-            errors.append("%s.zh 必填且不超过 400 字符" % kind)
-        if not en or len(en) > 600:
-            errors.append("%s.en 必填且不超过 600 字符" % kind)
-        clean.update({"cat": _clean_text(raw.get("cat") or raw.get("group"), 30) or "用户自定义", "zh": zh, "en": en, "risk": _clean_text(raw.get("risk"), 200)})
+        if not zh: errors.append("%s.zh 必填" % kind)
+        if not en: errors.append("%s.en 必填" % kind)
+        clean.update({"cat": _clean_text(raw.get("cat") or raw.get("group"), 40) or "用户自定义", "zh": zh, "en": en, "risk": _clean_text(raw.get("risk"), 200)})
+    elif kind in ASSET_KINDS:
+        desc = _clean_text(raw.get("desc") or raw.get("zh"), 2000)
+        if not desc:
+            errors.append("%s.desc 外观详细描述必填" % kind)
+        clean.update({"cat": _clean_text(raw.get("cat") or raw.get("group"), 40) or "用户自定义", "desc": desc, "zh": desc})
+        if kind == "character":
+            clean.update({"gender": _clean_text(raw.get("gender"), 20), "age": _clean_text(raw.get("age"), 20)})
+        if kind == "prop":
+            clean["imageSpec"] = _clean_text(raw.get("imageSpec"), 500)
     return (len(errors) == 0), clean, errors
 
 
 # ---------------- 合并进配方库 ----------------
 def _norm_override(kind, raw):
-    """把 raw 风格配方转成 recipe_engine 内部项（用于覆盖内置或追加用户项）。"""
+    """把 raw 配方转成 recipe_engine 内部项（用于覆盖内置或追加用户项）。"""
     from . import recipe_engine as re_
     if kind == "acting":
-        levels = {lv: _clean_text(raw.get(lv), 500) for lv in LEVELS}
+        levels = {lv: _clean_text(raw.get(lv) or (raw.get("levels") or {}).get(lv), 500) for lv in LEVELS}
         tone4 = raw.get("tone4") if isinstance(raw.get("tone4"), dict) else {}
         return {
             "id": str(raw.get("id") or "")[:64], "kind": "acting", "name": _clean_text(raw.get("name"), 60) or str(raw.get("id") or ""),
             "group": "情绪", "scale": "", "zh": "", "risk": "",
-            "cues": _clean_list(raw.get("cues"), 30), "avoid": _clean_list(raw.get("avoid"), 20),
+            "cues": _clean_list(raw.get("cues"), 40, 60), "avoid": _clean_list(raw.get("avoid"), 30, 60),
             "en": levels["medium"] or levels["expressive"] or levels["restrained"],
             "levels": levels,
             "tone4": {lv: _clean_text(tone4.get(lv), 120) for lv in LEVELS if _clean_text(tone4.get(lv), 120)},
         }
+    if kind in ASSET_KINDS:
+        desc = _clean_text(raw.get("desc") or raw.get("zh"), 2000)
+        out = {
+            "id": str(raw.get("id") or "")[:64], "kind": kind, "name": _clean_text(raw.get("name"), 80) or str(raw.get("id") or ""),
+            "group": _clean_text(raw.get("cat") or raw.get("family"), 40) or "用户自定义",
+            "cat": _clean_text(raw.get("cat") or raw.get("family"), 40) or "用户自定义",
+            "desc": desc, "zh": desc, "en": "", "scale": "", "lens": "", "risk": "",
+            "cues": _clean_list(raw.get("cues"), 60, 60), "avoid": _clean_list(raw.get("avoid"), 40, 80),
+        }
+        if kind == "character":
+            out.update({"gender": _clean_text(raw.get("gender"), 20), "age": _clean_text(raw.get("age"), 20)})
+        if kind == "prop":
+            out["imageSpec"] = _clean_text(raw.get("imageSpec"), 500)
+        return out
     item = re_._norm(raw, kind)
     if not item:
         return None
     if kind == "relation":
         item["zh"] = item["name"]
+    if kind == "camera":
+        item["framingPolicy"] = _clean_text(raw.get("framingPolicy"), 400)
     return item
 
 
@@ -208,7 +227,7 @@ def apply_overlay(base):
     lib = copy.deepcopy(base)
     store = load_store()
     entries = store.get("entries") or {}
-    pal = {"camera": "camera", "acting": "emotions", "relation": "relations", "lighting": "lighting", "composition": "composition"}
+    pal = dict(_PAL)
     for kind, key in pal.items():
         items = lib.get(key) or []
         by_id = {x["id"]: x for x in items}
@@ -257,7 +276,7 @@ def list_managed():
         base = {}
     store = load_store()
     entries = store.get("entries") or {}
-    pal = {"camera": "camera", "acting": "emotions", "relation": "relations", "lighting": "lighting", "composition": "composition"}
+    pal = dict(_PAL)
     by_kind, counts = {}, {}
     for kind in KINDS:
         builtins = base.get(pal[kind]) or []
@@ -268,7 +287,7 @@ def list_managed():
             overridden = isinstance(ent.get("override"), dict) and bool(ent.get("override"))
             rows.append({
                 "id": x["id"], "kind": kind, "name": x.get("name") or x["id"], "group": x.get("group") or "",
-                "zh": x.get("zh") or "", "en": x.get("en") or "", "cues": x.get("cues") or [],
+                "zh": x.get("zh") or "", "en": x.get("en") or "", "desc": x.get("desc") or "", "framingPolicy": x.get("framingPolicy") or "", "cues": x.get("cues") or [],
                 "builtin": True, "overridden": overridden, "disabled": ent.get("disabled") is True,
                 "source": "override" if overridden else "builtin",
             })
@@ -281,7 +300,7 @@ def list_managed():
             raw = ent["recipe"]
             rows.append({
                 "id": rid, "kind": kind, "name": raw.get("name") or rid, "group": raw.get("family") or raw.get("cat") or "用户自定义",
-                "zh": raw.get("zh") or "", "en": raw.get("en") or "",
+                "zh": raw.get("zh") or raw.get("desc") or "", "en": raw.get("en") or "", "desc": raw.get("desc") or "",
                 "cues": raw.get("cues") or [], "builtin": False, "overridden": False,
                 "disabled": ent.get("disabled") is True,
                 "source": "imported" if ent.get("imported") else "user",
@@ -399,7 +418,7 @@ def raw_recipe(kind, rid):
         lib = recipe_engine.builtin_library()
     except Exception:
         lib = {}
-    pal = {"camera": "camera", "acting": "emotions", "relation": "relations", "lighting": "lighting", "composition": "composition"}
+    pal = dict(_PAL)
     item = next((x for x in (lib.get(pal.get(kind) or "") or []) if x["id"] == rid), None)
     if not item:
         return None
@@ -408,10 +427,14 @@ def raw_recipe(kind, rid):
         return {"id": rid, "name": item.get("name"), "cues": item.get("cues") or [], "avoid": item.get("avoid") or [],
                 "restrained": lv.get("restrained") or "", "medium": lv.get("medium") or "", "expressive": lv.get("expressive") or "",
                 "tone4": item.get("tone4") or {}}
+    if kind in ASSET_KINDS:
+        return {"id": rid, "name": item.get("name"), "cues": item.get("cues") or [], "cat": item.get("cat") or item.get("group") or "",
+                "desc": item.get("desc") or item.get("zh") or "", "gender": item.get("gender") or "",
+                "age": item.get("age") or "", "imageSpec": item.get("imageSpec") or ""}
     raw = {"id": rid, "name": item.get("name"), "cues": item.get("cues") or [], "avoid": item.get("avoid") or [],
            "zh": item.get("zh") or "", "en": item.get("en") or ""}
     if kind == "camera":
-        raw.update({"family": item.get("group") or "", "scale": item.get("scale") or "", "lens": item.get("lens") or "", "risk": item.get("risk") or ""})
+        raw.update({"family": item.get("group") or "", "scale": item.get("scale") or "", "lens": item.get("lens") or "", "risk": item.get("risk") or "", "framingPolicy": item.get("framingPolicy") or ""})
     elif kind == "relation":
         raw.pop("zh", None)
         raw["family"] = item.get("group") or ""

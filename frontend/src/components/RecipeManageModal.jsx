@@ -2,14 +2,17 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { get, post } from '../api.js'
 import '../recipeManage.css'
 
-const KIND_LABEL = { camera: '运镜', acting: '表演', relation: '双人关系', lighting: '光线', composition: '构图' }
+const KIND_LABEL = { camera: '镜头运镜', lighting: '光线影调', composition: '构图', acting: '表演情绪', relation: '双人关系', character: '人物预设', scene: '场景预设', prop: '道具预设' }
 const SRC_LABEL = { builtin: '内置', override: '已覆盖', user: '自建', imported: '导入' }
 const splitList = (s) => String(s || '').split(/[,，、\n]+/).map(x => x.trim()).filter(Boolean)
 const emptyRaw = (kind) => {
   const base = { id: '', name: '', cues: '', avoid: '' }
-  if (kind === 'camera') return { ...base, family: '用户自定义', scale: '常规', zh: '', en: '', lens: '', risk: '' }
+  if (kind === 'camera') return { ...base, family: '用户自定义', scale: '常规', zh: '', en: '', lens: '', risk: '', framingPolicy: '' }
   if (kind === 'acting') return { ...base, restrained: '', medium: '', expressive: '', tone4: { restrained: '', medium: '', expressive: '' } }
   if (kind === 'relation') return { ...base, family: '用户自定义', zh: '', en: '' }
+  if (kind === 'character') return { ...base, cat: '用户自定义', gender: '', age: '', desc: '' }
+  if (kind === 'scene') return { ...base, cat: '用户自定义', desc: '' }
+  if (kind === 'prop') return { ...base, cat: '用户自定义', desc: '', imageSpec: '' }
   return { ...base, cat: '用户自定义', zh: '', en: '', risk: '' }
 }
 const rawToForm = (kind, raw) => {
@@ -25,9 +28,12 @@ const rawToForm = (kind, raw) => {
 }
 const formToRaw = (kind, f) => {
   const out = { id: String(f.id || '').trim().toLowerCase(), name: String(f.name || '').trim(), cues: splitList(f.cues), avoid: splitList(f.avoid) }
-  if (kind === 'camera') Object.assign(out, { family: f.family, scale: f.scale, zh: f.zh, en: f.en, lens: f.lens, risk: f.risk })
+  if (kind === 'camera') Object.assign(out, { family: f.family, scale: f.scale, zh: f.zh, en: f.en, lens: f.lens, risk: f.risk, framingPolicy: f.framingPolicy || '' })
   else if (kind === 'acting') Object.assign(out, { restrained: f.restrained, medium: f.medium, expressive: f.expressive, tone4: f.tone4 || {} })
   else if (kind === 'relation') Object.assign(out, { family: f.family, zh: f.zh, en: f.en })
+  else if (kind === 'character') Object.assign(out, { cat: f.cat, gender: f.gender || '', age: f.age || '', desc: f.desc || '' })
+  else if (kind === 'scene') Object.assign(out, { cat: f.cat, desc: f.desc || '' })
+  else if (kind === 'prop') Object.assign(out, { cat: f.cat, desc: f.desc || '', imageSpec: f.imageSpec || '' })
   else Object.assign(out, { cat: f.cat, zh: f.zh, en: f.en, risk: f.risk })
   return out
 }
@@ -235,7 +241,7 @@ export default function RecipeManageModal({ open, onClose, onChanged }) {
                       {r.builtin ? <span className={'rm-badge' + (r.overridden ? ' ov' : '')}>{r.overridden ? '内置·已覆盖' : '内置'}</span> : <span className="rm-badge user">{SRC_LABEL[r.source] || '自建'}</span>}
                       {r.disabled ? <span className="rm-badge offb">已停用</span> : null}
                     </div>
-                    <div className="rm-row-d">{r.zh || r.en || '（无描述）'}</div>
+                    <div className="rm-row-d">{r.zh || r.desc || r.en || '（无描述）'}</div>
                     {(r.cues || []).length ? <div className="rm-row-c">触发词：{(r.cues || []).slice(0, 12).join('、')}{(r.cues || []).length > 12 ? ' …' : ''}</div> : null}
                   </div>
                   <div className="rm-row-act">
@@ -298,7 +304,7 @@ export default function RecipeManageModal({ open, onClose, onChanged }) {
             <div className="rm-ed">
               <div className="rm-head">
                 <b>{editing.isNew ? '新建' : '编辑'}{KIND_LABEL[editing.kind]}配方</b>
-                <span className="rm-sub">id 只允许小写字母、数字、连字符或下划线（2–64 位）；保存后立即进入配方库</span>
+                <span className="rm-sub">id 可留空自动生成（小写字母、数字、连字符或下划线）；保存后立即进入配方库</span>
                 <span className="rm-grow" />
                 <button className="rm-x" onClick={() => setEditing(null)}>×</button>
               </div>
@@ -307,7 +313,7 @@ export default function RecipeManageModal({ open, onClose, onChanged }) {
                   <label><span>编号 id *</span><input value={editing.form.id || ''} disabled={!editing.isNew} placeholder="如 usr-tea-house-pan" onChange={e => setF('id', e.target.value)} /></label>
                   <label><span>名称 *</span><input value={editing.form.name || ''} maxLength={60} placeholder="如 茶馆慢摇" onChange={e => setF('name', e.target.value)} /></label>
                 </div>
-                <label><span>触发词 cues *（顿号 / 逗号分隔，剧本出现这些词时倾向选中）</span><textarea rows={2} value={editing.form.cues || ''} onChange={e => setF('cues', e.target.value)} /></label>
+                <label><span>触发信号词 cues（选填，顿号 / 逗号分隔，剧本出现这些词时倾向选中）</span><textarea rows={2} value={editing.form.cues || ''} onChange={e => setF('cues', e.target.value)} /></label>
                 <label><span>避开词 avoid（可选，出现这些词时不选）</span><textarea rows={2} value={editing.form.avoid || ''} onChange={e => setF('avoid', e.target.value)} /></label>
                 {editing.kind === 'camera' && (
                   <>
@@ -321,6 +327,7 @@ export default function RecipeManageModal({ open, onClose, onChanged }) {
                       <label><span>镜头 / 器材 lens</span><input value={editing.form.lens || ''} onChange={e => setF('lens', e.target.value)} /></label>
                       <label><span>风险提示 risk</span><input value={editing.form.risk || ''} onChange={e => setF('risk', e.target.value)} /></label>
                     </div>
+                    <label><span>构图与取景约束 framingPolicy（可选）</span><textarea rows={2} value={editing.form.framingPolicy || ''} onChange={e => setF('framingPolicy', e.target.value)} /></label>
                   </>
                 )}
                 {editing.kind === 'acting' && (
@@ -351,6 +358,21 @@ export default function RecipeManageModal({ open, onClose, onChanged }) {
                     <label><span>中文说明 zh *</span><textarea rows={2} value={editing.form.zh || ''} onChange={e => setF('zh', e.target.value)} /></label>
                     <label><span>英文写法 en *（≤600 字符）</span><textarea rows={4} value={editing.form.en || ''} onChange={e => setF('en', e.target.value)} /></label>
                     <label><span>风险提示 risk</span><input value={editing.form.risk || ''} onChange={e => setF('risk', e.target.value)} /></label>
+                  </>
+                )}
+                {(editing.kind === 'character' || editing.kind === 'scene' || editing.kind === 'prop') && (
+                  <>
+                    <label><span>分类 cat</span><input value={editing.form.cat || ''} onChange={e => setF('cat', e.target.value)} /></label>
+                    {editing.kind === 'character' && (
+                      <div className="rm-ed-grid">
+                        <label><span>性别参考 gender</span><input value={editing.form.gender || ''} onChange={e => setF('gender', e.target.value)} /></label>
+                        <label><span>年龄参考 age</span><input value={editing.form.age || ''} onChange={e => setF('age', e.target.value)} /></label>
+                      </div>
+                    )}
+                    <label><span>详细外观描述 desc *（完整保留材质/结构/比例细节，生成资产提示词时全文参考）</span><textarea rows={7} value={editing.form.desc || ''} onChange={e => setF('desc', e.target.value)} /></label>
+                    {editing.kind === 'prop' && (
+                      <label><span>道具出图规格 imageSpec</span><textarea rows={3} value={editing.form.imageSpec || ''} onChange={e => setF('imageSpec', e.target.value)} /></label>
+                    )}
                   </>
                 )}
                 {editing.builtin && !editing.isNew ? <div className="rm-foot">当前编辑的是内置配方：保存会记录为「本地覆盖」，原内置数据仍保留，可随时在列表里「恢复出厂」。内置配方编号不可改。</div> : null}
