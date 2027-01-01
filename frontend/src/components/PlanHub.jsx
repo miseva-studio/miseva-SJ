@@ -3,6 +3,7 @@ import { get, post, del } from '../api.js'
 import { toast, uiConfirm } from '../ui.js'
 import PlanWizard from './PlanWizard.jsx'
 import RecipeManageModal from './RecipeManageModal.jsx'
+import AestheticPicker from './AestheticPicker.jsx'
 import SkillPanel, { triggerText } from './SkillPanel.jsx'
 import '../writeSkills.css'
 import '../recipeFive.css'
@@ -34,12 +35,6 @@ const ASPECTS = [['9:16', '9:16 竖屏'], ['16:9', '16:9 横屏'], ['21:9', '21:
 const WORK_TYPES = [['', '稍后设置'], ['domestic', '国内剧'], ['overseas', '海外剧'], ['narration', '解说故事类'], ['other', '其他']]
 const LANG_OPTIONS = [['inherit', '沿用原文或创作要求'], ['zh', '中文普通话'], ['en', '英语'], ['ja', '日语'], ['ko', '韩语'], ['yue', '粤语']]
 const FORMATS = [['t2va', 'T 文生视频', 'T2VA'], ['i2va', 'I 图生视频', 'I2VA'], ['fl2va', 'F 首尾帧', 'FL2VA'], ['ref2va', 'R 图片+音频多参', 'REF2VA']]
-const AESTHETIC_PRESETS = [
-  { name: '冷冽悬疑', note: '冷色调、低饱和、雨夜霓虹、浅景深、手持跟拍' },
-  { name: '暖调治愈', note: '暖金色阳光、柔和逆光、浅景深、慢镜头' },
-  { name: '史诗玄幻', note: '宏大场景、体积光、高对比、粒子特效、仰拍' },
-  { name: '赛博霓虹', note: '青紫霓虹、高饱和、雨夜反光、科技感建筑' },
-]
 const ACTIONS = [['none', '不加动作指导'], ['auto', '按段自动判断'], ['R1', 'R1 写实克制'], ['R2', 'R2 商业高燃'], ['R3', 'R3 玄幻大招']]
 const SEAMS = [['auto', '智能（推荐）'], ['hard', '全部硬切（最快）'], ['custom', '自定义']]
 const PROMPT_STYLES = [['auto', '按镜头自动匹配'], ['keyword', '关键句写法描述'], ['custom', '使用自定义写法'], ['import', '导入或建立写法']]
@@ -64,12 +59,14 @@ const fmtTime = (ts) => {
   const p = (x) => String(x).padStart(2, '0')
   return `${d.getFullYear()}/${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
 }
-const SC_SUB = { spec: '作品类型 · 画幅 · 生成格式 · 模型', look: '画风 · 统一画面要求 · 本集创作要求', motion: '动作强度 · 段缝衔接', writing: '提示词写法 · 目标模型格式', rules: '专家技能映射 · 规则与检查入口', output: '工作流 · 分辨率 · 时长 · 步数 · 种子', recipe: '运镜 · 表演 · 关系 · 光线 · 构图（自动 / 指定 / 关闭）', check: '注入预览 · 生效检查' }
+const SC_SUB = { spec: '作品类型 · 画幅 · 生成格式 · 模型', look: '全类型画风库（148 种 · 12 大类） · 统一画面要求 · 创作要求', motion: '动作强度 · 段缝衔接', writing: '提示词写法 · 目标模型格式', rules: '专家技能映射 · 规则与检查入口', output: '工作流 · 分辨率 · 时长 · 步数 · 种子', recipe: '运镜 · 表演 · 关系 · 光线 · 构图（自动 / 指定 / 关闭）', check: '注入预览 · 生效检查' }
 
 export default function PlanHub(props) {
   const { pid, project, cur, list, myShots, title, content, plan, save, setTab, reload, now } = props
   const [sub, setSub] = useState('sections')
-  const [scope, setScope] = useState('project')
+  const [innerScope, setInnerScope] = useState('project')
+  const scope = props.scope || innerScope
+  const setScope = (sc) => { setInnerScope(sc); if (props.onScopeChange) props.onScopeChange(sc) }
   const [eff, setEff] = useState(null)
   const [draft, setDraft] = useState(EMPTY_DRAFT)
   const [loaded, setLoaded] = useState(false)
@@ -343,11 +340,7 @@ export default function PlanHub(props) {
         <>
           <div className="pst-row">
             <span className="pst-label">视听美学 {ovTag('aesthetic')}</span>
-            <div className="pst-chips">
-              <button className={'pst-chipbtn' + (draft.aesthetic === 'free' ? ' on' : '')} onClick={() => apply({ aesthetic: 'free', styleNote: '' })}>自由风格</button>
-              {AESTHETIC_PRESETS.map(p => <button key={p.name} className={'pst-chipbtn' + (draft.aesthetic === p.name ? ' on' : '')} title={p.note} onClick={() => apply({ aesthetic: p.name, styleNote: p.note })}>{p.name}</button>)}
-              <button className={'pst-chipbtn ghost' + (draft.aesthetic === 'custom' ? ' on' : '')} onClick={() => apply({ aesthetic: 'custom' })}>＋ 自定义画风</button>
-            </div>
+            <AestheticPicker value={draft.aesthetic} onSelect={apply} />
             <textarea className="pst-area" rows={2} value={draft.styleNote || ''} onChange={e => apply({ styleNote: e.target.value })} placeholder="画风说明：自由风格由剧本和素材决定；要统一画风可写色调、光线、质感等关键词。" />
           </div>
           <div className="pst-row">

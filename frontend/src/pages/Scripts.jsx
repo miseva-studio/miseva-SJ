@@ -28,6 +28,8 @@ export default function Scripts({ pid, now, query, projects, project, setProject
   const [docPop, setDocPop] = useState(false)
   const [heroOpen, setHeroOpen] = useState(false)
   const [docOff, setDocOff] = useState(() => { try { return localStorage.getItem('ssp_doc_off') === '1' } catch (e) { return false } })
+  const [planScope, setPlanScope] = useState('project')
+  const [bibleAll, setBibleAll] = useState(true)
   useEffect(() => { try { localStorage.setItem('ssp_doc_off', docOff ? '1' : '0') } catch (e) {} }, [docOff])
   const tabLabel = Object.fromEntries(SCRIPTS_TABS.map(([k, lb]) => [k, lb]))
   const orderKeys = SCRIPTS_TAB_DEFAULT
@@ -48,6 +50,11 @@ export default function Scripts({ pid, now, query, projects, project, setProject
   }, [fs, docPop])
 
   const { setTab, tab } = studio
+  /* 创作方案 / 故事档案：切入页签默认选中「全部集」，用户仍可手动切具体某一集 */
+  useEffect(() => {
+    if (tab === 'plan') setPlanScope('project')
+    if (tab === 'bible') setBibleAll(true)
+  }, [tab])
   const activeStage = Math.max(0, STAGE_GROUPS.findIndex(g => g.tabs.includes(tab)))
   const curStage = STAGE_GROUPS[activeStage]
   const goStage = (idx) => {
@@ -103,7 +110,7 @@ export default function Scripts({ pid, now, query, projects, project, setProject
     create: studio.create, createNext: studio.createNext, askResplit: studio.askResplit, resplitting: studio.resplitting, needContent: studio.needContent,
     segments: studio.segments, linkMap: studio.linkMap, linkConfirmed: studio.linkConfirmed, linkConfirmedByScript: studio.linkConfirmedByScript, linkBusy: studio.linkBusy, linkTip: studio.linkTip,
     cycleLink: studio.cycleLink, autoLinks: studio.autoLinks, setAllLinks: studio.setAllLinks, confirmLinks: studio.confirmLinks, refreshLinks: studio.refreshLinks,
-    scriptHistOpen: studio.scriptHistOpen, setScriptHistOpen: studio.setScriptHistOpen, scriptHistList: studio.scriptHistList, scriptHistBusy: studio.scriptHistBusy, openScriptHistory: studio.openScriptHistory, restoreScriptHistory: studio.restoreScriptHistory }
+    scriptHistOpen: studio.scriptHistOpen, setScriptHistOpen: studio.setScriptHistOpen, scriptHistList: studio.scriptHistList, scriptHistBusy: studio.scriptHistBusy, openScriptHistory: studio.openScriptHistory, restoreScriptHistory: studio.restoreScriptHistory, planScope, setPlanScope, bibleAll, setBibleAll }
 
   const doctor = <ScriptDoctor pid={pid} script={cur} scriptTitle={title} scriptContent={content} onApply={studio.applyDoctor} tab={tab} list={studio.list} open={studio.open} onTab={setTab} onReload={async () => { try { await studio.load() } catch (e) {} await studio.loadProjectData(); if (now) now() }} />
 
@@ -169,7 +176,7 @@ export default function Scripts({ pid, now, query, projects, project, setProject
       {/* 紧凑顶部第 2 行：原项目/集数工具条 + 当前阶段子标签胶囊 + 助手侧栏开关 */}
       <div className="ssp-combo">
         <div className="ssp-toolbar">
-          <ScriptsHeader {...{ askRemove, content, create: studio.create, cur, doResplit: studio.doResplit, fileRef, list: studio.list, menuOpen: studio.menuOpen, menuRef: studio.menuRef, newProject, openWizard, onPickFile: studio.onPickFile, open: studio.open, pid, project, projects, resplitting: studio.resplitting, setMenuOpen: studio.setMenuOpen, setProject, setResplitAsk: studio.setResplitAsk, settings, tab, uploading, kbInfo: studio.kbInfo, fs, onToggleFs: toggleFs }} />
+          <ScriptsHeader {...{ askRemove, content, create: studio.create, cur, doResplit: studio.doResplit, fileRef, list: studio.list, menuOpen: studio.menuOpen, menuRef: studio.menuRef, newProject, openWizard, onPickFile: studio.onPickFile, open: studio.open, pid, project, projects, resplitting: studio.resplitting, setMenuOpen: studio.setMenuOpen, setProject, setResplitAsk: studio.setResplitAsk, settings, tab, uploading, kbInfo: studio.kbInfo, fs, onToggleFs: toggleFs, planScope, setPlanScope, bibleAll, setBibleAll }} />
         </div>
         <div className="ssp-subtabs">
           {curStage.tabs.length > 1 ? curStage.tabs.map(k => (

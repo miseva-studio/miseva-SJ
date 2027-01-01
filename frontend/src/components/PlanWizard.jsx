@@ -1,6 +1,7 @@
 ﻿import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { get, post, patch } from '../api.js'
 import { toast } from '../ui.js'
+import AestheticPicker from './AestheticPicker.jsx'
 import { epTitle, stripEpTitle } from '../hooks/useScriptsStudio.js'
 
 /* 短剧工作室 · 创作方案（项目前置 / 快速开始 / 完整设置） */
@@ -15,12 +16,6 @@ const FORMATS = [
   ['i2va', 'I', '图生视频', 'I2VA', '首帧图片 + 文本生成视频'],
   ['fl2va', 'F', '首尾帧', 'FL2VA', '首帧 / 尾帧控制镜头'],
   ['ref2va', 'R', '图片+音频多参', 'REF2VA', '人物场景参考图 + 音频参考'],
-]
-const AESTHETIC_PRESETS = [
-  { name: '冷冽悬疑', note: '冷色调、低饱和、雨夜霓虹、浅景深、手持跟拍' },
-  { name: '暖调治愈', note: '暖金色阳光、柔和逆光、浅景深、慢镜头' },
-  { name: '史诗玄幻', note: '宏大场景、体积光、高对比、粒子特效、仰拍' },
-  { name: '赛博霓虹', note: '青紫霓虹、高饱和、雨夜反光、科技感建筑' },
 ]
 const ACTIONS = [['none', '不加动作指导'], ['auto', '按段自动判断'], ['R1', 'R1 写实克制'], ['R2', 'R2 商业高燃'], ['R3', 'R3 玄幻大招']]
 const SEAMS = [['auto', '智能（推荐）'], ['hard', '全部硬切（最快）'], ['custom', '自定义']]
@@ -494,17 +489,11 @@ export default function PlanWizard({ pid, project, cur, list, myShots, title, co
             </div>
 
             <div className="pw-sep" />
-            <div className="pw-sub-head"><b>画风 / 提示词预设</b><span>不选就按默认</span></div>
+            <div className="pw-sub-head"><b>画风 / 提示词预设</b><span>148 种画风可选，不选就按自由风格</span></div>
 
             <div className="pw-field-row">
-              <span className="pw-flabel">视听美学</span>
-              <div className="pw-chips">
-                <button className={'pw-chip' + (st.aesthetic === 'free' ? ' on' : '')} onClick={() => chooseAesthetic('free')}>自由风格</button>
-                {AESTHETIC_PRESETS.map(p => (
-                  <button key={p.name} className={'pw-chip' + (st.aesthetic === p.name ? ' on' : '')} onClick={() => chooseAesthetic(p.name)} title={p.note}>{p.name}</button>
-                ))}
-                <button className={'pw-chip ghost' + (st.aesthetic === 'custom' ? ' on' : '')} onClick={() => chooseAesthetic('custom')}>＋ 建立自己的风格预设</button>
-              </div>
+              <span className="pw-flabel">画风库</span>
+              <AestheticPicker value={st.aesthetic} onSelect={(patch) => applySt(patch)} />
               <textarea className="pw-textarea sm" rows={2} value={st.styleNote} onChange={e => applySt({ styleNote: e.target.value })}
                 placeholder="自由风格由剧本和素材决定。要统一画风，可选内置预设或建立自己的风格。" />
             </div>

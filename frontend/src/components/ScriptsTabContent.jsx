@@ -765,7 +765,7 @@ function DeliverBoard({ myShots, assets, pad2, exportShots, setTab, cur, reload,
 
 export default function ScriptsTabContent(P) {
   const { askRemove, allShots, assets, busy, chars, content, cur, doneShots, exportShots, fileRef, flowSteps, hasCanvas, loadProjectData, msg, myShots, pad2, pid, plan, save, setContent, setMsg, setTab, setTitle, tab, title, toCanvas, toCvBusy, toStoryboard, uploading, list, open, create, createNext, askResplit, resplitting, needContent, project, now,
-    segments, linkMap, linkConfirmed, linkConfirmedByScript, linkBusy, linkTip, cycleLink, autoLinks, setAllLinks, confirmLinks, refreshLinks, openScriptHistory } = P
+    segments, linkMap, linkConfirmed, linkConfirmedByScript, linkBusy, linkTip, cycleLink, autoLinks, setAllLinks, confirmLinks, refreshLinks, openScriptHistory, planScope, setPlanScope } = P
 
   const [shotsOpen, setShotsOpen] = useState(false)
   useEffect(() => { setShotsOpen(false) }, [cur && cur.id])
@@ -987,7 +987,7 @@ export default function ScriptsTabContent(P) {
       if (g) return g
       return (
         <div className="scr-tabpane scr-planpane">
-          <PlanHub pid={pid} project={project} cur={cur} list={list || []} myShots={myShots || []} title={title} content={content} plan={plan} save={save} setTab={setTab} reload={loadProjectData} now={now} />
+          <PlanHub pid={pid} project={project} cur={cur} list={list || []} myShots={myShots || []} title={title} content={content} plan={plan} save={save} setTab={setTab} reload={loadProjectData} now={now} scope={planScope} onScopeChange={setPlanScope} />
         </div>
       )
     }
