@@ -482,14 +482,12 @@ export default function PlanWizard({ pid, project, cur, list, myShots, title, co
             </div>
 
             <div className="pw-field-row">
-              <span className="pw-flabel">画幅</span>
+              <span className="pw-flabel">画幅（单选，全片统一）</span>
               <div className="pw-chips">
                 {ASPECTS.map(([k, label]) => {
-                  const on = (st.aspects || []).includes(k)
+                  const on = (st.aspect || (st.aspects || [])[0]) === k
                   return (
-                    <button key={k} className={'pw-chip sq' + (on ? ' on' : '')} onClick={() => toggleAspect(k)}>
-                      <i className="pw-cb">{on ? '✓' : ''}</i>{label}
-                    </button>
+                    <button key={k} type="button" className={'pw-chip' + (on ? ' on' : '')} onClick={() => applySt({ aspect: k, aspects: [k] })}>{label}</button>
                   )
                 })}
               </div>

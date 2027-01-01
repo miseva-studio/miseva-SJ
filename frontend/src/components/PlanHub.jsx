@@ -302,17 +302,14 @@ export default function PlanHub(props) {
             </div>
           </div>
           <div className="pst-row">
-            <span className="pst-label">画幅 {ovTag('aspect')} <i>可多选；主画幅 = 最后点击的一项</i></span>
+            <span className="pst-label">画幅 {ovTag('aspect')} <i>单选 · 全片统一一种画幅</i></span>
             <div className="pst-chips">
               {ASPECTS.map(([k, lb]) => {
-                const on = (draft.aspects || []).includes(k)
+                const curAspect = draft.aspect || (Array.isArray(draft.aspects) && draft.aspects[0]) || '9:16'
+                const on = curAspect === k
                 return (
-                  <button key={k} className={'pst-chipbtn' + (on ? ' on' : '')} title={on ? '点击取消' : '点击加入并设为主画幅'}
-                    onClick={() => {
-                      const curA = Array.isArray(draft.aspects) ? [...draft.aspects] : []
-                      const i = curA.indexOf(k)
-                      if (i >= 0) { if (curA.length > 1) { curA.splice(i, 1); apply({ aspects: curA, aspect: curA.includes(draft.aspect) ? draft.aspect : curA[0] }) } } else apply({ aspects: [...curA, k], aspect: k })
-                    }}>{lb}{draft.aspect === k ? ' ★' : ''}</button>
+                  <button key={k} type="button" className={'pst-chipbtn' + (on ? ' on' : '')} title={'全片统一画幅：' + lb}
+                    onClick={() => { if (draft.aspect !== k || (draft.aspects || []).length !== 1) apply({ aspect: k, aspects: [k] }) }}>{lb}</button>
                 )
               })}
             </div>
@@ -337,7 +334,6 @@ export default function PlanHub(props) {
                 <option value="">未选（默认 H3 英文提示词）</option>
                 {promptModels.map(m => <option key={m.id} value={m.id}>{m.name}{m.kind === 'image' ? '（图像）' : '（视频）'}</option>)}
               </select>
-              <span className="pst-hint">{modelProf ? ('写法：' + (modelProf.desc || '') + (modelProf.format ? ' · 格式：' + modelProf.format : '')) : '选定后作为项目默认目标模型；新段生成提示词自动按其写法/格式执行。'}</span>
             </div>
           </div>
         </>
