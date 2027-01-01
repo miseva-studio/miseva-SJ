@@ -220,7 +220,7 @@ export default function StudioAssets({ pid, cur, shots, assets, reload, setTab }
     if (!targets.length) { toast('还没有可优化的资产，请先提取资产清单'); return }
     setBusy('optimize')
     try {
-      const r = await post(`/api/projects/${pid}/assets/optimize`, { ids: targets })
+      const r = await post(`/api/projects/${pid}/assets/optimize`, { ids: targets, script_id: cur?.id || '' })
       toast(`已优化 ${r.updated} 项资产提示词`)
       if (reload) await reload()
     } catch (e) { toast(e.message || '优化失败') }
@@ -231,7 +231,7 @@ export default function StudioAssets({ pid, cur, shots, assets, reload, setTab }
     setMenuId('')
     setBusy('opt:' + a.id)
     try {
-      const r = await post(`/api/projects/${pid}/assets/optimize`, { ids: [a.id] })
+      const r = await post(`/api/projects/${pid}/assets/optimize`, { ids: [a.id], script_id: cur?.id || a.meta?.script_id || '' })
       toast(`已优化「${a.name || '资产'}」的描述`)
       if (reload) await reload()
     } catch (e) { toast(e.message || '优化失败') }

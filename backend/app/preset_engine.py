@@ -70,8 +70,8 @@ TASK_PRESET_CATS = {
     "storyboard": ["内容模式", "默认写作纪律", "镜头与连续性", "镜头编排", "提示词预设", "动作强度", "武学流派", "写法配方", "自定义"],
     "prompt": ["美学风格", "局部色调", "内容模式", "提示词预设", "模型专用", "默认写作纪律", "镜头编排", "镜头与连续性", "动作强度", "武学流派", "镜头衔接", "写法配方", "自定义"],
     "prompt_fix": ["美学风格", "局部色调", "提示词预设", "模型专用", "默认写作纪律", "镜头编排", "镜头与连续性", "动作强度", "武学流派", "镜头衔接", "写法配方", "自定义"],
-    "asset_extract": ["美学风格", "局部色调", "资产卡模板", "资产卡负面词", "资产细节优化", "自定义"],
-    "asset_optimize": ["美学风格", "局部色调", "资产卡模板", "资产卡负面词", "资产细节优化", "自定义"],
+    "asset_extract": ["美学风格", "局部色调", "资产卡模板", "资产图片参数", "资产细节优化", "自定义"],
+    "asset_optimize": ["美学风格", "局部色调", "资产卡模板", "资产图片参数", "资产细节优化", "自定义"],
     "resplit": ["内容模式", "默认写作纪律", "镜头与连续性", "自定义"],
     "chat": ["默认写作纪律", "自定义"],
 }
@@ -241,6 +241,89 @@ def check_instructions(rules, scope="prompt"):
     return {"lines": lines, "ids": ids}
 
 
+_ASSET_KIND_MAP = {
+    "CHR": "人物", "SCN": "场景", "PRP": "道具", "VFX": "视觉特效", "AUD": "音色素材",
+    "人物": "人物", "角色": "人物", "场景": "场景", "环境": "场景", "道具": "道具", "物品": "道具",
+    "特效": "视觉特效", "视觉特效": "视觉特效", "vfx": "视觉特效", "音色": "音色素材", "音频": "音色素材",
+}
+_ASSET_CATS_TYPED = ("资产卡模板", "资产图片参数", "资产细节优化")
+
+
+def _asset_type_label(k):
+    k0 = str(k or "").strip()
+    if k0.upper() in ("CHR", "SCN", "PRP", "VFX", "AUD"):
+        return _ASSET_KIND_MAP[k0.upper()]
+    for kk, lbl in _ASSET_KIND_MAP.items():
+        if kk in k0 or lbl in k0:
+            return lbl
+    return k0
+
+
+def _preset_scope_labels(p):
+    """资产专属预设（模板/图片参数/细节优化）按 tags 返回适用类型中文标签；tags 为空或无法识别视为通用。"""
+    if (p.get("cat") or "") not in _ASSET_CATS_TYPED:
+        return []
+    tags = p.get("tags") or []
+    if isinstance(tags, str):
+        tags = [tags]
+    labels = []
+    for t in tags:
+        lbl = _asset_type_label(t)
+        if lbl in ("人物", "场景", "道具", "视觉特效", "音色素材") and lbl not in labels:
+            labels.append(lbl)
+    return labels
+
+
+def _wanted_asset_labels(extra, shot=None):
+    """本次资产任务涉及的类型标签集合；未明确给出时返回 None（不按类型过滤）。"""
+    labels = set()
+    if isinstance(extra, dict):
+        for k in extra.get("kinds") or []:
+            lbl = _asset_type_label(k)
+            if lbl:
+                labels.add(lbl)
+        if extra.get("kind"):
+            lbl = _asset_type_label(extra.get("kind"))
+            if lbl:
+                labels.add(lbl)
+    if isinstance(shot, dict):
+        pass
+    return labels or None
+
+
+def _plan_visual_brief_block(_plan, is_asset):
+    """创作方案中的画幅 / 画风 / 统一画面要求等自然语言与比例硬约束（通用方案提示词遗漏字段补齐）。"""
+    if not isinstance(_plan, dict) or not _plan:
+        return ""
+    lines = []
+    _asp = str(_plan.get("aspect") or (_plan.get("aspects") or [""])[0] or "").strip().replace("：", ":")
+    _asp_dir = {"16:9": "横向宽屏", "4:3": "横向", "21:9": "超宽银幕横向", "9:16": "纵向竖屏", "3:4": "纵向竖幅", "1:1": "方形等比"}.get(_asp, "")
+    if _asp:
+        lines.append(
+            f"影视画幅比例：{_asp}（{_asp_dir or '按方案比例'}）。所有资产提示词的构图、景别、留白与空间朝向必须适配该画幅；"
+            "若下方预设、模板或图片参数中出现与本画幅不同的写死比例词（例如 3:4、9:16、1:1 等），一律以本方案画幅为准，"
+            "只采纳其背景、光效、材质与质感建议（人物四视图/三视图等设定版式本身的并排结构除外）。"
+        )
+    _aes = str(_plan.get("aesthetic") or "").strip()
+    if _aes and _aes.lower() not in ("free", "custom", "auto"):
+        lines.append("选定美学画风：" + _aes[:120] + "（所有资产画面风格须统一在此画风基调下）")
+    _sn = str(_plan.get("styleNote") or "").strip()
+    if _sn:
+        lines.append("方案画风说明（必须体现在每条提示词的风格、色调与质感中）：" + _sn[:600])
+    _vb = str(_plan.get("visualBrief") or "").strip()
+    if _vb:
+        lines.append("方案统一画面要求（全片视觉硬约束，不得与之冲突）：" + _vb[:600])
+    _pb = str(_plan.get("promptBrief") or "").strip()
+    if _pb and is_asset:
+        lines.append("方案镜头/提示词补充要求（与素材构图相关部分须遵循）：" + _pb[:500])
+    _pn = str(_plan.get("promptNote") or "").strip()
+    if _pn:
+        lines.append("方案提示词备注（须遵循）：" + _pn[:400])
+    if not lines:
+        return ""
+    return "【创作方案视觉硬约束（来自创作方案页含本集覆盖，最高优先级，必须落实到每条提示词）】\n- " + "\n- ".join(lines)
+
+
 def compose_prompt_context(task, rules=None, shot=None, extra=None, include_checks=True, script=None, roster=None, model=None, **kwargs):
     """返回 {'text': 追加到 system prompt 的文本, 'trace': 注入记录}。"""
     r = rules if rules is not None else (_rules() or {})
@@ -279,6 +362,13 @@ def compose_prompt_context(task, rules=None, shot=None, extra=None, include_chec
                 _plan = {}
     except Exception:
         _plan = {}
+
+    # 0) 创作方案视觉硬约束（素材任务注入画幅/画风说明/统一画面要求等；其它任务由下方规则与预设覆盖）
+    if task in ("asset_extract", "asset_optimize"):
+        _pvb = _plan_visual_brief_block(_plan, True)
+        if _pvb:
+            blocks.append(_pvb)
+            trace["plan_visual"] = True
 
     # 1) 写作规则（用户可在 规则与预设 中修改正文）
     rmap = _rule_items()
@@ -378,10 +468,16 @@ def compose_prompt_context(task, rules=None, shot=None, extra=None, include_chec
             continue
         if cat not in cats and p.get("id") != dp:
             continue
+        _scope_lbls = _preset_scope_labels(p)
+        _want_lbls = _wanted_asset_labels(extra, shot)
+        if task in ("asset_extract", "asset_optimize") and _scope_lbls and _want_lbls and not (set(_scope_lbls) & _want_lbls):
+            continue
         txt = str(p.get("prompt") or p.get("desc") or "").strip()
         if not txt:
             continue
         line = "- %s（%s）：%s" % (p.get("name") or p.get("id"), cat, txt)
+        if task in ("asset_extract", "asset_optimize"):
+            line += "（适用范围：%s，只应用于这些类型的资产）" % ("、".join(_scope_lbls) if _scope_lbls else "全部资产通用")
         try:
             ps = int(p.get("per_sec") or 0)
         except Exception:
@@ -482,7 +578,7 @@ def compose_prompt_context(task, rules=None, shot=None, extra=None, include_chec
             trace["skills"] = {"sent": [], "skipped": [], "chars": 0}
 
     # 2.6) 故事档案（连续性台账）：全剧铁律 / 本集相关伏笔 / 上一集结尾 / 人物状态与关系 / 知情边界 / 物件地点 / 事件
-    if _pid and task in ("prompt", "prompt_fix", "storyboard"):
+    if _pid and task in ("prompt", "prompt_fix", "storyboard", "asset_extract", "asset_optimize"):
         try:
             from . import story_bible as _sb
             _sbtext = ""
@@ -990,19 +1086,51 @@ def check_text(rules=None, scope="prompt", text="", ctx=None):
     return out
 
 
-def negative_prompts(rules=None):
+def negative_prompts(rules=None, kind=None):
+    """出图负面词：优先汇总用户已启用预设的 negative；资产卡负面词按资产类型匹配。
+    若用户未启用任何负面预设（默认空档），自动用内置「通用质量负面」+ 对应资产类型的默认负面兜底，防止畸形/水印/模糊。"""
     r = rules if rules is not None else (_rules() or {})
     arr = []
+    enabled_neg_assets = []
+    k_lbl = _asset_type_label(kind) if kind else ""
     for p in active_presets(r):
+        cat = p.get("cat") or ""
         neg = str(p.get("negative") or "").strip()
+        if cat == "资产卡负面词":
+            enabled_neg_assets.append(p)
+            continue
         if neg:
             arr.append(neg)
-            continue
-        if (p.get("cat") or "") != "资产卡负面词":
-            continue
-        txt = str(p.get("prompt") or "").strip()
-        if txt:
-            arr.append(txt)
+    def _p_neg_text(p):
+        return str(p.get("negative") or p.get("prompt") or "").strip()
+    if enabled_neg_assets:
+        for p in enabled_neg_assets:
+            lbls = []
+            for tag in (p.get("tags") or []):
+                lbl = _asset_type_label(tag)
+                if lbl in ("人物", "场景", "道具", "视觉特效") and lbl not in lbls:
+                    lbls.append(lbl)
+            if not lbls:
+                nm = str(p.get("name") or "") + " " + str(p.get("desc") or "")
+                for kw, lbl in (("人物", "人物"), ("角色", "人物"), ("场景", "场景"), ("道具", "道具"), ("特效", "视觉特效")):
+                    if kw in nm and lbl not in lbls:
+                        lbls.append(lbl)
+            if (not k_lbl or not lbls or k_lbl in lbls):
+                t = _p_neg_text(p)
+                if t:
+                    arr.append(t)
+    else:
+        try:
+            byid = {p.get("id"): p for p in _all_presets(r)}
+            default_map = {"人物": "bp_083", "场景": "bp_084", "道具": "bp_085", "视觉特效": "bp_086"}
+            did = default_map.get(k_lbl)
+            for pid0 in ("bp_087", did):
+                if pid0 and pid0 in byid:
+                    t = _p_neg_text(byid[pid0])
+                    if t:
+                        arr.append(t)
+        except Exception:
+            pass
     return ", ".join(dict.fromkeys(arr))[:1200]
 
 
@@ -1047,13 +1175,22 @@ def record_usage(trace, quality=None, issues=None):
         pass
 
 
-def asset_preset_hint(rules=None):
+def asset_preset_hint(rules=None, exclude_ids=None, kinds=None):
+    """补充未进入 compose_prompt_context 的已启用资产模板/图片参数/细节预设（去重、按资产类型匹配并标注适用范围）。"""
     r = rules if rules is not None else (_rules() or {})
+    ex = {str(x) for x in (exclude_ids or set())}
+    want = {_asset_type_label(k) for k in (kinds or []) if k} or None
     lines = []
     for p in active_presets(r):
-        if (p.get("cat") or "") not in ("资产卡模板", "资产细节优化"):
+        if (p.get("cat") or "") not in ("资产卡模板", "资产图片参数", "资产细节优化"):
+            continue
+        if p.get("id") in ex:
             continue
         txt = str(p.get("prompt") or "").strip()
-        if txt:
-            lines.append("- %s：%s" % (p.get("name") or p.get("id"), txt))
-    return ("\n\n【资产预设（必须按此模板与细节要求写描述/提示词）】\n" + "\n".join(lines)) if lines else ""
+        if not txt:
+            continue
+        lbls = _preset_scope_labels(p)
+        if lbls and want and not (set(lbls) & want):
+            continue
+        lines.append("- %s（%s，适用：%s）：%s" % (p.get("name") or p.get("id"), p.get("cat"), "、".join(lbls) if lbls else "全部资产通用", txt))
+    return ("\n\n【已启用资产预设补充（必须按适用范围与细节要求写描述/提示词）】\n" + "\n".join(lines)) if lines else ""

@@ -162,7 +162,9 @@ async def extract_assets(pid: str, req: Request):
         "不要重复、不要输出镜头本身、不要输出画面里出现的小物件以外无关内容；总数不超过 40 项。"
     )
     _r_ext = _rules()
-    sys_prompt = sys_prompt + compose_prompt_context("asset_extract", rules=_r_ext, script=script, extra={"pid": pid})["text"] + asset_preset_hint(_r_ext)
+    _ctx_ex = compose_prompt_context("asset_extract", rules=_r_ext, script=script, extra={"pid": pid, "script_id": script_id, "kinds": ["CHR", "SCN", "PRP", "VFX"], "text": (script.get("title") or "")}) 
+    _ex_ids = {p.get("id") for p in (_ctx_ex.get("trace", {}).get("presets") or [])}
+    sys_prompt = sys_prompt + _ctx_ex["text"] + asset_preset_hint(_r_ext, exclude_ids=_ex_ids, kinds=["CHR", "SCN", "PRP", "VFX"])
     _sk_ex = skill_engine.prepare("asset_extract", pid, (script.get("title") or "") + " " + content[:1500])
     if _sk_ex:
         sys_prompt += "\n\n" + _sk_ex["text"]
@@ -304,6 +306,15 @@ async def optimize_assets(pid: str, req: Request):
     targets = [a for a in targets if (a.get("kind") or "").upper() in ("CHR", "SCN", "PRP", "VFX")][:30]
     if not targets:
         raise HTTPException(400, "没有需要优化提示词的资产（人物 / 场景 / 道具 / 视觉特效）")
+    if not script_id:
+        _t_sids = {str((db.jload(x.get("meta"), {}) or {}).get("script_id") or "") for x in targets}
+        _t_sids.discard("")
+        if len(_t_sids) == 1:
+            script_id = next(iter(_t_sids))
+    script_row = db.one("SELECT * FROM scripts WHERE id=? AND project_id=?", (script_id, pid)) if script_id else None
+    if script_row and not script_id:
+        script_id = script_row.get("id") or ""
+    _opt_kinds = sorted({(x.get("kind") or "CHR").upper() for x in targets})
     provider, model = llm.resolve_purpose_llm("optimize")
     if not provider or not model:
         raise HTTPException(400, "还没有可用的文本模型：请到「接口配置 → 写作与分镜」配置模型")
@@ -313,10 +324,15 @@ async def optimize_assets(pid: str, req: Request):
     sys_prompt = (
         "你是 AI 影视美术指导，擅长为出图写高质量提示词。请为每个资产写一段可直接用于生图的中文提示词（80-160 字）："
         "具体描述主体外观、服饰、材质、光线、构图景别与画风；不要出现「参考」「如图」「保持」等字眼，不要解释。"
+        "必须保持资产原有的身份与核心设定（人物年龄段/发型/服装主色、场景地点属性、道具功能）不变，只能补全和精修细节；"
+        "不同资产类型只套用该类型适用的模板（人物用人物版式、场景用无人空间构图、道具用单品展示，绝不混用）。"
         '只输出 JSON：{"items":[{"id":"资产id","prompt":"提示词"}]}'
     )
     _r_opt = _rules()
-    sys_prompt = sys_prompt + compose_prompt_context("asset_optimize", rules=_r_opt, extra={"pid": pid, "text": " ".join(((a.get("name") or "") + " " + ((db.jload(a.get("meta"), {}) or {}).get("desc") or "")) for a in targets)})["text"] + asset_preset_hint(_r_opt)
+    _opt_hay = (script_row.get("title") or "") + " " + " ".join(f"{a.get('name') or ''} {(db.jload(a.get('meta'), {}) or {}).get('desc') or ''}" for a in targets)
+    _ctx_opt = compose_prompt_context("asset_optimize", rules=_r_opt, script=script_row, extra={"pid": pid, "script_id": script_id, "kinds": _opt_kinds, "text": _opt_hay[:2500]})
+    _opt_ids = {p.get("id") for p in (_ctx_opt.get("trace", {}).get("presets") or [])}
+    sys_prompt = sys_prompt + _ctx_opt["text"] + asset_preset_hint(_r_opt, exclude_ids=_opt_ids, kinds=_opt_kinds)
     _sk_opt = skill_engine.prepare("asset_optimize", pid, " ".join(((a.get("name") or "") + " " + ((db.jload(a.get("meta"), {}) or {}).get("desc") or "")) for a in targets)[:1500])
     if _sk_opt:
         sys_prompt += "\n\n" + _sk_opt["text"]
@@ -332,7 +348,7 @@ async def optimize_assets(pid: str, req: Request):
         try:
             text = await skill_engine.run_once(
                 provider, model,
-                [{"role": "system", "content": sys_prompt}, {"role": "user", "content": json.dumps(arr, ensure_ascii=False)}],
+                [{"role": "system", "content": sys_prompt}, {"role": "user", "content": ("【资产列表】\n" + json.dumps(arr, ensure_ascii=False)) + (("\n\n【本集剧本参考（仅用于核对人物外貌/服装/场景陈设细节，不要新增剧本外设定）】\n" + (script_row.get("content") or "")[:3500]) if script_row else "")}],
                 _sk_opt, temperature=0.4, max_tokens=10000,
             )
             data = _parse_json(text)
@@ -620,7 +636,7 @@ async def generate_asset_image(pid: str, aid: str, req: Request):
         opts["negative"] = str(meta.get("negative") or "").strip()
     if not opts.get("negative"):
         try:
-            opts["negative"] = negative_prompts()
+            opts["negative"] = negative_prompts(kind=kind_u)
         except Exception:
             pass
     meta["status"] = "generating"
