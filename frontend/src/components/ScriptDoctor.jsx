@@ -126,6 +126,7 @@ export default function ScriptDoctor({ pid, script, scriptTitle, scriptContent, 
   const [appliedMap, setAppliedMap] = useState({})
   const [openDrafts, setOpenDrafts] = useState({})
   const [draftBusy, setDraftBusy] = useState(-1)
+  const [openOldAct, setOpenOldAct] = useState({})
   const [note, setNote] = useState('')
   const [jump, setJump] = useState(null)
   const [webSearch, setWebSearch] = useState(() => { try { return localStorage.getItem('aistudio_doctor_web') === '1' } catch (e) { return false } })
@@ -318,7 +319,7 @@ export default function ScriptDoctor({ pid, script, scriptTitle, scriptContent, 
       const created = await post('/api/projects/' + encodeURIComponent(pid) + '/scripts', { title: titleGuess, content: text })
       if (onReload) await onReload()
       setAppliedMap(p => ({ ...p, [idx]: '✓ 已新建一集（' + ((created && created.title) || titleGuess) + '）并写入这段成稿' }))
-      if (created && open) open(created)
+      // 不自动 open 跳转新集：避免切换 script.id 触发对话清空，保留当前讨论上下文继续交流
     } catch (e) {
       setErr('新建一集失败：' + (e.message || e))
     } finally {
@@ -381,7 +382,7 @@ export default function ScriptDoctor({ pid, script, scriptTitle, scriptContent, 
             </div>
           </div>
         )}
-        {msgs.map((m, i) => (
+        {(() => { const lastAiIdx = msgs.reduce((acc, x, idx) => x.role === 'assistant' ? idx : acc, -1); return msgs.map((m, i) => (
           <div key={i} className={'sbx-msg sdp-msg ' + m.role}>
             <div className="sdp-msg-meta">
               {m.role === 'assistant' && <span className="sdp-mini-avatar">✦</span>}
@@ -406,7 +407,10 @@ export default function ScriptDoctor({ pid, script, scriptTitle, scriptContent, 
               return (
                 <>
                   <div className="sbx-msg-text sdp-msg-text">{pm.body || (pm.draft ? '已生成可直接写入剧本的成稿，请预览确认后选择下方写回方式：' : '')}</div>
-                  {!!pm.draft && (
+                  {i !== lastAiIdx && (pm.draft || pm.options.length > 0) && !openOldAct[i] && (
+                    <button type="button" className="sdp-old-act-toggle" onClick={() => setOpenOldAct(p => ({ ...p, [i]: true }))}>展开本条回复的选项 / 成稿操作 ▾</button>
+                  )}
+                  {(i === lastAiIdx || openOldAct[i]) && !!pm.draft && (
                     <div className="sdp-draft-card">
                       <div className="sdp-draft-head">
                         <span className="sdp-draft-tag">待确认成稿</span>
@@ -422,7 +426,7 @@ export default function ScriptDoctor({ pid, script, scriptTitle, scriptContent, 
                       {appliedMap[i] && <div className="sdp-draft-ok">{appliedMap[i]}</div>}
                     </div>
                   )}
-                  {pm.options.length > 0 && (
+                  {(i === lastAiIdx || openOldAct[i]) && pm.options.length > 0 && (
                     <div className="sdp-opt-group">
                       <div className="sdp-opt-label">点击选项继续下一步：</div>
                       {pm.options.map((opt, oi) => (
@@ -436,7 +440,7 @@ export default function ScriptDoctor({ pid, script, scriptTitle, scriptContent, 
               )
             })()}
           </div>
-        ))}
+        )) })()}
         {note && sending && <div className="scr-apply-hint sdp-status-line">{note}</div>}
         {err && <div className="sbx-as-err sdp-err">{err}</div>}
         {jump && jump.idx >= 0 && (
