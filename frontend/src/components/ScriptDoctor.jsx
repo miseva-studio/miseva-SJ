@@ -1,5 +1,5 @@
-﻿import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { streamChat, patch } from '../api.js'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { streamChat, patch, post } from '../api.js'
 import { useAutoGrow } from '../autoGrow.js'
 import '../doctorTools.css'
 import '../doctorPro.css'
@@ -73,11 +73,31 @@ const DOCTOR_SKILLS_BY_TAB = {
   ],
 }
 
-/* 清理 AI 回复里的 <!--options-->...<!--/options--> 选项块（显示与写回都不带入剧本） */
-const stripOpts = (s) => String(s || '')
-  .replace(/<!--\s*options\s*-->[\s\S]*?<!--\s*\/options\s*-->/gi, '')
-  .replace(/<!--\s*\/?options\s*-->/gi, '')
-  .trim()
+/* 解析 AI 回复：正文 + 可选的纯净成稿块(draft) + 可点击选项块(options) */
+const parseMsg = (rawText) => {
+  const raw = String(rawText || '')
+  let draft = ''
+  const dm = raw.match(/<!--\s*draft\s*-->([\s\S]*?)<!--\s*\/draft\s*-->/i)
+  if (dm) draft = String(dm[1] || '').trim()
+  const options = []
+  const omRe = /<!--\s*options\s*-->([\s\S]*?)<!--\s*\/options\s*-->/gi
+  let om
+  while ((om = omRe.exec(raw)) !== null) {
+    String(om[1] || '').split(/\r?\n+/).forEach(line => {
+      const t = line.replace(/^\s*(?:\d+\s*[.、)]|[-*•])\s*/, '').trim()
+      if (t) options.push(t)
+    })
+  }
+  let body = raw
+    .replace(/<!--\s*options\s*-->[\s\S]*?<!--\s*\/options\s*-->/gi, '')
+    .replace(/<!--\s*draft\s*-->[\s\S]*?<!--\s*\/draft\s*-->/gi, '')
+    .replace(/<!--[\s\S]*$/i, '') // 兜底：未闭合尾标签之后不显示
+    .replace(/<\/?(?:options|draft)\s*>/gi, '')
+    .trim()
+  return { body, draft, options: options.slice(0, 6) }
+}
+/* 清理 AI 回复里的标记块（写回或旧逻辑兼容用） */
+const stripOpts = (s) => parseMsg(s).body
 /* 流式显示：未闭合的选项块也不显示 */
 const liveText = (s) => { let t = String(s || ''); const i = t.indexOf('<!--'); if (i >= 0) t = t.slice(0, i); return t.trim() }
 
@@ -103,6 +123,9 @@ export default function ScriptDoctor({ pid, script, scriptTitle, scriptContent, 
   const [input, setInput] = useState('')
   const [sending, setSending] = useState(false)
   const [err, setErr] = useState('')
+  const [appliedMap, setAppliedMap] = useState({})
+  const [openDrafts, setOpenDrafts] = useState({})
+  const [draftBusy, setDraftBusy] = useState(-1)
   const [note, setNote] = useState('')
   const [jump, setJump] = useState(null)
   const [webSearch, setWebSearch] = useState(() => { try { return localStorage.getItem('aistudio_doctor_web') === '1' } catch (e) { return false } })
@@ -229,7 +252,7 @@ export default function ScriptDoctor({ pid, script, scriptTitle, scriptContent, 
     setNote('')
     if (raw === undefined) setInput('')
     setSending(true)
-    setMsgs(m => [...m, { role: 'user', content: raw === undefined ? text : text.split('\n')[0] }, { role: 'assistant', content: '', _stream: true, sid: mySid, tools: [] }])
+    setMsgs(m => [...m, { role: 'user', content: raw === undefined ? text : text.split('\n')[0] }, { role: 'assistant', content: '', _stream: true, sid: mySid, epNo: curEpNo, tools: [] }])
     let acc = ''
     try {
       await streamChat({
@@ -273,6 +296,36 @@ export default function ScriptDoctor({ pid, script, scriptTitle, scriptContent, 
     }
   }
 
+  const writeDraft = (idx, text, mode, sid) => {
+    if (!onApply) return
+    onApply(text, mode, sid)
+    const label = mode === 'replace'
+      ? '✓ 已写入替换本集正文（旧版已自动归档到「历史版本」，可随时恢复）'
+      : '✓ 已写入追加到本集末尾（旧版已自动归档到「历史版本」）'
+    setAppliedMap(p => ({ ...p, [idx]: label }))
+  }
+
+  const writeDraftNewEp = async (idx, text) => {
+    if (draftBusy !== -1) return
+    setDraftBusy(idx)
+    try {
+      const arr = list || []
+      const nextNo = arr.length + 1
+      const firstLine = String(text || '').split('\n').map(x => x.trim()).find(Boolean) || ''
+      const titleGuess = (firstLine.length <= 26 && /第\s*[0-9一二三四五六七八九十]+\s*集/.test(firstLine))
+        ? firstLine
+        : ('第' + nextNo + '集')
+      const created = await post('/api/projects/' + encodeURIComponent(pid) + '/scripts', { title: titleGuess, content: text })
+      if (onReload) await onReload()
+      setAppliedMap(p => ({ ...p, [idx]: '✓ 已新建一集（' + ((created && created.title) || titleGuess) + '）并写入这段成稿' }))
+      if (created && open) open(created)
+    } catch (e) {
+      setErr('新建一集失败：' + (e.message || e))
+    } finally {
+      setDraftBusy(-1)
+    }
+  }
+
   /* 当前集标题+正文等上下文由后端按项目/当前集统一注入，预设卡片只发指令即可 */
   const skillText = (k) => k.p
 
@@ -296,7 +349,7 @@ export default function ScriptDoctor({ pid, script, scriptTitle, scriptContent, 
             <span>{whole ? <>正在辅助：<b>概览</b> · 项目整体（全部 {list.length} 集）</> : <>正在辅助：<b>{stepLabel}</b> · 第 {curEpNo} 集</>}</span>
           </div>
         </div>
-        {msgs.length > 0 && <button type="button" className="sdp-new-btn" onClick={() => { setMsgs([]); setErr(''); setJump(null); cidRef.current = '' }} title="清空当前对话，重新开始">＋ 新对话</button>}
+        {msgs.length > 0 && <button type="button" className="sdp-new-btn" onClick={() => { setMsgs([]); setErr(''); setJump(null); setAppliedMap({}); setOpenDrafts({}); cidRef.current = '' }} title="清空当前对话，重新开始">＋ 新对话</button>}
       </div>
       <div className="sdp-scope-bar">
         <span className="sdp-scope-dot" />
@@ -343,14 +396,45 @@ export default function ScriptDoctor({ pid, script, scriptTitle, scriptContent, 
                 ))}
               </div>
             )}
-            <div className="sbx-msg-text sdp-msg-text">{m.role === 'assistant' ? (liveText(m.content) || (m._stream ? ((m.tools || []).length ? '正在处理…' : '思考中…') : '')) : m.content}</div>
-            {m.role === 'assistant' && !m._stream && stripOpts(m.content) && (
-              <div className="scr-apply-row sdp-apply-row">
-                <button type="button" onClick={() => onApply && onApply(stripOpts(m.content), 'append', m.sid)}>＋ 追加到剧本</button>
-                <button type="button" className="sdp-apply-main" onClick={() => onApply && onApply(stripOpts(m.content), 'replace', m.sid)}>✓ 替换为修改稿</button>
-                <span className="scr-apply-hint sdp-apply-hint">{whole ? ('手动写回参考的第 ' + curEpNo + ' 集；跨集修改建议直接在上方对话要求写入') : ('写回第 ' + curEpNo + ' 集并自动归档历史版本')}</span>
-              </div>
-            )}
+            {m.role !== 'assistant' ? (
+              <div className="sbx-msg-text sdp-msg-text">{m.content}</div>
+            ) : m._stream ? (
+              <div className="sbx-msg-text sdp-msg-text">{liveText(m.content) || ((m.tools || []).length ? '正在处理…' : '思考中…')}</div>
+            ) : (() => {
+              const pm = parseMsg(m.content)
+              const refEpLabel = '第 ' + (m.epNo || curEpNo) + ' 集'
+              return (
+                <>
+                  <div className="sbx-msg-text sdp-msg-text">{pm.body || (pm.draft ? '已生成可直接写入剧本的成稿，请预览确认后选择下方写回方式：' : '')}</div>
+                  {!!pm.draft && (
+                    <div className="sdp-draft-card">
+                      <div className="sdp-draft-head">
+                        <span className="sdp-draft-tag">待确认成稿</span>
+                        <span className="sdp-draft-meta">{pm.draft.length} 字 · 参考集：{refEpLabel}</span>
+                        <button type="button" className="sdp-draft-toggle" onClick={() => setOpenDrafts(p => ({ ...p, [i]: !p[i] }))}>{openDrafts[i] ? '收起' : '展开全文'}</button>
+                      </div>
+                      <pre className={'sdp-draft-preview' + (openDrafts[i] ? ' full' : '')}>{pm.draft}</pre>
+                      <div className="sdp-draft-actions">
+                        <button type="button" className="sdp-draft-main" onClick={() => writeDraft(i, pm.draft, 'replace', m.sid)} title={'覆盖第 ' + (m.epNo || curEpNo) + ' 集正文，旧版自动归档历史版本'}>✓ 替换本集正文</button>
+                        <button type="button" onClick={() => writeDraft(i, pm.draft, 'append', m.sid)} title="把这段成稿作为新增内容追加到本集末尾">＋ 追加到末尾（新增）</button>
+                        <button type="button" disabled={draftBusy !== -1} onClick={() => writeDraftNewEp(i, pm.draft)} title="新建下一集剧本并把这段成稿写进去">{draftBusy === i ? '新建中…' : '＋ 新建一集放入'}</button>
+                      </div>
+                      {appliedMap[i] && <div className="sdp-draft-ok">{appliedMap[i]}</div>}
+                    </div>
+                  )}
+                  {pm.options.length > 0 && (
+                    <div className="sdp-opt-group">
+                      <div className="sdp-opt-label">点击选项继续下一步：</div>
+                      {pm.options.map((opt, oi) => (
+                        <button type="button" key={oi} className="sdp-opt-btn" disabled={sending} onClick={() => send(opt)}>
+                          <span className="sdp-opt-no">{oi + 1}</span><span className="sdp-opt-txt">{opt}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )
+            })()}
           </div>
         ))}
         {note && sending && <div className="scr-apply-hint sdp-status-line">{note}</div>}

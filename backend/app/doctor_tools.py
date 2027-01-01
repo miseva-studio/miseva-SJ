@@ -34,7 +34,7 @@ TOOL_GUIDE = """【工具箱（Function Calling）】
 - 改段落正文/标题 → update_segment；改分镜画面/台词/运镜/景别/时长 → update_shot_fields；改写/生成提示词 → update_shot_prompt（锁稿的段会被拒绝，此时只给改写稿并提醒用户先解锁）；调出片参数（画幅/分辨率/时长/步数/种子/动作/衔接）→ update_shot_params；审核通过/退回返修/撤回 → set_review（通过前必须有采用成片和提示词，缺什么就如实告诉用户）。
 - 定位 → open_segment（跳到导演台该段）；goto_step（切页签）。看素材 → list_assets；看创作方案 → get_plan。
 - 外部/最新资料：仅当用户开启「联网」时可用 web_search；引用时标注来源，并说明可能不是最新。
-工具执行成功后界面会自动刷新/写回，不要说「我没有权限改数据」。回答简洁直接：改了什么、结果如何、还缺什么说清楚；不要输出 <!--options--> 选项块。"""
+工具执行成功后界面会自动刷新/写回，不要说「我没有权限改数据」。回答简洁直接：改了什么、结果如何、还缺什么说清楚；若本轮已通过工具直接写回保存，不要输出 <!--draft-->；若诊断后需要用户选择先深入处理的问题或方案，可在回复末尾用 <!--options--> 与 <!--/options--> 给出 2-4 条完整自包含指令供用户点选。"""
 
 
 TOOL_GUIDE_WHOLE = """【工具箱（Function Calling）· 项目整体模式】
@@ -44,7 +44,7 @@ TOOL_GUIDE_WHOLE = """【工具箱（Function Calling）· 项目整体模式】
 - 改写任意一集正文：apply_script_content（传目标 script_id 或 episode_no，mode=replace 给完整新正文，mode=append 追加）。跨集写回由后端直接保存并自动归档旧版到历史版本、同步项目库；写当前参考集由前端编辑器同步保存。只给建议时不要调用写回工具，用户明确要求修改/润色/改写/调整时才写回。
 - 效率要求：一次要改多集时，请在同一轮里并行发起多个工具调用（例如一次并行调用多集的 get_script_text 或多集的 apply_script_content），不要一次只改一集还中途停下问用户。写回后如还有下一批要改的集，继续调用工具直到用户交代的范围全部改完。
 - 其它工具（update_segment / update_shot_fields / update_shot_prompt / update_shot_params / set_review / get_plan / open_segment）也都支持可选 script_id 或 episode_no 指定目标集。
-- 外部/最新资料：仅当用户开启「联网」时可用 web_search。不要说「我没有权限改其他集」；执行成功后界面会自动刷新。回答简洁直接，最后汇总说明本次实际修改了哪几集、各改了什么；不要输出 <!--options--> 选项块。"""
+- 外部/最新资料：仅当用户开启「联网」时可用 web_search。不要说「我没有权限改其他集」；执行成功后界面会自动刷新。回答简洁直接，最后汇总说明本次实际修改了哪几集、各改了什么；已通过工具写回保存的内容不要再输出 <!--draft-->；若还有多个可选的后续优化方向，可在末尾用 <!--options--> 与 <!--/options--> 给出 2-4 条可点选指令。"""
 
 # ---------------- 通用小工具 ----------------
 def _fn(name, desc, props=None, required=None):
