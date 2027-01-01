@@ -46,6 +46,7 @@ export default function useChat({ pid, settings, expertId, kbId }) {
   }
 
   const kbRef = useRef(kbId || '')
+  kbRef.current = kbId || ''
   const CONV_PAGE = 30
   const MSG_PAGE = 50
   const [convHasMore, setConvHasMore] = useState(false)
@@ -132,7 +133,13 @@ export default function useChat({ pid, settings, expertId, kbId }) {
     setMsgLoadingMore(false)
     get(`/api/conversations/${cid}/messages?limit=${MSG_PAGE}`).then(r => {
       if (!alive) return
-      const list = Array.isArray(r) ? r : (r && r.items) || []
+      const rawList = Array.isArray(r) ? r : (r && r.items) || []
+      const kbNow = kbRef.current || ''
+      const list = rawList.filter(m => {
+        if (m.role !== 'user') return true
+        const mk = (m.meta && m.meta.kb_id) || ''
+        return mk === kbNow
+      })
       const more = !Array.isArray(r) && !!(r && r.has_more)
       setMsgs(list)
       setMsgHasMore(more)

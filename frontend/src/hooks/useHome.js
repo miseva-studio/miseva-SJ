@@ -183,6 +183,7 @@ export default function useHome({ pid, settings, ensureProject, now, strictPid }
 
   const load = async () => {
     try {
+      if (strictPid && !pid) { setAssets([]); return }
       const list = await get('/api/assets' + (pid ? '?project_id=' + pid : ''))
       if (!list.length && pid && !strictPid) setAssets(await get('/api/assets'))
       else setAssets(list)

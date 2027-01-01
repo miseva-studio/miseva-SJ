@@ -33,7 +33,7 @@ def list_convs(pid: str, kb_id: str | None = None, limit: int | None = None, cur
         lim = max(1, min(int(limit or 30), 200))
     except Exception:
         lim = 30
-    total_sql = "SELECT COUNT(*) AS c FROM conversations WHERE COALESCE(kb_id,'')=?" + ("" if kb else " AND project_id=?") + (" AND COALESCE(origin,'')<>'studio'" if not kb else "")
+    total_sql = "SELECT COUNT(*) AS c FROM conversations WHERE COALESCE(kb_id,'')=?" + ("" if kb else " AND project_id=?") + (" AND COALESCE(origin,'') NOT LIKE 'studio%'" if not kb else "")
     total = (db.one(total_sql, tuple([kb] + ([] if kb else [(pid or "")]))) or {}).get("c") or 0
     cur_where = ""
     cur_args = []
@@ -580,15 +580,17 @@ def _slice_history_by_kb(raw_hist, kb_id):
     if last_u < 0:
         return rows, False
     meta = db.jload(rows[last_u].get("meta"), {}) or {}
-    cur_in_meta = (meta.get("kb_id") if isinstance(meta, dict) else "") or ""
-    turn_kb = cur_in_meta or (kb_id or "")
+    has_mark = isinstance(meta, dict) and ("kb_id" in meta)
+    cur_in_meta = (meta.get("kb_id") if has_mark else "") or ""
+    turn_kb = cur_in_meta if has_mark else (kb_id or "")
     start = last_u
     for i in range(last_u - 1, -1, -1):
         if rows[i].get("role") != "user":
             continue
         mm = db.jload(rows[i].get("meta"), {}) or {}
-        mk = (mm.get("kb_id") if isinstance(mm, dict) else "") or ""
-        if mk != turn_kb:
+        has_m = isinstance(mm, dict) and ("kb_id" in mm)
+        mk = ((mm.get("kb_id") or "") if has_m else "__no_kb_mark__")
+        if not has_m or mk != turn_kb:
             break
         start = i
     return rows[start:], bool(start == last_u and last_u > 0)
@@ -837,9 +839,19 @@ def _build_system(expert_id, kb_id, query, note="", project_brief="", studio_bri
         if note:
             parts.append(note)
         return "\n\n".join(parts)
-    # 挂载项目库时严格隔离：不再注入当前项目概况（可能属于其它项目库/项目）
-    if kb_id:
+    # 项目库权限边界：挂载项目库时不注入当前项目概况；未挂载项目库时同样严禁注入项目概况
+    if kb_id or not studio_brief:
         project_brief = ""
+    if not kb_id and not studio_brief:
+        project_brief = ""
+        parts.append(
+            "【未选择项目库 · 严格权限边界】用户当前没有选择任何项目库。你没有任何权限读取、检索、引用或分析任何已有项目库、"
+            "任何项目的内部剧本、小说、人物设定、分镜或文件资料；也不得声称你「看到」「了解」了某个项目库或项目里的具体内容。"
+            "你只能依据以下三类内容回答：① 用户本条消息直接给出的文字、图片或明确粘贴引用的资料；"
+            "② 本次会话中同样处于「未选项目库」状态下的历史对话；③ 你的通用知识与创作能力。"
+            "若用户要求你分析、总结或续写某个已有项目库/项目里的具体作品，而本条消息中没有给出原文，"
+            "请直接告知用户：当前没有选择项目库，我无法读取库内资料，请先在上方「项目库」菜单选择对应项目库后再提问（或直接粘贴原文）。"
+        )
     if project_brief:
         parts.append(project_brief)
     kp = _kb_prompt(kb_id, query)
@@ -877,8 +889,8 @@ def _resolve_chat_scope(pid, kb_id):
         kpid = (kb.get("project_id") or "").strip()
         if kpid and db.one("SELECT id FROM projects WHERE id=?", (kpid,)):
             return kpid, True
-        # 孤儿项目库（原所属项目已删除）：不借用其他项目的数据，仅保留库本身边界
-        return pid, True
+        # 孤儿项目库或未关联项目的库：不借用全局当前项目的数据，项目范围强制为空
+        return "", True
     return pid, True
 
 
@@ -892,7 +904,7 @@ def _filter_history_for_kb(rows, kb_id):
             mm = db.jload(r.get("meta"), {})
             if not isinstance(mm, dict):
                 mm = {}
-            keep = ((mm.get("kb_id") or "") == kb_id) if ("kb_id" in mm) else (kb_id == "")
+            keep = ((mm.get("kb_id") or "") == kb_id) if ("kb_id" in mm) else False
             if keep:
                 out.append(r)
         elif role == "assistant" and keep:
@@ -1047,8 +1059,8 @@ async def chat(req: Request):
     _tid_chat = _llm_task(pid, "chat", "AI 对话：" + content[:30], {"prompt": content[:80]})
     _now_ms = int(time.time() * 1000)
     _kb_eff = "" if studio else kb_id
-    if not studio and scope_pid:
-        pid = scope_pid
+    if not studio:
+        pid = scope_pid or ""
     if not cid:
         cid = db.uid()
         title = (("剧本医生 · " + (_raw_title or "未命名"))[:80] if studio else content[:20])
@@ -1129,7 +1141,7 @@ async def chat(req: Request):
             _sb = _studio_brief(pid, script_id, _raw_title, _raw_content, _raw_step, whole=_whole_doc)
             base_sys = _build_system("", "", content, "", "", _sb)
         else:
-            base_sys = _build_system(expert_id, kb_id, content, kb_note, _project_brief(pid))
+            base_sys = _build_system(expert_id, kb_id, content, kb_note, (_project_brief(pid) if kb_id else ""))
         # 规则与预设：AI 对话 / 剧本医生也引用写作规则与预设（方案作品类型、画风自动适配）
         try:
             from ..preset_engine import compose_prompt_context as _cpc
@@ -1137,11 +1149,11 @@ async def chat(req: Request):
             _chat_script = None
             if studio:
                 _chat_script = {"project_id": pid or "", "title": _raw_title or "", "content": (_raw_content or "")[:3000]}
-            elif script_id:
-                _sr = db.one("SELECT title, content, project_id FROM scripts WHERE id=?", (script_id,)) or {}
+            elif script_id and kb_id:
+                _sr = db.one("SELECT title, content, project_id FROM scripts WHERE id=? AND project_id=?", (script_id, pid or "")) or {}
                 if _sr:
                     _chat_script = _sr
-            _cc_pid = (pid or "") if (studio or not kb_id) else ""
+            _cc_pid = (pid or "") if studio else ""
             _cc = _cpc("chat", rules=_rl_get(), script=_chat_script, extra={"pid": _cc_pid, "text": content[:1500]})
             if _cc.get("text"):
                 base_sys = base_sys + _cc["text"]
@@ -1175,6 +1187,8 @@ async def chat(req: Request):
         _skill_ctx = skill_engine.build_context(_eff_expert, content, pipeline=studio, mode="tools") if _eff_expert else None
         if _skill_ctx:
             base_sys = base_sys + "\n\n" + _skill_ctx["text"]
+            if not studio:
+                base_sys = base_sys + "\n\n【权限优先级】专家身份与技能只提供方法、视角和文风，不扩大你的资料访问权限；必须严格遵守上方项目库/未选项目库的边界规则，不得借专家技能之名引用或分析其它项目库、其它项目或未挂载的资料。"
         # 仅剧本医生（studio）且显式传 tools 时启用工具箱；其他 AI 对话框不受影响
         _use_tools = bool(studio and b.get("tools"))
         _web_search = bool(b.get("web_search"))

@@ -57,14 +57,17 @@ export default function Chat(P) {
 
   // 有效项目：选中项目库且该库有真实存在的所属项目时，所有素材/生成/剧本操作都归属该项目，否则归属当前项目
   const curKb = kbs.find(k => k.id === kbId) || null
-  const effectivePid = (curKb && curKb.project_id && (!projects.length || projects.some(p => p.id === curKb.project_id))) ? curKb.project_id : pid
+  // 选库时严格只用该库归属项目（库无有效项目则为空，不回落借用全局项目）；未选库时归属当前项目用于记录与手动 @ 候选
+  const effectivePid = curKb
+    ? ((curKb.project_id && (!projects.length || projects.some(p => p.id === curKb.project_id))) ? curKb.project_id : '')
+    : pid
   const chatEnsureProject = async () => effectivePid || await ensureProject()
   const chat = useChat({ pid: effectivePid, settings, expertId, kbId })
   const home = useHome({ pid: effectivePid, settings, ensureProject: chatEnsureProject, now, strictPid: true })
   if (!pid) return <div className="page"><div className="empty-tip">先在左侧新建或选择一个项目</div></div>
   return (
     <ChatRoom {...chat} pid={effectivePid} home={home} chatPickers={{
-      experts, expertId, kbs, kbId, curPid: pid, pickExpert, pickKb, refreshExperts: loadExperts, refreshKbs: loadKbs,
+      experts, expertId, kbs, kbId, curPid: pid, kbScopePid: effectivePid, pickExpert, pickKb, refreshExperts: loadExperts, refreshKbs: loadKbs,
     }} />
   )
 }

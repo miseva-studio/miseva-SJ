@@ -293,6 +293,18 @@ export default function ChatRoom(P) {
   const [saveKb, setSaveKb] = useState(null)
   const [quote, setQuote] = useState(null)
   const [zoom, setZoom] = useState(null)
+  const pkKbKey = P.chatPickers ? (P.chatPickers.kbId || '') : ''
+  /* 切换项目库或有效归属项目时：立即清掉旧引用与已选 @ 主体，防止跨库/跨项目污染输入 */
+  useEffect(() => {
+    setQuote(null)
+    if (home && home.setMentions) home.setMentions([])
+  }, [pkKbKey, pid])
+  /* @ 主体候选严格对齐当前权限范围：过滤掉跨项目共享的本地自定义主体；只保留当前有效项目剧本/素材与本次上传附件 */
+  const scopedAtItems = (() => {
+    const raw = (home && home.atItems) || []
+    if (!P.chatPickers) return raw
+    return raw.filter(x => !/^u\d+$/.test(String(x.id || '')))
+  })()
   const [thinkOpen, setThinkOpen] = useState({})
   const toggleThink = (key) => setThinkOpen(o => ({ ...o, [key]: !o[key] }))
   const [arcBusy, setArcBusy] = useState('')
@@ -1002,7 +1014,7 @@ export default function ChatRoom(P) {
                 <button className="jm-quote-x" title="取消引用" onClick={() => setQuote(null)}>×</button>
               </div>
             )}
-            {home && <HomePromptCard {...home} hideStudioTypes gen={chatGen} busy={busyAll} pickers={P.chatPickers} />}
+            {home && <HomePromptCard {...home} atItems={scopedAtItems} hideStudioTypes gen={chatGen} busy={busyAll} pickers={P.chatPickers} />}
           </div>
         </div>
       </section>
