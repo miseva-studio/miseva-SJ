@@ -663,6 +663,11 @@ _STUDIO_STEP_RULE = (
     "本次回答与修改只针对「{label}」步骤和当前选中的这一集；不要输出其他步骤或其他集数的改写稿。"
     "若用户要求修改其他集或其他步骤的内容，请提示用户先跳转到对应集数/步骤再修改。"
 )
+_STUDIO_STEP_RULE_WHOLE = (
+    "【当前模式：项目整体（概览）】用户当前在短剧工作室的「概览」步骤，对话面向整个项目的全部剧集，不绑定、不限定于当前选中的某一集。\n"
+    "当用户要求诊断、修改、润色、改写、扩充或调整任意一集、某几集或全部剧集的剧本内容时，直接调用工具箱读取并写回对应剧集（跨集用 list_episodes / get_script_text / apply_script_content 等配合 script_id 或 episode_no 完成），"
+    "写回后保存历史版本并自动同步界面。绝对不要要求用户「先跳转到第 N 集再修改」或声称只能改当前集。用户明确要求改剧本时，要真正调用写回工具完成修改，而不只是口头给建议。"
+)
 
 
 def _ep_name(i, title):
@@ -679,7 +684,7 @@ def _clip_text(s, n):
     return s[:n] + f"\n…（已截断，原文共 {len(s)} 字）"
 
 
-def _studio_brief(pid, script_id="", cur_title="", cur_content=None, step=""):
+def _studio_brief(pid, script_id="", cur_title="", cur_content=None, step="", whole=False):
     """短剧工作室 · 剧本医生上下文：整个项目所有剧本 / 分镜 / 素材可自由参考，并标明当前选中集。"""
     if not pid:
         return ""
@@ -702,7 +707,11 @@ def _studio_brief(pid, script_id="", cur_title="", cur_content=None, step=""):
             }
         cur_text = (cur.get("content") or "") if cur else ""
         lines = [f"【当前项目】「{p.get('name') or '未命名项目'}」"]
-        if cur:
+        if whole:
+            lines.append(f"【对话作用范围】整个项目全部 {len(scripts)} 集剧本（整体模式，可跨集读写）")
+            if cur:
+                lines.append(f"【界面参考位置】「{cur.get('title') or '未命名剧本'}」（仅作界面参考，不是修改范围限制）")
+        elif cur:
             lines.append(
                 f"【当前选中的集】{_ep_name(0, cur.get('title') or '未命名剧本')}"
                 + ("（新建草稿，尚未保存）" if cur_is_draft else "")
@@ -711,20 +720,24 @@ def _studio_brief(pid, script_id="", cur_title="", cur_content=None, step=""):
         else:
             lines.append("【当前选中的集】未指定")
         _sl = _STUDIO_STEP_LABELS.get((step or "").strip(), "")
-        if _sl:
+        if whole:
+            lines.append(_STUDIO_STEP_RULE_WHOLE)
+        elif _sl:
             lines.append(_STUDIO_STEP_RULE.format(label=_sl))
         lines.append("【项目全部剧本】")
         others = [s for s in scripts if not (cur and s.get("id") and s.get("id") == cur.get("id"))]
-        per = max(500, min(3000, 20000 // max(1, len(others)))) if others else 0
+        per = max(800, min(4000, 40000 // max(1, len(others)))) if (whole and others) else (max(500, min(3000, 20000 // max(1, len(others)))) if others else 0)
         any_line = False
         for i, s in enumerate(scripts, 1):
             sid = s.get("id")
             title = s.get("title") or "未命名"
             c = s.get("content") or ""
+            _tag_id = f"（script_id: {sid}）" if (whole and sid) else ""
             if cur and sid and sid == cur.get("id"):
-                lines.append(f"—— {_ep_name(i, title)}【当前选中集】（{len(c)} 字）：\n{_clip_text(cur_text, 18000)}")
+                _ref_lbl = "【界面参考集】" if whole else "【当前选中集】"
+                lines.append(f"—— {_ep_name(i, title)}{_ref_lbl}{_tag_id}（{len(c)} 字）：\n{_clip_text(cur_text, 18000)}")
             else:
-                lines.append(f"—— {_ep_name(i, title)}（{len(c)} 字，节选）：\n{_clip_text(c, per)}")
+                lines.append(f"—— {_ep_name(i, title)}{_tag_id}（{len(c)} 字，节选）：\n{_clip_text(c, per)}")
             any_line = True
         if cur and not cur.get("id"):
             lines.append(f"—— 当前草稿{_ep_name(0, cur.get('title') or '未命名剧本')}（{len(cur_text)} 字）：\n{_clip_text(cur_text, 18000)}")
@@ -997,8 +1010,9 @@ async def chat(req: Request):
             yield sse("error", {"message": msg})
             yield sse("done", {"conversation_id": cid})
             return
+        _whole_doc = bool(studio and (_raw_step == "overview" or str(b.get("doctor_scope") or "") == "all"))
         if studio:
-            _sb = _studio_brief(pid, script_id, _raw_title, _raw_content, _raw_step)
+            _sb = _studio_brief(pid, script_id, _raw_title, _raw_content, _raw_step, whole=_whole_doc)
             base_sys = _build_system("", "", content, "", "", _sb)
         else:
             base_sys = _build_system(expert_id, kb_id, content, kb_note, _project_brief(pid))
@@ -1054,7 +1068,7 @@ async def chat(req: Request):
         if _use_tools:
             try:
                 from .. import doctor_tools as _doctor_tools
-                base_sys = base_sys + "\n\n" + _doctor_tools.TOOL_GUIDE
+                base_sys = base_sys + "\n\n" + (_doctor_tools.TOOL_GUIDE_WHOLE if _whole_doc else _doctor_tools.TOOL_GUIDE)
             except Exception:
                 _doctor_tools = None
                 _use_tools = False
@@ -1079,9 +1093,10 @@ async def chat(req: Request):
         if _use_tools and _doctor_tools is not None:
             # 剧本医生 · 工具箱（多轮工具调用，仅作用于当前选中的这一集）
             _tctx = {"pid": pid or "", "script_id": script_id or "", "script_title": _raw_title or "",
-                     "script_content": _raw_content, "step": _raw_step, "web_search": _web_search}
+                     "script_content": _raw_content, "step": _raw_step, "web_search": _web_search,
+                     "whole_project": _whole_doc}
             try:
-                async for _kind, _payload in _doctor_tools.stream_with_tools(provider, model, msgs, _tctx, web_search=_web_search, temperature=0.7):
+                async for _kind, _payload in _doctor_tools.stream_with_tools(provider, model, msgs, _tctx, web_search=_web_search, temperature=0.7, max_rounds=(14 if _whole_doc else 4)):
                     if _is_cancelled(_tid_chat):
                         break
                     try:

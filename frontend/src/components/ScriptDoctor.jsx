@@ -12,13 +12,14 @@ const STEP_LABEL = {
 
 /* 工具箱名称 → 中文标签（剧本医生 · 多轮 + 工具箱） */
 const TOOL_LABELS = {
-  get_episode_overview: '查看本集概况',
+  list_episodes: '列出全部剧集',
+  get_episode_overview: '查看剧集概况',
   get_segment: '读取段落详情',
   search_episode: '检索本集内容',
-  get_script_text: '读取剧本正文',
+  get_script_text: '读取剧集正文',
   list_assets: '查看项目素材',
   get_plan: '读取创作方案',
-  apply_script_content: '写回剧本正文',
+  apply_script_content: '写回剧集正文',
   update_segment: '修改段落',
   update_shot_fields: '修改分镜',
   update_shot_prompt: '写入提示词',
@@ -32,9 +33,10 @@ const TOOL_LABELS = {
 /* 各步骤下的推荐卡片（只面向当前步骤、当前集） */
 const DOCTOR_SKILLS_BY_TAB = {
   overview: [
-    { t: '项目整体诊断', d: '从集数结构、节奏、人设与素材覆盖度给出项目级建议', p: '请从项目整体角度诊断当前短剧：集数结构、主线节奏、人设一致性、分镜与素材覆盖度，给出最需要改进的 3 点。只做分析，不要直接改写剧本。' },
-    { t: '下一步建议', d: '根据当前进度推荐最该做的 3 件事', p: '根据项目目前进度，列出下一步最优先做的 3 件事及原因（列表回答）。' },
-    { t: '分集节奏评估', d: '评估各集节奏与钩子分布（可参考其他集）', p: '请评估各集的节奏与钩子分布（可参考其他集），指出当前集最需要调整的地方与建议，不要输出改写稿。' },
+    { t: '项目整体诊断', d: '从集数结构、节奏、人设与素材覆盖度给出项目级建议', p: '请从项目整体角度诊断当前短剧全部剧集：集数结构、主线节奏、人设一致性、分镜与素材覆盖度，给出最需要改进的 3 点。只做分析，不要直接改写剧本。' },
+    { t: '全集节奏与钩子改写', d: '直接改写节奏拖沓或钩子偏弱的剧集正文', p: '请通读全项目各集节奏与集尾钩子，挑出最需要调整的集，直接调用工具改写这些集的剧本正文并保存（一轮可并行修改多集），最后汇总改了哪几集、各改了什么。' },
+    { t: '人设台词统一润色', d: '跨集统一人物口吻并写回多集正文', p: '请检查全项目各集的人设一致性与台词自然度，找出口吻不一致或台词生硬的剧集，直接调用工具修改并保存对应集的剧本正文，最后汇总修改清单。' },
+    { t: '跨集逻辑与伏笔补齐', d: '修补相邻集剧情断层并直接落稿', p: '请检查各集之间的剧情衔接、伏笔呼应与逻辑断层，对需要补戏或调整衔接的集直接调用工具写回剧本正文，完成后按集列出改动摘要。' },
   ],
   plan: [
     { t: '生成创作方案', d: '题材、人设、分集节奏与视觉风格方案', p: '请为这份剧本生成完整创作方案：题材定位、主要人设、分集节奏、视觉风格与制作要点。' },
@@ -113,6 +115,9 @@ export default function ScriptDoctor({ pid, script, scriptTitle, scriptContent, 
   sidRef.current = script?.id || ''
 
   const stepLabel = STEP_LABEL[tab] || '剧本'
+  const whole = tab === 'overview'
+  const wholeRef = useRef(whole)
+  wholeRef.current = whole
   const curIdx = useMemo(() => Math.max(0, (list || []).findIndex(x => x.id === (script?.id || ''))), [list, script?.id])
   const curEpNo = useMemo(() => epNoOf(script, curIdx), [script, curIdx])
   const skills = DOCTOR_SKILLS_BY_TAB[tab] || DOCTOR_SKILLS_BY_TAB.script
@@ -120,11 +125,13 @@ export default function ScriptDoctor({ pid, script, scriptTitle, scriptContent, 
   useEffect(() => { if (endRef.current) endRef.current.scrollIntoView({ block: 'end' }) }, [msgs])
   /* 切换集数时开启新的医生对话，避免串集；同一集内切换步骤保留多轮上下文（工具箱可跨步骤操作本集） */
   useEffect(() => {
+    if (wholeRef.current) return
     setMsgs([]); setErr(''); setJump(null); cidRef.current = ''; setSending(false); lastContent.current = ''
   }, [script?.id])
 
   /* 请求修改其他集 → 拦截并提示先跳转 */
   const findOtherEpEdit = (text) => {
+    if (whole) return null
     const t = String(text || '')
     if (!MOD_INTENT.test(t)) return null
     const re = /第\s*([0-9一二三四五六七八九十百千]+)\s*[集话章]/g
@@ -141,10 +148,17 @@ export default function ScriptDoctor({ pid, script, scriptTitle, scriptContent, 
   /* ---------- 工具箱动作：由前端用界面同款接口执行，只作用于当前集 ---------- */
   const runAction = async (act, sid) => {
     if (!act || !act.type) return
-    if (sid && sid !== sidRef.current) return
     try {
       if (act.type === 'apply_script') {
-        if (!script || script.id !== act.sid) return
+        if (act.sid && act.sid !== sidRef.current) {
+          const target = (list || []).find(x => x.id === act.sid)
+          const baseC = String((target && target.content) || '').trim()
+          const nextC = act.mode === 'append' ? (baseC ? baseC + '\n\n' + act.content : act.content) : act.content
+          await patch('/api/scripts/' + encodeURIComponent(act.sid), { content: nextC })
+          if (onReload) await onReload()
+          return
+        }
+        if (!script || (act.sid && script.id !== act.sid)) return
         if (onApply) onApply(act.content, act.mode === 'append' ? 'append' : 'replace', act.sid)
         return
       }
@@ -194,8 +208,12 @@ export default function ScriptDoctor({ pid, script, scriptTitle, scriptContent, 
 
   const send = async (raw) => {
     const text = (raw !== undefined ? raw : input).trim()
-    if (!text || sending || !script) return
-    if (!scriptContent.trim() && raw !== undefined) {
+    if (!text || sending || (!whole && !script)) return
+    if (whole && !(list || []).length && !scriptContent.trim()) {
+      setErr('当前项目还没有剧本，请先在「剧本」页导入或新建剧本后再进行整体修改')
+      return
+    }
+    if (!whole && !scriptContent.trim() && raw !== undefined) {
       setErr('当前剧本为空，请先输入或上传剧本')
       return
     }
@@ -206,7 +224,7 @@ export default function ScriptDoctor({ pid, script, scriptTitle, scriptContent, 
       return
     }
     setJump(null)
-    const mySid = script.id || ''
+    const mySid = script ? (script.id || '') : ''
     setErr('')
     setNote('')
     if (raw === undefined) setInput('')
@@ -220,9 +238,10 @@ export default function ScriptDoctor({ pid, script, scriptTitle, scriptContent, 
         content: text,
         studio: 1,
         studio_step: tab,
+        doctor_scope: whole ? 'all' : 'episode',
         tools: 1,
         web_search: webSearch ? 1 : 0,
-        script_id: script.__draft ? '' : mySid,
+        script_id: script && !script.__draft ? mySid : '',
         script_title: scriptTitle || '',
         script_content: scriptContent || '',
       }, (ev, d) => {
@@ -274,14 +293,14 @@ export default function ScriptDoctor({ pid, script, scriptTitle, scriptContent, 
           <div className="sdp-avatar">✦</div>
           <div className="sdp-head-txt">
             <b>剧本医生 <em className="scr-agent-tool-tag sdp-tool-tag">AI 工具箱</em></b>
-            <span>正在辅助：<b>{stepLabel}</b> · 第 {curEpNo} 集</span>
+            <span>{whole ? <>正在辅助：<b>概览</b> · 项目整体（全部 {list.length} 集）</> : <>正在辅助：<b>{stepLabel}</b> · 第 {curEpNo} 集</>}</span>
           </div>
         </div>
         {msgs.length > 0 && <button type="button" className="sdp-new-btn" onClick={() => { setMsgs([]); setErr(''); setJump(null); cidRef.current = '' }} title="清空当前对话，重新开始">＋ 新对话</button>}
       </div>
       <div className="sdp-scope-bar">
         <span className="sdp-scope-dot" />
-        <span>仅处理当前集 · 可读写本集正文 / 段落 / 分镜 / 提示词</span>
+        <span>{whole ? '项目整体模式 · 对话可统筹并直接修改全项目任意一集或多集剧本' : '仅处理当前集 · 可读写本集正文 / 段落 / 分镜 / 提示词'}</span>
       </div>
 
       <div className="scr-agent-body sdp-body">
@@ -329,7 +348,7 @@ export default function ScriptDoctor({ pid, script, scriptTitle, scriptContent, 
               <div className="scr-apply-row sdp-apply-row">
                 <button type="button" onClick={() => onApply && onApply(stripOpts(m.content), 'append', m.sid)}>＋ 追加到剧本</button>
                 <button type="button" className="sdp-apply-main" onClick={() => onApply && onApply(stripOpts(m.content), 'replace', m.sid)}>✓ 替换为修改稿</button>
-                <span className="scr-apply-hint sdp-apply-hint">写回第 {curEpNo} 集并自动归档历史版本</span>
+                <span className="scr-apply-hint sdp-apply-hint">{whole ? ('手动写回参考的第 ' + curEpNo + ' 集；跨集修改建议直接在上方对话要求写入') : ('写回第 ' + curEpNo + ' 集并自动归档历史版本')}</span>
               </div>
             )}
           </div>
@@ -356,7 +375,7 @@ export default function ScriptDoctor({ pid, script, scriptTitle, scriptContent, 
             rows={3}
             onChange={e => setInput(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }}
-            placeholder={'当前：' + stepLabel + ' · 第' + curEpNo + '集\n例如：把第 3 场改得更紧张，或让反派动机更充分…'}
+            placeholder={whole ? '当前：概览 · 项目整体（可跨集修改）\n例如：把第 2、5 集冲突写得更强并直接改入剧本，或统一润色全剧台词…' : ('当前：' + stepLabel + ' · 第' + curEpNo + '集\n例如：把第 3 场改得更紧张，或让反派动机更充分…')}
           />
           <div className="sdp-composer-bar">
             <div className="sdp-composer-left">

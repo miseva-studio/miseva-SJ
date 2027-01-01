@@ -31,10 +31,14 @@ export default function ScriptsHeader(P) {
           {(projects || []).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           <option value="__new__">＋ 新建项目…</option>
         </select>
+        {tab === 'overview' ? (
+          <span className="scr-select scr-select-whole" style={{ display: 'inline-flex', alignItems: 'center', cursor: 'default', fontSize: 12.5 }} title="概览面向整个项目全部剧集，不绑定单一集">整体 · 全部 {list.length} 集</span>
+        ) : (
         <select className="scr-select" value={cur ? cur.id : ''} disabled={!list.length} title={!list.length ? '当前项目还没有剧本，请在「剧本」页上传或新建' : '切换当前集'} onChange={e => { const s = list.find(x => x.id === e.target.value); if (s) open(s) }}>
           {!list.length && <option value="">暂无剧本</option>}
           {list.map((s, i) => <option key={s.id} value={s.id}>{epLabel(i, s)}</option>)}
         </select>
+        )}
         {kbInfo ? (
           <a className="scr-kb-chip" href={'#/knowledge?kb=' + encodeURIComponent(kbInfo.id || '')} title={'项目联动项目库：' + kbInfo.name + '（' + (kbInfo.docs || 0) + ' 篇文档，改动自动同步）· 点击打开项目库'}>
             📚 项目库 · <span className="scr-kb-name">{kbInfo.name}</span>
