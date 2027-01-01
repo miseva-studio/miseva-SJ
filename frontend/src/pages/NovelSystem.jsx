@@ -421,13 +421,11 @@ function ImportNovelModal({ currentBook, onClose, onDone }) {
   const [afterNum, setAfterNum] = useState(0)
   const [newMode, setNewMode] = useState('novel')
   const fileRef = useRef(null)
-  // 文件导入同名检测冲突状态
   const [conflicts, setConflicts] = useState(null)
-  // 导入已有剧本页签状态
+  // 关联剧本导入页签状态
   const [linkProjs, setLinkProjs] = useState([])
   const [pickedLp, setPickedLp] = useState('')
   const [linkMode, setLinkMode] = useState('novel')
-  const [linkFill, setLinkFill] = useState(true)
   const [lpSameNovels, setLpSameNovels] = useState([])
   const [linkPrompt, setLinkPrompt] = useState(false)
   const [pickedLinkPid, setPickedLinkPid] = useState('')
@@ -446,6 +444,8 @@ function ImportNovelModal({ currentBook, onClose, onDone }) {
     get('/api/novel/name-conflicts?title=' + encodeURIComponent(p.name)).then(r => setLpSameNovels(r.novel_matches || [])).catch(() => setLpSameNovels([]))
   }, [srcTab, pickedLp, linkProjs])
 
+  const curLpProj = linkProjs.find(x => x.id === pickedLp)
+
   const pickFile = async (file) => {
     if (!file) return
     setBusy(true); setErr('')
@@ -456,10 +456,12 @@ function ImportNovelModal({ currentBook, onClose, onDone }) {
       setChapters(r.chapters || [])
       setFTitle(file.name.replace(/\.(txt|md|markdown|docx)$/i, ''))
       setConflicts(null)
+      setLinkPrompt(false)
     } catch (e) { setErr(e.message || '文件解析失败') }
     setBusy(false)
   }
 
+  // Tab 1：纯本地小说文件导入（导入后设置小说名、位置与模式）
   const doImport = async (chosenLinkSpid = '') => {
     if (!chapters.length) { setErr('请先选择要导入的小说文件'); return }
     const willNew = targetMode === 'new' || !currentBook
@@ -489,94 +491,144 @@ function ImportNovelModal({ currentBook, onClose, onDone }) {
       } else {
         targetBook = await post(`/api/novel/books/${currentBook.id}/import-chapters`, { chapters, mode: targetMode === 'append' ? 'append' : (targetMode === 'insert' ? 'insert' : 'replace'), after_num: afterNum })
       }
-      onDone(targetBook, (chosenLink || chosenLinkSpid) ? `已导入并关联剧本项目，共用同一项目与项目库（已放入该项目「小说」文件夹，共 ${targetBook.chapter_count} 集）` : null)
+      onDone(targetBook, (chosenLink || chosenLinkSpid) ? `已导入本地小说并关联剧本项目，共用同一项目与项目库（已放入该项目「小说」文件夹，共 ${targetBook.chapter_count} 集）` : null)
     } catch (e) { setErr(e.message || '导入失败'); setBusy(false) }
   }
 
+  // Tab 2：关联剧本导入（只关联建空目录不塞剧本原文；下方可选本地小说文件导入为正文）
   const doImportScriptLink = async () => {
     if (!pickedLp || busy) return
     setBusy(true); setErr('')
     try {
-      const r = await post('/api/novel/import-script-link', { project_id: pickedLp, mode: linkMode, fill_prose: linkFill })
-      onDone(r.book, r.merged
-        ? `已并入关联到已有同名小说《${r.book.title}》，共用项目库，原剧本未做改动`
-        : `已导入并直接关联剧本《${r.book.title}》，共用项目库，原剧本未做改动`)
+      const projName = curLpProj ? curLpProj.name : '关联小说'
+      if (chapters.length > 0) {
+        // 选了本地小说文件：小说正文全部来自本地导入文件，同时与所选剧本项目关联
+        const bookName = (fTitle.trim() || projName)
+        let targetBook = null
+        let existedId = ''
+        if (lpSameNovels.length > 0 && _normBookCmp(bookName) === _normBookCmp(projName)) {
+          existedId = lpSameNovels[0].id
+        }
+        if (existedId) {
+          targetBook = await post(`/api/novel/books/${existedId}/import-chapters`, { chapters, mode: 'append', after_num: 0 })
+          await post(`/api/novel/books/${existedId}/link-external`, { project_id: pickedLp, fill_prose: false })
+          targetBook = await get(`/api/novel/books/${existedId}`)
+        } else {
+          targetBook = await post('/api/novel/books', { title: bookName, mode: linkMode, chapters, link_spid: pickedLp })
+        }
+        onDone(targetBook, `已导入本地小说《${targetBook.title}》（${targetBook.chapter_count} 集正文均来自所选文件）并关联剧本《${projName}》，共用同一项目与项目库，未用剧本填充正文`)
+        return
+      }
+      // 未选本地文件：只关联建空目录，绝不填剧本原文进小说
+      const bookName = (fTitle.trim() || projName).slice(0, 60)
+      let targetBook = null
+      if (lpSameNovels.length > 0) {
+        const bid = lpSameNovels[0].id
+        await post(`/api/novel/books/${bid}/link-external`, { project_id: pickedLp, fill_prose: false })
+        targetBook = await get(`/api/novel/books/${bid}`)
+        onDone(targetBook, `已将书架同名小说《${targetBook.title}》关联到剧本项目《${projName}》，小说正文保持原样，未把剧本填入正文`)
+      } else {
+        targetBook = await post('/api/novel/books', { title: bookName, mode: linkMode, link_spid: pickedLp })
+        onDone(targetBook, `已关联剧本项目《${projName}》（目录已对齐），小说正文初始为空，可在下方导入本地小说文件或在同步条按需改写补齐`)
+      }
     } catch (e) { setErr(e.message || '导入关联失败'); setBusy(false) }
   }
 
+  const uploadBox = (
+    <>
+      <input ref={fileRef} type="file" accept=".txt,.md,.markdown,.docx" style={{ display: 'none' }} onChange={e => { pickFile(e.target.files[0]); e.target.value = '' }} />
+      <div className="nvs-upload-box" onClick={() => fileRef.current?.click()}>
+        <div className="nvs-up-ic">📄</div>
+        <div><b>{busy && !chapters.length ? '正在解析文件…' : (fileName || '点击选择本地小说文件（txt / md / docx）')}</b><span>{fileName ? `已解析 ${chapters.length} 集 · 点击可重新选择文件` : '上传后立即在下方预览拆出的集数和标题，确认无误再入库'}</span></div>
+      </div>
+    </>
+  )
+
+  const chapterPreview = chapters.length > 0 ? (
+    <div className="nvs-preview-list" style={{ marginTop: 10 }}>
+      {chapters.slice(0, 60).map(c => (
+        <div className="nvs-pv-row" key={c.num}><span className="nvs-pv-num">第{c.num}集</span><span className="nvs-pv-title">{c.title}</span><span className="nvs-pv-w">{fmtW((c.content || '').length)}</span></div>
+      ))}
+      {chapters.length > 60 && <div className="nvs-pv-more">… 其余 {chapters.length - 60} 集已省略预览，共 {chapters.length} 集</div>}
+    </div>
+  ) : null
+
   return (
-    <Modal title="导入小说 / 关联已有剧本" sub="支持导入小说文件自动拆分集数，或直接导入已有剧本并与小说关联（不污染剧本系统、共用项目库）" onClose={onClose} wide
+    <Modal title="导入小说 / 关联剧本" sub="「导入小说文件」纯本地原稿入库；「关联剧本导入」选择与已有剧本共用项目库，可下方导入本地小说作正文，不拿剧本冒充小说" onClose={onClose} wide
       footer={<>
         <div className="nvs-err">{err}</div>
         <div className="nvs-btns-r"><button type="button" className="nvs-btn" onClick={onClose}>取消</button>
         {srcTab === 'file' ? (
           <button type="button" className="nvs-btn primary" disabled={busy || !chapters.length || linkPrompt} onClick={() => doImport('')}>{busy ? '处理中…' : `确认导入 ${chapters.length} 集`}</button>
         ) : (
-          <button type="button" className="nvs-btn primary" disabled={busy || !pickedLp} onClick={doImportScriptLink}>{busy ? '正在关联导入…' : (lpSameNovels.length ? '并入关联到同名小说' : '直接导入并关联该剧本')}</button>
+          <button type="button" data-testid="confirm-import-script-link" className="nvs-btn primary" disabled={busy || !pickedLp} onClick={doImportScriptLink}>
+            {busy ? '正在处理…' : (chapters.length ? `导入本地小说 ${chapters.length} 集并关联剧本` : '仅关联剧本（不填小说正文）')}
+          </button>
         )}
         </div>
       </>}>
       <div className="nvs-seg small" style={{ marginBottom: 12 }}>
-        <button type="button" className={'nvs-seg-btn' + (srcTab === 'file' ? ' active' : '')} onClick={() => setSrcTab('file')}>📄 导入小说文件（txt / md / docx）</button>
-        <button type="button" className={'nvs-seg-btn' + (srcTab === 'script' ? ' active' : '')} onClick={() => setSrcTab('script')}>🎬 导入已有剧本（直接关联 · 共用项目库）</button>
+        <button type="button" className={'nvs-seg-btn' + (srcTab === 'file' ? ' active' : '')} onClick={() => { setSrcTab('file'); setErr(''); setLinkPrompt(false) }}>📄 导入小说文件</button>
+        <button type="button" data-testid="tab-import-link-script" className={'nvs-seg-btn' + (srcTab === 'script' ? ' active' : '')} onClick={() => { setSrcTab('script'); setErr(''); setLinkPrompt(false) }}>🔗 关联剧本导入</button>
       </div>
 
       {srcTab === 'script' ? (
-        <div className="nvs-form">
-          <label className="nvs-lb">选择系统中已有的短剧 / 剧本项目
-            <select className="nvs-in" value={pickedLp} onChange={e => setPickedLp(e.target.value)}>
+        <div className="nvs-form" data-testid="panel-script-link-import">
+          <label className="nvs-lb">选择要关联的已有剧本项目
+            <select data-testid="script-link-project-select" className="nvs-in" value={pickedLp} onChange={e => setPickedLp(e.target.value)}>
               {!linkProjs.length && <option value="">（暂无可关联的剧本项目）</option>}
               {linkProjs.map(p => <option key={p.id} value={p.id}>{p.name}（{p.script_count} 集剧本）</option>)}
             </select>
           </label>
-          {lpSameNovels.length > 0 && (
-            <div className="nvs-lock-banner" style={{ marginTop: 4 }}>
-              <div className="nvs-lock-tx"><b>🔔 检测到书架上已有同名小说《{lpSameNovels[0].title}》</b><span>确认后将直接并入关联到这本已有小说（现有 {lpSameNovels[0].chapter_count} 集目录），不重复建书、共用项目库。</span></div>
-            </div>
-          )}
-          <div className="nvs-lb">关联后小说的模式
-            <div className="nvs-radio-row">
-              <label><input type="radio" checked={linkMode === 'novel'} onChange={() => setLinkMode('novel')} /> 纯小说模式（仅归档项目库）</label>
-              <label><input type="radio" checked={linkMode === 'drama'} onChange={() => setLinkMode('drama')} /> 剧本模式（开放外部引用）</label>
+          <div className="nvs-f-row2">
+            <label className="nvs-lb">小说名称（未选文件时默认取剧本项目名）<input data-testid="script-link-book-title" className="nvs-in" value={fTitle} onChange={e => setFTitle(e.target.value)} placeholder={curLpProj ? curLpProj.name : '小说名称'} maxLength={60} /></label>
+            <div className="nvs-lb">关联后小说的模式
+              <div className="nvs-radio-row">
+                <label><input type="radio" checked={linkMode === 'novel'} onChange={() => setLinkMode('novel')} /> 纯小说模式（仅归档项目库）</label>
+                <label><input type="radio" checked={linkMode === 'drama'} onChange={() => setLinkMode('drama')} /> 剧本模式（开放外部引用）</label>
+              </div>
             </div>
           </div>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, cursor: 'pointer', marginTop: 4 }}>
-            <input type="checkbox" checked={linkFill} onChange={e => setLinkFill(e.target.checked)} />
-            <span>同时把剧本整理为小说初稿正文（只填空白集，绝不覆盖已有小说正文）</span>
-          </label>
-          <div className="nvs-tipbox" style={{ marginTop: 8 }}>
-            <b>🔗 只关联，不污染剧本系统</b>
-            <p>不会把剧本复制进短剧工作室，也不会修改原项目任何一集内容。小说与剧本共用该项目库（「剧本」「分镜」文件夹自动同步关联剧本），小说设定以剧本内设定为准，取消关联后恢复可编辑。</p>
+          {lpSameNovels.length > 0 && (
+            <div className="nvs-mini-note" style={{ color: '#fbbf24' }}>🔔 书架上已有同名小说《{lpSameNovels[0].title}》：{chapters.length ? '本地小说文件将作为新增集数追加到该同名小说并建立关联。' : '确认后将直接关联到这本已有小说，不重复建书、不改动其现有正文。'}</div>
+          )}
+          <div className="nvs-tipbox">
+            <b>🔗 只关联，不把剧本原文变成小说内容</b>
+            <p>关联后小说与所选剧本项目<b>共用同一个项目和项目库</b>（小说归档在该项目目录下的「小说」文件夹），小说目录按剧本集数对齐，但<b>正文初始为空，不会把剧本原文直接复制成小说</b>。小说正文请通过下方导入本地小说文件（或在小说界面撰写）获得；后续若需按剧本补写，可在小说顶部同步条按需逐集整理。</p>
+          </div>
+
+          <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px dashed rgba(148,163,184,.28)' }}>
+            <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>本地小说文件导入（可选：选择本地小说原稿作为小说正文）</div>
+            {uploadBox}
+            {chapterPreview}
           </div>
         </div>
       ) : (
       <>
-      <input ref={fileRef} type="file" accept=".txt,.md,.markdown,.docx" style={{ display: 'none' }} onChange={e => { pickFile(e.target.files[0]); e.target.value = '' }} />
-      <div className="nvs-upload-box" onClick={() => fileRef.current?.click()}>
-        <div className="nvs-up-ic">📄</div>
-        <div><b>{busy && !chapters.length ? '正在解析文件…' : (fileName || '点击选择小说文件（或拖拽文件到这里）')}</b><span>{fileName ? '点击可重新选择文件' : '上传后立即在下方预览拆出的集数和标题，确认无误再入库'}</span></div>
-      </div>
+      {uploadBox}
       {linkPrompt && (targetMode === 'new' || !currentBook) && chapters.length > 0 && (
-        <LinkDecisionPanel bookTitle={fTitle.trim()} projs={linkProjs} busy={busy} pickedPid={pickedLinkPid} setPickedPid={setPickedLinkPid}
-          onLink={(pid) => { setLinkPrompt(false); doImport(pid) }}
-          onIndependent={() => {
-            const tKey = _normBookCmp(fTitle.trim())
-            const hit = (linkProjs || []).find(p => _normBookCmp(p.name) === tKey)
-            setLinkPrompt(false)
-            if (hit) { setErr(`书名与已有剧本项目《${hit.name}》一样。不关联时请换一个不同的书名（名字不得一样）。`); return }
-            doImport('__independent__')
-          }}
-          onBack={() => { setLinkPrompt(false); setErr('') }} />
+        <div style={{ marginTop: 12 }}>
+          <LinkDecisionPanel bookTitle={fTitle.trim()} projs={linkProjs} busy={busy} pickedPid={pickedLinkPid} setPickedPid={setPickedLinkPid}
+            onLink={(pid) => { setLinkPrompt(false); doImport(pid) }}
+            onIndependent={() => {
+              const tKey = _normBookCmp(fTitle.trim())
+              const hit = (linkProjs || []).find(p => _normBookCmp(p.name) === tKey)
+              setLinkPrompt(false)
+              if (hit) { setErr(`书名与已有剧本项目《${hit.name}》一样。不关联时请换一个不同的书名（名字不得一样）。`); return }
+              doImport('__independent__')
+            }}
+            onBack={() => { setLinkPrompt(false); setErr('') }} />
+        </div>
       )}
       {chapters.length > 0 && (
         <>
           <div className="nvs-f-row2" style={{ marginTop: 12 }}>
             {(targetMode === 'new' || !currentBook) && (
-              <label className="nvs-lb">新书名称<input className="nvs-in" value={fTitle} onChange={e => { setFTitle(e.target.value); setConflicts(null) }} /></label>
+              <label className="nvs-lb">小说名称<input className="nvs-in" value={fTitle} onChange={e => { setFTitle(e.target.value); setConflicts(null) }} /></label>
             )}
             <label className="nvs-lb">导入到哪本书 / 哪个位置
               <select className="nvs-in" value={targetMode} onChange={e => { setTargetMode(e.target.value); setConflicts(null) }}>
-                <option value="new">新建一本小说（独立归档）</option>
+                <option value="new">新建一本小说</option>
                 {currentBook && <option value="append">追加到《{currentBook.title}》末尾</option>}
                 {currentBook && <option value="insert">插入到《{currentBook.title}》第 N 集之后</option>}
                 {currentBook && <option value="replace">替换《{currentBook.title}》现有全部目录</option>}
@@ -584,7 +636,7 @@ function ImportNovelModal({ currentBook, onClose, onDone }) {
             </label>
           </div>
           {(targetMode === 'new' || !currentBook) && (
-            <div className="nvs-lb">新书初始模式
+            <div className="nvs-lb">小说初始模式
               <div className="nvs-radio-row">
                 <label><input type="radio" checked={newMode === 'novel'} onChange={() => setNewMode('novel')} /> 纯小说模式（仅归档项目库）</label>
                 <label><input type="radio" checked={newMode === 'drama'} onChange={() => setNewMode('drama')} /> 剧本模式（开放外部引用）</label>
@@ -594,13 +646,8 @@ function ImportNovelModal({ currentBook, onClose, onDone }) {
           {targetMode === 'insert' && currentBook && (
             <label className="nvs-lb">插入在第几集之后（0 表示插到最前面）<input type="number" min="0" max={currentBook.chapter_count} className="nvs-in" style={{ width: 180 }} value={afterNum} onChange={e => setAfterNum(Number(e.target.value) || 0)} /></label>
           )}
-          {targetMode === 'replace' && <div className="nvs-warn">⚠ 替换模式会清空当前书现有章节目录（已生成的剧本镜像保留集号对齐），请确认。</div>}
-          <div className="nvs-preview-list">
-            {chapters.slice(0, 60).map(c => (
-              <div className="nvs-pv-row" key={c.num}><span className="nvs-pv-num">第{c.num}集</span><span className="nvs-pv-title">{c.title}</span><span className="nvs-pv-w">{fmtW((c.content || '').length)}</span></div>
-            ))}
-            {chapters.length > 60 && <div className="nvs-pv-more">… 其余 {chapters.length - 60} 集已省略预览，共 {chapters.length} 集</div>}
-          </div>
+          {targetMode === 'replace' && <div className="nvs-warn">⚠ 替换模式会清空当前书现有章节目录，请确认。</div>}
+          {chapterPreview}
         </>
       )}
       </>
