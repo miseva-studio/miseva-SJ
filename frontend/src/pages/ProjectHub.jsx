@@ -5,6 +5,8 @@ import { sendProjectToCanvas } from '../projectCanvas.js'
 import { cvEnsure, cvOpen, cvList as cvListApi } from '../canvasStore.js'
 import DeliveryCenter from '../components/DeliveryCenter.jsx'
 import HubBlueprint from '../components/HubBlueprint.jsx'
+import HubSequel from '../components/HubSequel.jsx'
+import { getSequelStatus, linkBookToProject, runConvertBatch, runWriteBatch } from '../sequelRunner.js'
 import HubCanvasCenter from '../components/HubCanvasCenter.jsx'
 import '../projectHub.css'
 
@@ -15,6 +17,7 @@ const formatEpNoTitle = (n, t) => `第${n}集` + (stripEpPrefix(t) ? ' ' + strip
 const TABS = [
   { key: 'overview', icon: '◈', label: '制片总览', sub: '项目全链路驾驶舱：企划、蓝图、小说、项目库与画布联动状态及卡点待办。' },
   { key: 'blueprint', icon: '✎', label: '季集蓝图与大纲', sub: '只管季集规划与每集梗概钩子，不占集数、不写正文；一键落初稿去短剧工作室扩写。' },
+  { key: 'sequel', icon: '↻', label: '剧本续写', sub: '双向对齐小说与剧本集数：谁多出就把超出的扩写/改编成另一方；齐平后按方案方向续写下一集或多集。' },
   { key: 'canvas', icon: '❖', label: '画布中心', sub: '把项目按四层结构发送到画布并增量同步；管理项目画布家族与自由草稿画布。' },
   { key: 'links', icon: '🔗', label: '项目联动', sub: '小说关联、项目库绑定同步、素材与故事档案齐套检查、历史与交付入口总控。' },
 ]
@@ -22,6 +25,7 @@ const TABS = [
 const MOD_MAP = {
   overview: 'overview', home: 'overview',
   script: 'blueprint', episodes: 'blueprint', segments: 'blueprint', links: 'blueprint', outline: 'blueprint', blueprint: 'blueprint',
+  sequel: 'sequel', continue: 'sequel',
   canvas: 'canvas', send: 'canvas',
   assets: 'links', deliver: 'links', history: 'links', bible: 'links', plan: 'links',
   storyboard: 'overview', director: 'overview', shots: 'overview',
@@ -42,6 +46,9 @@ const TOOL_LABELS = {
   create_free_canvas: '新建自由画布',
   send_project_to_canvas: '发送到画布（需确认）',
   handoff_to_script_doctor: '生成剧本医生转交卡',
+  get_sequel_status: '查询小说/剧本集数对齐状态',
+  sequel_convert_missing: '补齐超出的小说或剧本',
+  sequel_write_next: '按方案方向续写下一集/多集',
 }
 
 
@@ -71,6 +78,13 @@ const AI_SKILLS = [
   { icon: '◈', title: '盘点进度与联动卡点', desc: '检查剧本、项目库、画布同步哪里掉队了', prompt: '帮我盘点当前项目的整体进度：正式剧集与分集大纲各有多少、项目库绑定与同步情况、画布是否已发送。列出最值得马上处理的 3 个卡点与建议动作。' },
   { icon: '❖', title: '发送到画布并建草稿', desc: '同步四层项目画布，新建一张灵感自由画布', prompt: '帮我把当前项目按增量合并方式发送到画布（先不同步跳转页面，open_canvas 填 false），完成后告诉我画布同步结果，再新建一张叫「制片灵感草稿」的自由画布。' },
   { icon: '🩺', title: '剧情问题转交剧本医生', desc: '把修改需求整理成一键转交卡片', prompt: '用户需要修改剧本正文：请先调 list_episodes 看看当前剧集结构，然后告诉我你建议先改哪一集、为什么，并通过 handoff_to_script_doctor 工具生成一张转交卡片，让我一键去短剧工作室找剧本医生处理。' },
+]
+
+const SEQUEL_AI_SKILLS = [
+  { icon: '⚖', title: '检查差距并一键对齐', desc: '谁集数多就把超出的转给另一方', prompt: '请先调用 get_sequel_status 检查当前项目剧本与小说的集数差异。如果剧本比小说多，调用 sequel_convert_missing（direction=script_to_novel）把超出的剧本扩写转换成小说；如果小说比剧本多，调用 sequel_convert_missing（direction=novel_to_script）把超出的章节改编成剧本。如果已齐平，直接告诉我当前共同进度。' },
+  { icon: '✦', title: '按方案续写 1 集（双方同步）', desc: '同时产出第 N+1 集剧本与对应小说', prompt: '请先调 get_sequel_status 确认两边集数是否齐平：若已齐平，调用 sequel_write_next（target=both, count=1）按创作方案方向续写下一集剧本并同步扩写为对应小说；若还没齐平，先调 sequel_convert_missing 把超出的补齐。' },
+  { icon: '↻', title: '连续续写 3 集新剧情', desc: '按创作方案方向连续推进 3 集', prompt: '请调 get_sequel_status 检查对齐状态，然后在两边齐平的基础上调用 sequel_write_next（target=both, count=3, hint=""）连续续写 3 集新剧情并同步小说，注意集与集之间的剧情衔接和结尾钩子。' },
+  { icon: '📖', title: '只续写小说或剧本（单边）', desc: '自定义只推进其中一边', prompt: '我想单独续写其中一方：请先调 get_sequel_status 看看当前状态，然后告诉我怎么分别续写剧本或小说（单用 sequel_write_next 的 target=script 或 target=novel），并问我这次想先写哪一方、写几集。' },
 ]
 
 
@@ -165,7 +179,7 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
   const switchTab = (t) => {
     setTab(t)
     try {
-      const modParam = { blueprint: 'blueprint', canvas: 'canvas', links: 'links', overview: 'overview' }[t] || 'overview'
+      const modParam = { blueprint: 'blueprint', sequel: 'sequel', canvas: 'canvas', links: 'links', overview: 'overview' }[t] || 'overview'
       if ((location.hash || '').includes('#/project')) {
         const next = `#/project?mod=${modParam}`
         if (location.hash !== next) window.history.replaceState(null, '', next)
@@ -567,6 +581,26 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
   const [aiInput, setAiInput] = useState('')
   const [aiBusy, setAiBusy] = useState(false)
   const [aiSteps, setAiSteps] = useState([]) // {kind:'msg'|'trace'|'confirm', ...}
+  const [seqStatus, setSeqStatus] = useState(null)
+  const [seqTick, setSeqTick] = useState(0)
+  /* 切入「剧本续写」页时右侧 AGENT 默认打开 */
+  useEffect(() => {
+    if (tab === 'sequel') {
+      setAiOpen(true)
+      setAiSteps(prev => prev.length ? prev : [{ kind: 'msg', _id: 'seq_w_' + Date.now(), role: 'ai', text: '你好，我是剧本续写统筹助理，右侧已为你默认打开。\n规则如下：① 剧本比小说多，我把超出的剧本扩写转换成小说；② 小说比剧本多，我把超出的章节改编成剧本；③ 两边集数一样，我按创作方案方向帮你续写下一集或多集（默认双方同步推进）。\n直接告诉我你的要求即可。' }])
+    }
+  }, [tab])
+
+  const reportSeqToolDetail = (detailText) => {
+    setAiSteps(prev => {
+      let targetId = null
+      for (let i = prev.length - 1; i >= 0; i--) {
+        if (prev[i].kind === 'trace' && prev[i].running) { targetId = prev[i]._id; break }
+      }
+      if (!targetId) return prev
+      return prev.map(it => it._id === targetId ? { ...it, items: it.items.map((x, idx) => idx === it.items.length - 1 ? { ...x, detail: String(detailText || '').slice(0, 120) } : x) } : it)
+    })
+  }
   const [aiTraceOpen, setAiTraceOpen] = useState({})
   const aiHistoryRef = useRef([]) // [{role, content}]
   const lastCreatedScriptIdRef = useRef('')
@@ -599,7 +633,7 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
   const execHubTool = async (name, rawArgs) => {
     const args = rawArgs && typeof rawArgs === 'object' ? rawArgs : {}
     if (!pid) return { ok: false, error: '当前未选择项目' }
-      const HUB_ALLOWED = new Set(['get_project_stats', 'list_episodes', 'read_episode', 'list_shots', 'get_blueprint', 'create_blueprint_items', 'save_episode_outline', 'materialize_outline', 'sync_project_kb', 'create_free_canvas', 'send_project_to_canvas', 'handoff_to_script_doctor'])
+      const HUB_ALLOWED = new Set(['get_project_stats', 'list_episodes', 'read_episode', 'list_shots', 'get_blueprint', 'create_blueprint_items', 'save_episode_outline', 'materialize_outline', 'sync_project_kb', 'create_free_canvas', 'send_project_to_canvas', 'handoff_to_script_doctor', 'get_sequel_status', 'sequel_convert_missing', 'sequel_write_next'])
       if (!HUB_ALLOWED.has(name)) return { ok: false, error: `工具 ${name} 已收归短剧工作室（制片统筹助理不直接改正文/分镜/素材）。如需改剧本正文或分镜，请调用 handoff_to_script_doctor 生成转交卡。` }
     switch (name) {
 
@@ -611,6 +645,46 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
         const kinds = {}
         assets.forEach(a => { const k = a.kind || a.category || '其他'; kinds[k] = (kinds[k] || 0) + 1 })
         return { ok: true, project: project?.name, episodes: scripts.length, shots_total: shots.length, shots_done: shots.filter(s => shotStatus(s, assetsMap).key === 'done').length, asset_kinds: kinds, per_episode: per }
+      }
+      case 'get_sequel_status': {
+        const st = await getSequelStatus(pid)
+        setSeqStatus(st)
+        return {
+          ok: true, linked: st.linked, book: st.book, script_count: st.script_count, script_max_ep: st.script_max_ep,
+          novel_written_count: st.novel_written_count, novel_max_written_num: st.novel_max_written_num,
+          to_make_chapters: st.to_make_chapters, to_make_scripts: st.to_make_scripts, plan_guide: st.plan_guide,
+        }
+      }
+      case 'sequel_convert_missing': {
+        const st = await getSequelStatus(pid)
+        if (!st.linked || !st.book) return { ok: false, error: '当前项目还没有关联小说，无法双向转换。请提醒用户在「剧本续写」页上方选择一本小说并点击「关联到本项目」。' }
+        let dir = String(args.direction || '').trim()
+        if (dir !== 'script_to_novel' && dir !== 'novel_to_script') {
+          dir = st.to_make_chapters.length >= st.to_make_scripts.length ? 'script_to_novel' : 'novel_to_script'
+        }
+        let eps = dir === 'script_to_novel' ? (st.to_make_chapters || []) : (st.to_make_scripts || [])
+        if (!eps.length) return { ok: true, done: 0, failed: 0, message: '当前没有需要补齐的超出集，两边对应进度已齐平。' }
+        const mx = Number(args.max_eps) || 0
+        if (mx > 0) eps = eps.slice(0, Math.max(1, mx))
+        if (!st.book.link_spid_ok) await linkBookToProject(st.book.id, pid)
+        const r = await runConvertBatch(pid, st.book.id, dir, eps, (p) => reportSeqToolDetail(p.label))
+        setSeqTick(x => x + 1)
+        loadAll(true)
+        return { ok: r.ok, direction: dir, done: r.done, failed: r.failed, total: r.total, summary: r.message, items: r.results.map(x => ({ ep: x.ep_num, ok: x.ok, chars: x.chars || 0, error: x.error || '' })) }
+      }
+      case 'sequel_write_next': {
+        const st = await getSequelStatus(pid)
+        const target = ['both', 'script', 'novel'].includes(String(args.target)) ? String(args.target) : 'both'
+        const count = Math.max(1, Math.min(10, Number(args.count) || 1))
+        if (target !== 'script' && (!st.linked || !st.book)) {
+          return { ok: false, error: '续写并同步小说需要先关联小说，请提醒用户在「剧本续写」页关联一本小说（或改用 target=script 只写剧本）。' }
+        }
+        const bookId = st?.book?.id || ''
+        if (bookId && st.book && !st.book.link_spid_ok) await linkBookToProject(bookId, pid)
+        const r = await runWriteBatch(pid, { target, count, hint: String(args.hint || ''), bookId }, (p) => reportSeqToolDetail(p.label))
+        setSeqTick(x => x + 1)
+        loadAll(true)
+        return { ok: true, target: r.target, count: r.items.length, summary: r.message, items: r.items.map(it => ({ ep_num: it.ep_num, title: it.title, script_chars: it.scriptSynced ? it.chars : 0, novel_synced: it.novelSynced, novel_chars: it.novelChars || (target === 'novel' ? it.chars : 0) })) }
       }
       case 'get_blueprint': {
         const bp = await get(`/api/projects/${encodeURIComponent(pid)}/blueprint`).catch(() => ({})) || {}
@@ -867,6 +941,7 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
       项目库绑定: kbInfo ? { 名称: kbInfo.name, 文档数: kbInfo.docs } : null,
       关联小说: novelLink ? { 书名: novelLink.title || novelLink.name } : null,
       画布状态: { 已生成总画布: !!rootCv, 关联画布总数: canvases.length },
+      续写对齐状态: (tab === 'sequel' ? (seqStatus ? { 剧本集数: seqStatus.script_count, 小说已写章数: seqStatus.novel_written_count, 待补小说集号: seqStatus.to_make_chapters, 待补剧本集号: seqStatus.to_make_scripts } : '读取中') : undefined),
       只读素材统计: { 总数: assets.length, 类型数: Object.keys(assets.reduce((m, a) => { const k = a.kind || '其他'; m[k] = 1; return m }, {})).length },
     })
   }
@@ -1049,7 +1124,7 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
           const next = !aiOpen
           setAiOpen(next)
           if (next && !aiSteps.length) pushStep({ kind: 'msg', role: 'ai', text: '你好，我是本项目的制片统筹助理。我可以帮你规划季集大纲、盘点进度卡点、发送到画布、同步项目库；需要修改剧本正文或分镜时，我会给你一键转交「剧本医生」的卡片。' })
-        }}>✦ 制片助理</button>
+        }}>{tab === 'sequel' ? '✦ 续写 AGENT' : '✦ 制片助理'}</button>
       </div>
 
       <div className="phub-shell">
@@ -1180,6 +1255,10 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
           onGoWrite={(sid) => goStudioWithHandoff(sid, '', 'script')}
           onExpandWithDoctor={(sid, text) => goStudioWithHandoff(sid, text, 'script')}
           onAskAgent={(p) => { setAiOpen(true); sendAi(p) }} onToast={toast} />
+      )}
+
+      {tab === 'sequel' && (
+        <HubSequel pid={pid} project={project} refreshTick={seqTick} onStatusChange={setSeqStatus} onDataChanged={() => loadAll(true)} />
       )}
 
       {/* 3. 画布中心 */}
@@ -1384,16 +1463,23 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
           <div className="phub-ai-body" ref={aiScrollRef}>
             {aiSteps.length <= 1 && (
               <div className="phub-ai-hero">
-                <div className="phub-ai-hero-t">掌管当前项目的档案与分镜</div>
-                <div className="phub-ai-hero-p">写剧集、拆分镜、润色画面提示词、整理素材、同步画布，一句话交给我。</div>
+                <div className="phub-ai-hero-t">{tab === 'sequel' ? '双向小说 ↔ 剧本续写引擎' : '制片总控台统筹助手'}</div>
+                <div className="phub-ai-hero-p">{tab === 'sequel' ? '自动按规则对齐剧本与小说集数；集数齐平后按方案方向续写下一集或多集。' : '规划季集蓝图、盘点进度卡点、发送同步画布、同步项目库，一句话交给我。'}</div>
                 <div className="phub-ai-skills">
-                  {AI_SKILLS.map((s, i) => (
+                  {(tab === 'sequel' ? SEQUEL_AI_SKILLS : AI_SKILLS).map((s, i) => (
                     <button key={i} className="phub-ai-skill" disabled={aiBusy} onClick={() => { setAiInput(s.prompt) }}>
                       <div className="phub-ai-skill-t">{s.icon} {s.title}</div>
                       <div className="phub-ai-skill-d">{s.desc}</div>
                     </button>
                   ))}
                 </div>
+              </div>
+            )}
+            {tab === 'sequel' && aiSteps.length > 1 && (
+              <div className="phub-seq-quickbar">
+                {SEQUEL_AI_SKILLS.map((s, i) => (
+                  <button key={i} type="button" className="phub-btn sm" disabled={aiBusy} title={s.desc} onClick={() => sendAi(s.prompt)}>{s.icon} {s.title}</button>
+                ))}
               </div>
             )}
             {aiSteps.map(it => {
@@ -1455,7 +1541,7 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
 
           <div className="phub-ai-ft">
             <div className="phub-ai-box">
-              <textarea className="phub-ai-ta" placeholder="例如：帮我规划第 2 季大纲 / 同步项目到画布 / 我想改第 3 集结尾（生成转交卡）…" value={aiInput}
+              <textarea className="phub-ai-ta" placeholder={tab === 'sequel' ? '例如：把超出的剧本转成小说 / 按方案续写 3 集（双方同步）/ 只续写 2 章小说…' : '例如：帮我规划第 2 季大纲 / 同步项目到画布 / 我想改第 3 集结尾（生成转交卡）…'} value={aiInput}
                 onChange={e => setAiInput(e.target.value)}
                 onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendAi() } }} />
               <div className="phub-ai-ft-bar">

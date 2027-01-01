@@ -864,3 +864,270 @@ async def restore_shot_prompt(sid: str, req: Request):
     return shot
 
 
+
+
+# ---------------- 剧本续写中心（项目总控台 · 小说↔剧本双向规则） ----------------
+def _seq_ep_of_title(t):
+    m = re.search(r"第\s*(\d+)\s*[集话章]", t or "")
+    return int(m.group(1)) if m else 0
+
+
+def _seq_model():
+    pp = db.get_setting("purposes", {}) or {}
+    wr = pp.get("writing") or {}
+    provider, model = llm.resolve_llm(wr.get("provider_id"), wr.get("model"))
+    if not provider or not model:
+        ag = pp.get("agent") or {}
+        provider, model = llm.resolve_llm(ag.get("provider_id"), ag.get("model"))
+    if not provider or not model:
+        provider, model = llm.resolve_llm()
+    return provider, model
+
+
+def _seq_plan_summary(pid):
+    plan = db.get_setting("plan_" + pid, {}) or {}
+    parts = []
+    for k, v in plan.items():
+        if str(k).startswith("_") or isinstance(v, (dict, list)) or v is None:
+            continue
+        sv = str(v).strip()
+        if sv and len(sv) < 400 and k not in ("version", "createdAt", "updatedAt"):
+            parts.append(f"{k}={sv}")
+    return "；".join(parts)[:1400]
+
+
+def _seq_find_book_for_project(pid, book_id=""):
+    if book_id:
+        b = db.one("SELECT * FROM novel_books WHERE id=? AND COALESCE(trashed,0)=0", (book_id,))
+        if b:
+            return b
+    rows = db.query("SELECT * FROM novel_books WHERE link_spid=? AND COALESCE(trashed,0)=0 ORDER BY updated_at DESC, created_at DESC", (pid,)) or []
+    if rows:
+        return rows[0]
+    rows2 = db.query("SELECT * FROM novel_books WHERE drama_pid=? AND COALESCE(trashed,0)=0 ORDER BY updated_at DESC, created_at DESC", (pid,)) or []
+    return rows2[0] if rows2 else None
+
+
+def _seq_bp_hint(pid, ep):
+    try:
+        bp = db.get_setting("hub_blueprint_" + pid, {}) or {}
+        items = bp.get("items") if isinstance(bp.get("items"), list) else []
+        for it in items:
+            if not isinstance(it, dict):
+                continue
+            m = re.search(r"第\s*(\d+)\s*集", str(it.get("title") or ""))
+            if m and int(m.group(1)) == ep:
+                return (it.get("outline") or "", it.get("hook") or "")
+        if 1 <= ep <= len(items) and isinstance(items[ep - 1], dict):
+            it = items[ep - 1]
+            return (it.get("outline") or "", it.get("hook") or "")
+    except Exception:
+        pass
+    return ("", "")
+
+
+@router.get("/api/projects/{pid}/sequel/status")
+def get_project_sequel_status(pid: str, book_id: str = ""):
+    if not db.one("SELECT id FROM projects WHERE id=?", (pid,)):
+        raise HTTPException(404, "项目不存在")
+    sc_rows = db.query("SELECT id, title, content, created_at FROM scripts WHERE project_id=? ORDER BY created_at, rowid", (pid,)) or []
+    ep_scripts = {}
+    for idx, r in enumerate(sc_rows):
+        ep = _seq_ep_of_title(r.get("title")) or (idx + 1)
+        if ep not in ep_scripts:
+            ep_scripts[ep] = r
+    script_eps = sorted(ep_scripts.keys())
+    script_written = sum(1 for r in ep_scripts.values() if len((r.get("content") or "").strip()) > 0)
+
+    candidates = db.query("SELECT id, title FROM novel_books WHERE (link_spid=? OR drama_pid=?) AND COALESCE(trashed,0)=0 ORDER BY updated_at DESC", (pid, pid)) or []
+    b = _seq_find_book_for_project(pid, book_id)
+    all_books = db.query("SELECT id, title, link_spid, drama_pid FROM novel_books WHERE COALESCE(trashed,0)=0 ORDER BY updated_at DESC LIMIT 100", ()) or []
+    all_books_out = [{"id": x["id"], "title": x["title"], "linked_pid": x.get("link_spid") or x.get("drama_pid") or ""} for x in all_books]
+
+    book_out = None
+    novel_ch_count, novel_w_count, novel_max_w_num = 0, 0, 0
+    to_make_scripts, to_make_chapters, detail_rows = [], [], []
+    novel_map = {}
+    if b:
+        link_spid_ok = bool((b.get("link_spid") or "").strip() == pid)
+        book_out = {"id": b["id"], "title": b.get("title") or "未命名小说", "mode": b.get("mode") or "novel", "link_spid_ok": link_spid_ok}
+        chs = db.query("SELECT num, title, LENGTH(COALESCE(content,'')) AS chars FROM novel_chapters WHERE book_id=? ORDER BY num", (b["id"],)) or []
+        novel_ch_count = len(chs)
+        novel_map = {int(c["num"]): int(c.get("chars") or 0) for c in chs}
+        novel_written_nums = sorted(n for n, chc in novel_map.items() if chc > 0)
+        novel_w_count = len(novel_written_nums)
+        novel_max_w_num = max(novel_written_nums) if novel_written_nums else 0
+        # 剧本存在该集（非空或目录已建）但小说无正文的集号（按 link-sync 一致规则：剧本目录有的集号小说未写正文即需补小说）
+        to_make_chapters = sorted(n for n in script_eps if novel_map.get(n, 0) <= 0)
+        # 待写剧本：小说已写正文但项目 scripts 里完全没有该集号
+        to_make_scripts = sorted(n for n in novel_written_nums if n not in ep_scripts)
+        max_ep = max(script_eps + list(novel_map.keys()) + [0])
+        for ep in range(max(1, max_ep - 29), max_ep + 1):
+            detail_rows.append({"ep": ep, "script_chars": len((ep_scripts.get(ep, {}).get("content") or "").strip()), "novel_chars": novel_map.get(ep, 0)})
+
+    plan_sum = _seq_plan_summary(pid)
+    return {
+        "linked": bool(b),
+        "linked_project_name": (db.one("SELECT name FROM projects WHERE id=?", (pid,)) or {}).get("name") or "",
+        "candidates": [{"id": c["id"], "title": c["title"]} for c in candidates],
+        "all_books": all_books_out,
+        "book": book_out,
+        "script_count": len(script_eps),
+        "script_written_count": script_written,
+        "script_max_ep": max(script_eps) if script_eps else 0,
+        "novel_chapter_count": novel_ch_count,
+        "novel_written_count": novel_w_count,
+        "novel_max_written_num": novel_max_w_num,
+        "to_make_scripts": to_make_scripts,
+        "to_make_chapters": to_make_chapters,
+        "detail_rows": detail_rows,
+        "plan_guide": {"summary": plan_sum[:220]},
+    }
+
+
+@router.post("/api/projects/{pid}/sequel/write-one")
+async def sequel_write_one(pid: str, req: Request):
+    body = await req.json()
+    target = str(body.get("target") or "script").strip()
+    if target not in ("script", "novel"):
+        raise HTTPException(400, "target 必须是 script 或 novel")
+    hint = str(body.get("hint") or "").strip()[:600]
+    bid = str(body.get("book_id") or "").strip()
+    b = _seq_find_book_for_project(pid, bid)
+    proj_name = (db.one("SELECT name FROM projects WHERE id=?", (pid,)) or {}).get("name") or "未命名短剧"
+
+    provider, model = _seq_model()
+    if not provider or not model:
+        raise HTTPException(400, "尚未配置可用的写作/对话模型接口，请到「服务与接口」配置写作或默认接口后再续写")
+
+    plan_sum = _seq_plan_summary(pid)
+    bp_out, bp_hook = "", ""
+
+    if target == "script":
+        sc_rows = db.query("SELECT id, title, content, created_at FROM scripts WHERE project_id=? ORDER BY created_at, rowid", (pid,)) or []
+        ep_scripts = {}
+        max_created = 0
+        for idx, r in enumerate(sc_rows):
+            ep = _seq_ep_of_title(r.get("title")) or (idx + 1)
+            if ep not in ep_scripts:
+                ep_scripts[ep] = r
+            max_created = max(max_created, int(r.get("created_at") or 0))
+        ep = max(ep_scripts.keys()) + 1 if ep_scripts else 1
+        while ep in ep_scripts:
+            ep += 1
+        prev_r = ep_scripts.get(ep - 1)
+        prev_txt = (prev_r.get("content") or "").strip()[-3000:] if prev_r else ""
+        bp_out, bp_hook = _seq_bp_hint(pid, ep)
+
+        sysp = (
+            "你是资深短剧编剧，擅长写高节奏、强冲突、适合拍摄的短剧剧本。严格遵守以下格式：\n"
+            f"第一行写：第{ep}集" + " 本集小标题（四字左右，精炼抓人）\n"
+            "正文按场次组织，每场以「场景N｜地点｜日/夜」开头，随后写动作画面描写（每行以「△ 」开头）与人物对白（格式「角色名（情绪/动作）：台词」）。\n"
+            "要求：承接上一集剧情自然推进，不重复已有剧情；严格遵循创作方案方向与文风；节奏紧凑、冲突密集、台词口语化有张力；结尾必须留一个强悬念钩子；总长度约 700~1500 字。"
+            "只输出剧本正文，不要写任何解释、前言或 Markdown 代码块围栏。"
+        )
+        user_msg = f"短剧项目：《{proj_name}》\n即将创作：第 {ep} 集\n"
+        if plan_sum:
+            user_msg += f"\n【创作方案方向】\n{plan_sum}\n"
+        if b and (b.get("outline") or b.get("synopsis")):
+            user_msg += f"\n【故事大纲与简介】\n{(b.get('outline') or '')[:1500]}\n{(b.get('synopsis') or '')[:600]}\n"
+        if bp_out:
+            user_msg += f"\n【本集蓝图大纲参考】\n剧情梗概：{bp_out}\n结尾钩子：{bp_hook}\n"
+        if prev_txt:
+            user_msg += f"\n【上一集剧本正文（末尾部分，紧接其后往下写）】\n{prev_txt}\n"
+        if hint:
+            user_msg += f"\n【用户本次指定方向】\n{hint}\n"
+
+        txt = (await llm.chat_once(provider, model, [{"role": "system", "content": sysp}, {"role": "user", "content": user_msg}], temperature=0.75, max_tokens=5000) or "").strip()
+        txt = re.sub(r"^```(?:markdown|md|text)?\s*", "", txt, flags=re.I)
+        txt = re.sub(r"\s*```$", "", txt).strip()
+        if not txt:
+            raise HTTPException(500, "模型未返回剧本正文，请重试")
+
+        first_line = txt.split("\n", 1)[0].strip()
+        m_sub = re.match(r"^第\s*\d+\s*[集话章]\s*[·\-—:：]?\s*(.*)$", first_line)
+        sub = (m_sub.group(1).strip() if m_sub else "").strip("《》 ")
+        if not sub:
+            sub = re.sub(r"\s+", "", hint)[:10] or ""
+        title = f"第{ep}集" + (f" {sub}" if sub else "")
+        new_sid = db.uid()
+        t_now = int(db.now())
+        db.execute("INSERT INTO scripts(id, project_id, title, content, created_at, updated_at) VALUES(?,?,?,?,?,?)",
+                   (new_sid, pid, title, txt, max_created + 2, t_now))
+        try:
+            kb_sync.sync_script(new_sid)
+        except Exception:
+            pass
+        # 回写蓝图 script_id（若对应条目尚未落稿）
+        try:
+            bpk = "hub_blueprint_" + pid
+            bp = db.get_setting(bpk, {}) or {}
+            items = bp.get("items") if isinstance(bp.get("items"), list) else []
+            if len(items) >= ep and isinstance(items[ep - 1], dict) and not items[ep - 1].get("script_id"):
+                items[ep - 1]["script_id"] = new_sid
+                bp["items"] = items
+                db.set_setting(bpk, bp)
+        except Exception:
+            pass
+        return {"ok": True, "target": "script", "ep_num": ep, "script_id": new_sid, "title": title, "chars": len(txt), "content": txt}
+
+    else:
+        # target == novel：需要一本小说
+        if not b:
+            raise HTTPException(400, "当前项目未关联小说，无法续写小说；请先关联一本小说")
+        bid = b["id"]
+        chs = db.query("SELECT id, num, title, content FROM novel_chapters WHERE book_id=? ORDER BY num, created_at, rowid", (bid,)) or []
+        ch_map = {int(c["num"]): c for c in chs}
+        max_num = max(list(ch_map.keys()) + [0])
+        target_num = None
+        for n in range(1, max_num + 1):
+            if len((ch_map.get(n, {}).get("content") or "").strip()) == 0:
+                target_num = n
+                break
+        if target_num is None:
+            target_num = max_num + 1
+        prev_txt = (ch_map.get(target_num - 1, {}).get("content") or "").strip()[-3500:]
+        bp_out, bp_hook = _seq_bp_hint(pid, target_num)
+
+        sysp = (
+            "你是资深网文作家，擅长写画面感强、节奏紧凑、悬念迭起的短剧向网文小说。写作要求：\n"
+            "用纯小说叙事语言展开场景、动作、心理与对话，严禁出现场次号、△ 动作符号、剧本角色冒号台词格式或 Markdown 标题；"
+            f"本章对应故事第 {target_num} 集进度，承接上一章结尾自然往下写，严格遵循原有人设、世界观与文风，篇幅约 1200~2000 字，结尾留悬念；"
+            "只输出该章小说正文，不要写标题行、不要任何解释说明。"
+        )
+        user_msg = f"小说：《{b.get('title') or ''}》\n即将创作第 {target_num} 章。\n"
+        for label, key, lim in [("文风要求", "style", 500), ("人设设定", "characters", 1200), ("故事大纲", "outline", 1800), ("作品简介", "synopsis", 500)]:
+            val = (b.get(key) or "").strip()
+            if val:
+                user_msg += f"\n【{label}】\n{val[:lim]}\n"
+        if plan_sum:
+            user_msg += f"\n【项目创作方案方向】\n{plan_sum}\n"
+        if bp_out:
+            user_msg += f"\n【本集剧情大纲参考】\n{bp_out}\n结尾钩子参考：{bp_hook}\n"
+        if prev_txt:
+            user_msg += f"\n【上一章正文末尾（紧接其后续写，不要重复）】\n{prev_txt}\n"
+        if hint:
+            user_msg += f"\n【用户本次指定方向】\n{hint}\n"
+
+        prose = (await llm.chat_once(provider, model, [{"role": "system", "content": sysp}, {"role": "user", "content": user_msg}], temperature=0.8, max_tokens=5200) or "").strip()
+        prose = re.sub(r"^```(?:markdown|md|text)?\s*", "", prose, flags=re.I)
+        prose = re.sub(r"\s*```$", "", prose).strip()
+        if not prose:
+            raise HTTPException(500, "模型未返回小说正文，请重试")
+
+        title = f"第{target_num}集" + (f" {hint[:10]}" if hint else "")
+        old_row = ch_map.get(target_num)
+        t_now = int(db.now())
+        if old_row:
+            cid = old_row["id"]
+            db.execute("UPDATE novel_chapters SET title=?, content=?, updated_at=? WHERE id=?", (title, prose, t_now, cid))
+        else:
+            cid = db.uid()
+            db.execute("INSERT INTO novel_chapters(id,book_id,num,title,content,summary,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)",
+                       (cid, bid, target_num, title, prose, "", t_now, t_now))
+        try:
+            from .novel_system import sync_novel_mds
+            sync_novel_mds(bid)
+        except Exception:
+            pass
+        return {"ok": True, "target": "novel", "ep_num": target_num, "chapter_id": cid, "title": title, "chars": len(prose), "content": prose}

@@ -1832,10 +1832,20 @@ async def sync_script_from_chapter(bid: str, req: Request):
     if ep in ep_scripts and not body.get("overwrite"):
         return {"ok": True, "ep_num": ep, "skipped": True, "chars": len(ep_scripts[ep].get("content") or "")}
     pp = db.get_setting("purposes", {}) or {}
-    ag = pp.get("agent") or {}
-    provider, model = llm.resolve_agent_llm(ag.get("provider_id"), ag.get("model"))
+    wr = pp.get("writing") or {}
+    provider, model = llm.resolve_llm(wr.get("provider_id"), wr.get("model"))
     if not provider or not model:
-        raise HTTPException(400, "尚未设置可用的 AGENT 模式通用接口，请先到「服务与接口」配置后再批量转换")
+        wr = pp.get("writing") or {}
+        provider, model = llm.resolve_llm(wr.get("provider_id"), wr.get("model"))
+        if not provider or not model:
+            ag = pp.get("agent") or {}
+            provider, model = llm.resolve_agent_llm(ag.get("provider_id"), ag.get("model"))
+        if not provider or not model:
+            provider, model = llm.resolve_llm()
+    if not provider or not model:
+        provider, model = llm.resolve_llm()
+    if not provider or not model:
+        raise HTTPException(400, "尚未设置可用的写作或 AGENT 模型接口，请先到「服务与接口」配置后再转换")
     sub_title = re.sub(r"^第\s*\d+\s*[集话回章]\s*", "", ch.get("title") or "").strip(" ·・-—:：")
     sysp = (
         "你是资深短剧编剧，擅长把小说章节改编成可直接拍摄的高节奏竖屏短剧剧本。格式要求：\n"
