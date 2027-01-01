@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { get, post, patch, del } from '../api.js'
 import { uiPrompt, uiConfirm, toast } from '../ui.js'
 import { RefNovelButton } from '../components/NovelConvertWidgets.jsx'
+import SmartMenu from '../components/SmartMenu.jsx'
 
 const ACCEPT = '.md,.txt,.rst,.html,.htm,.json,.yaml,.yml,.csv,.tsv,.xls,.xlsx,.xlsm,.pdf,.doc,.wps,.docx,.pptx'
 const fmtSize = (n) => {
@@ -59,6 +60,8 @@ export default function Knowledge() {
   const [view, setView] = useState('card')
   const [menuId, setMenuId] = useState('')
   const [docMenuId, setDocMenuId] = useState('')
+  const [kbMenuAnchor, setKbMenuAnchor] = useState(null)
+  const openKbMenu = (e, id, isDoc) => { const val = isDoc ? docMenuId : menuId; if (val === id) { setMenuId(''); setDocMenuId(''); setKbMenuAnchor(null) } else { setKbMenuAnchor(e.currentTarget.getBoundingClientRect()); if (isDoc) { setDocMenuId(id); setMenuId('') } else { setMenuId(id); setDocMenuId('') } } }
   const [drawer, setDrawer] = useState(null)     // {id,name,content,mode} | 新建: {mode:'create',name,ext,content,fmtOpen}
   const [newOpen, setNewOpen] = useState(false)
   const [preview, setPreview] = useState(null)   // {id,name,content}
@@ -407,7 +410,7 @@ export default function Knowledge() {
                   <div className="kb-base-top">
                     <span className="kb-base-ic"><IcStack /></span>
                     <span className="kb-base-name" title={b.name}>{b.name}</span>
-                    <button className={'kb-more' + (menuId === b.id ? ' on' : '')} onClick={e => { e.stopPropagation(); setMenuId(menuId === b.id ? '' : b.id) }}>⋯</button>
+                    <button className={'kb-more' + (menuId === b.id ? ' on' : '')} onClick={e => { e.stopPropagation(); openKbMenu(e, b.id, false) }}>⋯</button>
                   </div>
                   <div className="kb-base-desc">{b.description || '暂无描述'}</div>
                   <div className="kb-base-meta">
@@ -415,8 +418,7 @@ export default function Knowledge() {
                     <span>{b.docs || 0} 个文档</span>
                     {b.project_id ? <span className="kb-base-badge kb-badge-proj">项目联动</span> : null}
                   </div>
-                  {menuId === b.id && (
-                    <div className="kb-kmenu" onClick={e => e.stopPropagation()}>
+                  {menuId === b.id && <SmartMenu anchor={kbMenuAnchor} className="kb-kmenu" onClose={() => { setMenuId(''); setDocMenuId('') }}> e.stopPropagation()}>
                       {b.project_id
                         ? <button disabled style={{ opacity: 0.45, cursor: 'not-allowed' }} title="已关联剧本项目，不可重命名">重命名（已锁定）</button>
                         : <button onClick={() => renameKb(b)}>重命名</button>}
@@ -429,8 +431,7 @@ export default function Knowledge() {
                         <button onClick={() => openLinkKb(b)}>关联项目…</button>
                       )}
                       <button className="danger" onClick={() => removeKb(b)}>删除</button>
-                    </div>
-                  )}
+                    </SmartMenu>}
                 </div>
               ))}
               {!bases.length && <div className="kb-empty-side">还没有项目库<br />点击上方「创建项目库」开始</div>}
@@ -485,13 +486,11 @@ export default function Knowledge() {
                       <div className="kb-item-name" title={f.name}>{f.name}</div>
                       <div className="kb-item-sub">文件夹</div>
                     </div>
-                    <button className={'kb-more kb-card-more' + (docMenuId === f.id ? ' on' : '')} title="更多操作" onClick={e => { e.stopPropagation(); setDocMenuId(docMenuId === f.id ? '' : f.id) }}>⋯</button>
-                    {docMenuId === f.id && (
-                      <div className="kb-kmenu kb-card-menu" onClick={e => e.stopPropagation()}>
+                    <button className={'kb-more kb-card-more' + (docMenuId === f.id ? ' on' : '')} title="更多操作" onClick={e => { e.stopPropagation(); openKbMenu(e, f.id, true) }}>⋯</button>
+                    {docMenuId === f.id && <SmartMenu anchor={kbMenuAnchor} className="kb-kmenu kb-card-menu" onClose={() => { setMenuId(''); setDocMenuId('') }}> e.stopPropagation()}>
                         <button onClick={() => { setDocMenuId(''); renameFolder(f) }}>重命名</button>
                         <button className="danger" onClick={() => { setDocMenuId(''); removeFolder(f) }}>删除</button>
-                      </div>
-                    )}
+                      </SmartMenu>}
                   </div>
                 ))}
                 {docs.map(d => (
@@ -509,9 +508,8 @@ export default function Knowledge() {
                         <span className="kb-time">{fmtTime(d.updated_at || d.created_at)}</span>
                       </div>
                     </div>
-                    <button className={'kb-more kb-card-more' + (docMenuId === d.id ? ' on' : '')} title="更多操作" onClick={e => { e.stopPropagation(); setDocMenuId(docMenuId === d.id ? '' : d.id) }}>⋯</button>
-                    {docMenuId === d.id && (
-                      <div className="kb-kmenu kb-card-menu" onClick={e => e.stopPropagation()}>
+                    <button className={'kb-more kb-card-more' + (docMenuId === d.id ? ' on' : '')} title="更多操作" onClick={e => { e.stopPropagation(); openKbMenu(e, d.id, true) }}>⋯</button>
+                    {docMenuId === d.id && <SmartMenu anchor={kbMenuAnchor} className="kb-kmenu kb-card-menu" onClose={() => { setMenuId(''); setDocMenuId('') }}> e.stopPropagation()}>
                         <button onClick={() => { setDocMenuId(''); openDoc(d, 'preview') }}>预览</button>
                         <button onClick={() => { setDocMenuId(''); downloadDoc(d) }}>下载</button>
                         {isLockedDoc(d) ? (
@@ -522,8 +520,7 @@ export default function Knowledge() {
                           <button onClick={() => { setDocMenuId(''); reindexDoc(d) }}>重新索引</button>
                           <button className="danger" onClick={() => { setDocMenuId(''); removeDoc(d) }}>删除</button>
                         </>)}
-                      </div>
-                    )}
+                      </SmartMenu>}
                   </div>
                 ))}
               </div>

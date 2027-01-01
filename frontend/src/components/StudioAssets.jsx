@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { get, post, patch, del } from '../api.js'
 import { toast, uiConfirm } from '../ui.js'
 import AssetLightbox from './AssetLightbox.jsx'
+import SmartMenu from './SmartMenu.jsx'
 
 /* 短剧工作室 · 制作素材（项目资产）：按当前集提取资产清单（LLM 素材清单分析）/ 优化提示词 / 生成资产图 */
 const CATS = [['all', '全部'], ['CHR', '人物'], ['SCN', '场景'], ['PRP', '道具'], ['VFX', '视觉特效'], ['AUD', '音色素材'], ['OTHER', '其他']]
@@ -69,6 +70,7 @@ export default function StudioAssets({ pid, cur, shots, assets, reload, setTab }
   const seenRef = useRef(new Set())
   const [busy, setBusy] = useState('')
   const [menuId, setMenuId] = useState('')
+  const [menuAnchor, setMenuAnchor] = useState(null)
   const [edit, setEdit] = useState(null)
   const [edName, setEdName] = useState('')
   const [edPrompt, setEdPrompt] = useState('')
@@ -548,10 +550,10 @@ export default function StudioAssets({ pid, cur, shots, assets, reload, setTab }
                           <div className="sta-aud-foot-r1">
                             {ready ? <button className="sta-fbtn gen" onClick={() => togglePlayVoice(a)}>{playingId === a.id ? '⏸ 暂停' : '▶ 试听'}</button>
                               : <button className="sta-fbtn gen" onClick={() => openVoiceGen(a)} title="生成音色：用云端接口或本机配音工作流合成试听声音">✦ 生成音色</button>}
-                            <button className="sta-fbtn more" onClick={() => setMenuId(menuId === a.id ? '' : a.id)}>更多</button>
+                            <button className="sta-fbtn more" onClick={(e) => { if (menuId === a.id) { setMenuId(''); setMenuAnchor(null) } else { setMenuAnchor(e.currentTarget.getBoundingClientRect()); setMenuId(a.id) } }}>更多</button>
                           </div>
                           <button className="sta-fbtn sta-aud-up" disabled={busy === 'vaudup:' + a.id} onClick={() => pickVoiceUpload(a)} title="上传本地 MP3/WAV 等音色音频绑定到这张卡">{busy === 'vaudup:' + a.id ? '上传中…' : (ready ? '⇪ 替换音色音频' : '⇪ 上传音色音频')}</button>
-                          {menuId === a.id && <div className="sta-menu sta-aud-menu">{moreItems}</div>}
+                          {menuId === a.id && <SmartMenu anchor={menuAnchor} className="sta-menu sta-aud-menu" onClose={() => setMenuId('')}>{moreItems}</SmartMenu>}
                         </div>
                       ) : GEN_KINDS.includes(c) ? (
                         <div className="sta-aud-foot">
@@ -560,9 +562,9 @@ export default function StudioAssets({ pid, cur, shots, assets, reload, setTab }
                               {st === 'generating' ? '生成中…' : (ready ? '重生成' : '生成')}
                             </button>
                             {isChr ? <button className={'sta-fbtn sta-mid-voice' + (voiceName ? ' has-voice' : '')} onClick={() => setVoiceFor(a)} title={voiceName ? `当前音色：${voiceName}（点击更换或清除）` : '为角色选择音色素材'}>{voiceName ? `♪ ${voiceLabel}` : '♪ 选音色'}</button> : null}
-                            <button className="sta-fbtn more" onClick={() => setMenuId(menuId === a.id ? '' : a.id)}>更多</button>
+                            <button className="sta-fbtn more" onClick={(e) => { if (menuId === a.id) { setMenuId(''); setMenuAnchor(null) } else { setMenuAnchor(e.currentTarget.getBoundingClientRect()); setMenuId(a.id) } }}>更多</button>
                           </div>
-                          {menuId === a.id && <div className="sta-menu sta-aud-menu">{moreItems}</div>}
+                          {menuId === a.id && <SmartMenu anchor={menuAnchor} className="sta-menu sta-aud-menu" onClose={() => setMenuId('')}>{moreItems}</SmartMenu>}
                         </div>
                       ) : (
                         <span className="sta-fbtn-static">其它素材</span>
