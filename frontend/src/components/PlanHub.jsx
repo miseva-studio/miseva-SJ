@@ -11,7 +11,7 @@ import '../recipeFive.css'
 /* 创作方案 · 结构化方案页：七节结构化方案（项目默认 / 本集覆盖）+ 版本历史 + 写法 SKILL + 注入预览。 */
 const enc = encodeURIComponent
 const TABS = [['wizard', '向导'], ['sections', '结构化方案'], ['skills', '写法 SKILL'], ['versions', '版本历史']]
-const STRUCT_KEYS = ['workType', 'aspect', 'aspects', 'language', 'region', 'videoModel', 'promptModel', 'format', 'aesthetic', 'styleNote', 'visualBrief', 'promptBrief', 'episodeGuide', 'action', 'seam', 'promptStyle', 'promptNote', 'output', 'expertMap', 'recipe', 'seasonCount', 'episodesPerSeason', 'epWordMin', 'epWordMax']
+const STRUCT_KEYS = ['workType', 'aspect', 'aspects', 'language', 'region', 'videoModel', 'promptModel', 'format', 'aesthetic', 'styleNote', 'visualBrief', 'promptBrief', 'episodeGuide', 'action', 'seam', 'promptStyle', 'promptNote', 'output', 'expertMap', 'recipe', 'seasonCount', 'episodesPerSeason', 'epWordMin', 'epWordMax', 'novelWordMin', 'novelWordMax']
 const EP_KEYS = ['workType', 'aspect', 'aspects', 'language', 'region', 'videoModel', 'promptModel', 'format', 'aesthetic', 'styleNote', 'visualBrief', 'promptBrief', 'episodeGuide', 'action', 'seam', 'promptStyle', 'promptNote', 'output', 'expertMap', 'recipe']
 const RECIPE_DIMS = [
   ['camera', '运镜', '镜头运动与景别'],
@@ -47,7 +47,7 @@ const EXPERT_ROLE_ROWS = [
 const RES_OPTIONS = [['', '未设（跟随导演台）'], ['480p', '480p（约 0.4 百万像素）'], ['720p', '720p（约 0.9 百万像素）'], ['1080p', '1080p（约 2 百万像素）']]
 const SEED_MODES = [['', '未设'], ['固定', '固定'], ['随机', '随机']]
 const SEASON_PRESETS = [[1, 40], [1, 60], [1, 80], [1, 100], [2, 40], [2, 60], [3, 40], [3, 60]]
-const EMPTY_DRAFT = { workType: '', seasonCount: 1, episodesPerSeason: 40, epWordMin: 0, epWordMax: 0, aspect: '9:16', aspects: ['9:16'], language: 'inherit', region: '', videoModel: '', promptModel: '', format: 'ref2va', aesthetic: 'free', styleNote: '', visualBrief: '', promptBrief: '', episodeGuide: '', action: 'none', seam: 'auto', promptStyle: 'auto', promptNote: '', output: {}, expertMap: {}, recipe: { routing: 'auto', dims: {} } }
+const EMPTY_DRAFT = { workType: '', seasonCount: 1, episodesPerSeason: 40, epWordMin: 0, epWordMax: 0, novelWordMin: 0, novelWordMax: 0, aspect: '9:16', aspects: ['9:16'], language: 'inherit', region: '', videoModel: '', promptModel: '', format: 'ref2va', aesthetic: 'free', styleNote: '', visualBrief: '', promptBrief: '', episodeGuide: '', action: 'none', seam: 'auto', promptStyle: 'auto', promptNote: '', output: {}, expertMap: {}, recipe: { routing: 'auto', dims: {} } }
 
 const pick = (obj, keys) => {
   const out = {}
@@ -70,6 +70,17 @@ export default function PlanHub(props) {
   const setScope = (sc) => { setInnerScope(sc); if (props.onScopeChange) props.onScopeChange(sc) }
   const [eff, setEff] = useState(null)
   const [draft, setDraft] = useState(EMPTY_DRAFT)
+  const [novelBook, setNovelBook] = useState(null)
+  useEffect(() => {
+    let alive = true
+    if (!pid) { setNovelBook(null); return undefined }
+    get('/api/novel/books').then(r => {
+      if (!alive) return
+      const arr = Array.isArray(r) ? r : ((r && (r.items || r.books)) || [])
+      setNovelBook(arr.find(b => b && (b.link_spid === pid || b.drama_pid === pid)) || null)
+    }).catch(() => { if (alive) setNovelBook(null) })
+    return () => { alive = false }
+  }, [pid])
   const [loaded, setLoaded] = useState(false)
   const [saving, setSaving] = useState('')
   const [savedAt, setSavedAt] = useState(0)
@@ -342,6 +353,33 @@ export default function PlanHub(props) {
               </span>
               <span style={{ fontSize: 11.5, opacity: .62 }}>留空该端不限 · AGENT 续写与剧本创作严格按此字数区间执行</span>
             </div>
+            {novelBook && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 12, opacity: .75 }}>小说每章字数</span>
+                <input type="number" className="pst-input" style={{ width: 86 }} min={0} max={100000} placeholder="下限(不限)"
+                  value={draft.novelWordMin || ''}
+                  onChange={e => {
+                    const raw = e.target.value
+                    apply({ novelWordMin: raw === '' ? 0 : Math.max(0, Math.min(100000, parseInt(raw, 10) || 0)) })
+                  }} />
+                <span style={{ fontSize: 12, opacity: .75 }}>～</span>
+                <input type="number" className="pst-input" style={{ width: 86 }} min={0} max={100000} placeholder="上限(不限)"
+                  value={draft.novelWordMax || ''}
+                  onChange={e => {
+                    const raw = e.target.value
+                    apply({ novelWordMax: raw === '' ? 0 : Math.max(0, Math.min(100000, parseInt(raw, 10) || 0)) })
+                  }} />
+                <span style={{ fontSize: 12, opacity: .75 }}>字</span>
+                <span className="pst-chips" style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap' }}>
+                  {[[1500, 2000], [2000, 3000], [2500, 3500], [3000, 4000]].map(([lo, hi]) => {
+                    const on = Number(draft.novelWordMin || 0) === lo && Number(draft.novelWordMax || 0) === hi
+                    return <button key={lo} type="button" className={'pst-chipbtn' + (on ? ' on' : '')} style={{ padding: '3px 9px', fontSize: 11.5 }}
+                      onClick={() => apply({ novelWordMin: lo, novelWordMax: hi })}>{lo}~{hi}</button>
+                  })}
+                </span>
+                <span style={{ fontSize: 11.5, opacity: .62 }}>已关联《{novelBook.title || novelBook.name || '未命名'}》 · 小说续写与剧本扩写为小说严格按此字数执行</span>
+              </div>
+            )}
           </div>
           <div className="pst-grid2">
             <div className="pst-row">

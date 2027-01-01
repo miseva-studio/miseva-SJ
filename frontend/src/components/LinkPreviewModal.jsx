@@ -4,7 +4,7 @@ import React, { useState } from 'react'
    - 短剧工作室：传 scopeLabel（只显示当前集），确认/批量操作只影响当前集
    - 项目系统：传 episodes + confirmedScripts，可按集查看与逐集确认；「全部」时保持全项目语义 */
 export default function LinkPreviewModal(P) {
-  const { segments, linkMap, linkConfirmed, linkBusy, linkTip, onClose, onConfirm, onCycle, onAuto, onSetAll, onRefresh, onParseAssets, inline, scopeLabel, episodes, confirmedScripts } = P
+  const { segments, linkMap, draftLinkMap, linkConfirmed, linkBusy, linkTip, onClose, onConfirm, onCycle, onAuto, onSetAll, onRefresh, onParseAssets, inline, scopeLabel, episodes, confirmedScripts } = P
   const [linkFilter, setLinkFilter] = useState('all')
   const [epSel, setEpSel] = useState('')
   const hasEps = Array.isArray(episodes) && episodes.length > 0
@@ -41,9 +41,13 @@ export default function LinkPreviewModal(P) {
 
   /* 当前范围的确认状态：按集看 confirmedScripts，工作室 / 全项目看 linkConfirmed */
   const done = ep ? !!(confirmedScripts && confirmedScripts[ep]) : !!linkConfirmed
-  const confirmLabel = done
-    ? ('✓ ' + (scopeLabel ? scope : (ep ? scope : '全项目')) + '已确认')
-    : (isEp ? ('确认' + scope + '衔接') : (hasEps ? '确认全项目衔接' : '确认衔接'))
+  const confirmLabel = isEp ? ('确认' + scope + '衔接') : (hasEps ? '确认全项目衔接' : '确认衔接')
+  const VALID_LINKS = ['硬切', '文字承接', '空镜', '尾帧承接']
+  const nonFirstSeq = seq.filter(s => !s._first)
+  /* 必须当前范围所有非首段都选了有效衔接方式（不含待处理）才出现确认按钮 */
+  const allPicked = nonFirstSeq.length > 0 && nonFirstSeq.every(s => VALID_LINKS.includes(linkMap[s.id]))
+  const hasDraftInScope = nonFirstSeq.some(s => draftLinkMap && draftLinkMap[s.id] !== undefined)
+  const showPulseConfirm = allPicked && (!done || hasDraftInScope)
 
   return (
     <div className={inline ? 'psys-link-inline' : 'psys-link-mask'} onClick={inline ? undefined : onClose}>
@@ -51,7 +55,6 @@ export default function LinkPreviewModal(P) {
         <div className="psys-link-top">
           <div className="psys-link-title">
             <b>镜头衔接预览</b>
-            <button className={'psys-link-confirm' + (done ? ' ok' : '')} onClick={() => onConfirm(ep || undefined)}>{confirmLabel}</button>
             <span className="psys-link-tip">{linkBusy === 'auto' ? '' : (linkTip && linkTip.includes('失败') ? linkTip : '')}</span>
           </div>
           {!inline && <button className="psys-link-close" onClick={onClose}>关闭</button>}
@@ -84,6 +87,17 @@ export default function LinkPreviewModal(P) {
             ))}
           </div>
           <div className="psys-link-btns">
+            {allPicked && (
+              <button
+                type="button"
+                className={'psys-confirm-link-btn' + (showPulseConfirm ? ' pulse' : ' ok')}
+                onClick={() => onConfirm(ep || undefined)}
+                disabled={linkBusy === 'confirm'}
+                title={showPulseConfirm ? '本集各段衔接方式已全部选齐，点击确认并保存生效' : '本集衔接方案已确认；重新判定或修改后需再次点击确认才会生效'}
+              >
+                {showPulseConfirm ? (linkBusy === 'confirm' ? '正在确认…' : confirmLabel) : ('✓ ' + scope + '已确认')}
+              </button>
+            )}
             <button className={'psys-auto-btn' + (linkBusy === 'auto' ? ' busy' : '')} onClick={() => onAuto(ep || undefined)} disabled={linkBusy === 'auto'} title="调用写作模型判定镜头衔接，未配置时回退规则">{linkBusy === 'auto' ? '大模型判定中…' : '智能重新判定'}</button>
             <button onClick={() => onSetAll('硬切', ep || undefined)}>一键全部硬切</button>
             <button onClick={() => onSetAll('文字承接', ep || undefined)}>一键全部文字承接</button>
@@ -94,7 +108,7 @@ export default function LinkPreviewModal(P) {
           {scope} {seq.length} 段 · 衔接 {linked} · 硬切 {counts['硬切']} · 文字承接 {counts['文字承接']} · 空镜 {counts['空镜']} · 尾帧承接 {counts['尾帧承接']} · 待处理 {counts['待处理']}
         </div>
         <div className="psys-link-hintrow">
-          <span>{isEp ? ('批量修改和确认只影响' + scope + '，不会改动其它集的确认。') : (hasEps ? '点击单段只影响所在集的确认；批量操作与确认作用于全部集。' : '批量修改和确认会影响全部集，含跨集衔接。')}</span>
+          <span>{(isEp ? ('批量修改和确认只影响' + scope + '，不会改动其它集的确认。') : (hasEps ? '点击单段只影响所在集的确认；批量操作与确认作用于全部集。' : '批量修改和确认会影响全部集，含跨集衔接。')) + ' 判定与修改先作预览草稿，点「确认衔接」后才正式生效；未确认前刷新或切换页面会自动恢复上次已确认方案。'}</span>
           {firstPending && <span className="psys-link-hl">先出第 {firstPending.idx} 段：{firstPending.title || '未命名'}</span>}
           <span>后面 {Math.max(0, linked - (firstPending ? 1 : 0))} 段可先出片，出片后核对文字衔接。</span>
           <button className="psys-link-next" onClick={onParseAssets}>下一步：去素材页</button>

@@ -8,6 +8,7 @@ export const LINK_TYPES = ['硬切', '文字承接', '空镜', '尾帧承接', '
 export default function useProjectTransitions({ pid, mode, segments, shots, loadShots }) {
   const [linkOpen, setLinkOpen] = useState(false)
   const [linkMap, setLinkMap] = useState({})
+  const [draftLinks, setDraftLinks] = useState({})
   const [linkConfirmed, setLinkConfirmed] = useState(false)
   const [confirmedScripts, setConfirmedScripts] = useState({})
   const [linkBusy, setLinkBusy] = useState('')
@@ -25,6 +26,7 @@ export default function useProjectTransitions({ pid, mode, segments, shots, load
     const forPid = pid
     const sid = scriptId || ''
     setLinkMap(next)
+    setDraftLinks({})
     if (confirmed !== undefined) {
       if (sid) setConfirmedScripts(m => ({ ...m, [sid]: !!confirmed }))
       else setLinkConfirmed(!!confirmed)
@@ -45,14 +47,15 @@ export default function useProjectTransitions({ pid, mode, segments, shots, load
       const r = await get(`/api/projects/${forPid}/transitions`)
       if (pidRef.current !== forPid) return
       applyState(r)
+      setDraftLinks({})
       loadShots()
     } catch (e) { if (pidRef.current === forPid) setLinkTip('加载失败：' + (e.message || e)) }
     finally { if (pidRef.current === forPid) setLinkBusy('') }
   }
   const cycleLink = (id, scriptId) => {
-    const cur = linkMap[id] || '待处理'
+    const cur = (draftLinks[id] !== undefined ? draftLinks[id] : linkMap[id]) || '待处理'
     const next = LINK_TYPES[(LINK_TYPES.indexOf(cur) + 1) % LINK_TYPES.length]
-    saveLinks({ ...linkMap, [id]: next }, false, scriptId)
+    setDraftLinks(m => ({ ...m, [id]: next }))
   }
   const autoLinks = async (scriptId) => {
     const forPid = pid
@@ -63,8 +66,8 @@ export default function useProjectTransitions({ pid, mode, segments, shots, load
       if (sid) body.script_id = sid
       const r = await post(`/api/projects/${forPid}/transitions/auto`, body)
       if (pidRef.current !== forPid) return
-      applyState(r)
-      setLinkTip((r.mode === 'llm' ? '大模型已判定' : '规则判定') + (r.note ? '：' + r.note : ''))
+      if (r && r.draft_links) setDraftLinks(m => ({ ...m, ...r.draft_links }))
+      setLinkTip((r.mode === 'llm' ? '大模型已判定（预览草稿，确认后生效）' : '规则判定（预览草稿，确认后生效）') + (r.note ? '：' + r.note : ''))
     } catch (e) { if (pidRef.current === forPid) setLinkTip('判定失败：' + (e.message || e)) }
     finally { if (pidRef.current === forPid) setLinkBusy('') }
   }
@@ -83,18 +86,30 @@ export default function useProjectTransitions({ pid, mode, segments, shots, load
       byScript[k].sort((a, b) => (a.idx || 0) - (b.idx || 0))
       byScript[k].forEach((s, i) => { if (i > 0) m[s.id] = type })
     }
-    saveLinks(m, false, sid)
-    setLinkTip(sid ? ('已把本集设为「' + type + '」（首段除外）') : ('已全部设为「' + type + '」（首段除外）'))
+    setDraftLinks(prev => ({ ...prev, ...Object.fromEntries(Object.keys(m).filter(k => m[k] === type && !(k in linkMap && linkMap[k] === type) || m[k] === type).map(k => [k, m[k]])) }))
+    setLinkTip(sid ? ('已把本集预览设为「' + type + '」（首段除外，确认后生效）') : ('已把全部预览设为「' + type + '」（首段除外，确认后生效）'))
   }
-  const confirmLinks = (scriptId) => {
+  const confirmLinks = async (scriptId) => {
     const sid = scriptId || ''
-    saveLinks({ ...linkMap }, true, sid)
-    setLinkTip(sid ? '已确认本集衔接' : '已确认全项目衔接')
+    const forPid = pid
+    const merged = { ...linkMap, ...draftLinks }
+    setLinkBusy('confirm')
+    try {
+      const body = { links: merged, confirmed: true }
+      if (sid) body.script_id = sid
+      const r = await post(`/api/projects/${forPid}/transitions`, body)
+      if (pidRef.current !== forPid) return
+      if (r && r.confirmed_scripts) applyState(r)
+      else setLinkMap(merged)
+      setDraftLinks({})
+      setLinkTip(sid ? '已确认本集衔接' : '已确认全项目衔接')
+    } catch (e) { if (pidRef.current === forPid) setLinkTip('确认保存失败：' + (e.message || e)) }
+    finally { if (pidRef.current === forPid) setLinkBusy('') }
   }
-  const closeLinks = () => setLinkOpen(false)
+  const closeLinks = () => { setLinkOpen(false); setDraftLinks({}) }
 
   useEffect(() => {
-    setLinkMap({}); setConfirmedScripts({}); setLinkConfirmed(false); setLinkBusy(''); setLinkTip(''); setLinkOpen(false)
+    setLinkMap({}); setDraftLinks({}); setConfirmedScripts({}); setLinkConfirmed(false); setLinkBusy(''); setLinkTip(''); setLinkOpen(false)
   }, [pid])
   useEffect(() => {
     if (pid && mode === 'segments') {
@@ -103,5 +118,5 @@ export default function useProjectTransitions({ pid, mode, segments, shots, load
     }
   }, [pid, mode, segments.length])
 
-  return { linkOpen, linkMap, linkConfirmed, confirmedScripts, linkBusy, linkTip, openLinks, closeLinks, cycleLink, autoLinks, setAllLinks, confirmLinks }
+  return { linkOpen, linkMap: { ...linkMap, ...draftLinks }, draftLinks, linkConfirmed, confirmedScripts, linkBusy, linkTip, openLinks, closeLinks, cycleLink, autoLinks, setAllLinks, confirmLinks }
 }

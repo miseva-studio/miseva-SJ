@@ -719,9 +719,19 @@ def get_transitions(pid: str):
 async def save_transitions(pid: str, req: Request):
     b = await req.json()
     d = _trans_load(pid)
-    if "links" in b:
-        d["links"] = b.get("links") or {}
     sid = str(b.get("script_id") or "").strip()
+    if "links" in b:
+        incoming = b.get("links") or {}
+        if sid:
+            # 只合并指定集范围内的衔接，避免把其它集未确认的草稿写进正式方案
+            scope_ids = set(_trans_all_segments(pid).get(sid) or [])
+            merged_links = dict(d.get("links") or {})
+            for k, v in incoming.items():
+                if k in scope_ids:
+                    merged_links[k] = v
+            d["links"] = merged_links
+        else:
+            d["links"] = incoming
     if "confirmed" in b:
         _trans_set_confirm(pid, d, sid, bool(b.get("confirmed")))
     if "auto" in b:
@@ -873,22 +883,13 @@ async def auto_transitions(pid: str, req: Request):
     _chk_cancel(_tid_tr)
     valid_ids = {r["id"] for r in rows}
     d = _trans_load(pid)
-    if b.get("script_id"):
-        merged = {k: v for k, v in (d.get("links") or {}).items() if k not in valid_ids}
-        merged.update({k: v for k, v in links.items() if k in valid_ids})
-        links = merged
-    else:
-        links = {k: v for k, v in links.items() if k in valid_ids}
-    d["links"] = links
-    cs = d.setdefault("confirmed_by_script", {})
-    if b.get("script_id"):
-        # 只清除本集确认（按集独立确认）
-        cs.pop(str(b.get("script_id")), None)
-    else:
-        cs.clear()
+    # 草稿判定：只把本次判定结果作为 draft_links 返回给前端预览，绝不覆盖正式已保存 links、绝不清除已确认状态
+    draft_only = {k: v for k, v in links.items() if k in valid_ids}
     d["auto"] = True
     d["mode"] = mode_used
     pub = _trans_persist(pid, d)
+    pub["draft_links"] = draft_only
+    pub["draft_script_id"] = str(b.get("script_id") or "")
     if _tid_tr:
         if mode_used == "llm":
             _llm_done(_tid_tr, {"count": len(links), "mode": mode_used, "note": note})

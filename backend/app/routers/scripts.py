@@ -990,7 +990,9 @@ async def sequel_write_one(pid: str, req: Request):
         raise HTTPException(400, "尚未配置可用的写作/对话模型接口，请到「服务与接口」配置写作或默认接口后再续写")
 
     plan_sum = _seq_plan_summary(pid)
-    wl = plan_store.word_limit(plan_store.effective(pid, "") or {})
+    _eff_plan = plan_store.effective(pid, "") or {}
+    wl = plan_store.word_limit(_eff_plan)
+    nwl = plan_store.novel_word_limit(_eff_plan)
     bp_out, bp_hook = "", ""
 
     if target == "script":
@@ -1085,7 +1087,8 @@ async def sequel_write_one(pid: str, req: Request):
         sysp = (
             "你是资深网文作家，擅长写画面感强、节奏紧凑、悬念迭起的短剧向网文小说。写作要求：\n"
             "用纯小说叙事语言展开场景、动作、心理与对话，严禁出现场次号、△ 动作符号、剧本角色冒号台词格式或 Markdown 标题；"
-            f"本章对应故事第 {target_num} 集进度，承接上一章结尾自然往下写，严格遵循原有人设、世界观与文风，篇幅约 1200~2000 字，结尾留悬念；"
+            f"本章对应故事第 {target_num} 集进度，承接上一章结尾自然往下写，严格遵循原有人设、世界观与文风，结尾留悬念；"
+            + (nwl["text"] if nwl["text"] else "篇幅建议 1200～2000 字，内容饱满充实。") + "\n"
             "只输出该章小说正文，不要写标题行、不要任何解释说明。"
         )
         user_msg = f"小说：《{b.get('title') or ''}》\n即将创作第 {target_num} 章。\n"
@@ -1102,7 +1105,8 @@ async def sequel_write_one(pid: str, req: Request):
         if hint:
             user_msg += f"\n【用户本次指定方向】\n{hint}\n"
 
-        prose = (await llm.chat_once(provider, model, [{"role": "system", "content": sysp}, {"role": "user", "content": user_msg}], temperature=0.8, max_tokens=5200) or "").strip()
+        _mt_nv = min(24000, max(5200, int(max(nwl["min"], nwl["max"]) * 2.6) + 1800)) if (nwl["min"] or nwl["max"]) else 5200
+        prose = (await llm.chat_once(provider, model, [{"role": "system", "content": sysp}, {"role": "user", "content": user_msg}], temperature=0.8, max_tokens=_mt_nv) or "").strip()
         prose = re.sub(r"^```(?:markdown|md|text)?\s*", "", prose, flags=re.I)
         prose = re.sub(r"\s*```$", "", prose).strip()
         if not prose:

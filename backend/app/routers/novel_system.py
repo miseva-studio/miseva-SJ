@@ -1884,16 +1884,20 @@ async def sync_chapter_from_script(bid: str, req: Request):
     prose = ""
     provider, model = llm.resolve_purpose_llm("script")
     if provider and model:
+        from .. import plan_store as _ps_nv
+        _nwl = _ps_nv.novel_word_limit(_ps_nv.effective(spid, "") or {})
+        _nv_mt = min(24000, max(5000, int(max(_nwl["min"], _nwl["max"]) * 2.6) + 1800)) if (_nwl["min"] or _nwl["max"]) else 5000
         sysp = (
             "你是资深网文作家，请把用户提供的短剧剧本第N集改编整理为对应的小说章节正文。"
             "要求：以小说叙事语言展开场景、动作与心理描写，保留剧本的核心剧情、人物关系与对白，不虚构重大新情节；"
-            "不要输出场次号、△ 动作符号或剧本格式标记；只输出该章小说正文，不要写标题行，不要解释。"
+            + (_nwl["text"] + "\n" if _nwl["text"] else "")
+            + "不要输出场次号、△ 动作符号或剧本格式标记；只输出该章小说正文，不要写标题行，不要解释。"
         )
         try:
             raw = await llm.chat_once(provider, model, [
                 {"role": "system", "content": sysp},
                 {"role": "user", "content": f"【第{ep}集剧本】\n{sr['content'][:18000]}"},
-            ], temperature=0.6, max_tokens=5000)
+            ], temperature=0.6, max_tokens=_nv_mt)
             prose = (raw or "").strip()
         except Exception:
             prose = ""

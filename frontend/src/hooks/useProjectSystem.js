@@ -57,7 +57,7 @@ export default function useProjectSystem({ pid, project, settings, now, query })
   } = useProjectData({ pid, mode })
   const { outline, setOutline, outlineBusy, outlineTip, queueOutlineSave, saveOutline } = useProjectOutline({ pid, mode, say })
   const {
-    linkOpen, linkMap, linkConfirmed, confirmedScripts, linkBusy, linkTip, openLinks, closeLinks, cycleLink, autoLinks, setAllLinks, confirmLinks,
+    linkOpen, linkMap, draftLinks, linkConfirmed, confirmedScripts, linkBusy, linkTip, openLinks, closeLinks, cycleLink, autoLinks, setAllLinks, confirmLinks,
   } = useProjectTransitions({ pid, mode, segments, shots, loadShots })
   const chat = useProjectChat({ pid, settings, assets, catOf, kindLabel })
 
@@ -375,7 +375,7 @@ export default function useProjectSystem({ pid, project, settings, now, query })
     importPreview, setImportPreview, importBusy, confirmImportSplit,
     mode, setMode, msg, onScrollBar, busy, uploading, upRef, onUploadScript,
     outlineTip, outlineBusy, saveOutline, outlineP,
-    linkOpen, linkMap, linkConfirmed, confirmedScripts, linkBusy, linkTip, openLinks, closeLinks, cycleLink, autoLinks, setAllLinks, confirmLinks,
+    linkOpen, linkMap, draftLinks, linkConfirmed, confirmedScripts, linkBusy, linkTip, openLinks, closeLinks, cycleLink, autoLinks, setAllLinks, confirmLinks,
     scripts, loading, shots, assets, history, sbScript, setSbScript, segments, activeScript, contentMap, setContentMap,
     activeContent, contentLoading, fetchContent, loadScripts, loadShots, loadSegments, loadAssets, loadHistory,
     assetMap, epLabel, parseAssets, genShot, restoreHist, histOpen, setHistOpen,

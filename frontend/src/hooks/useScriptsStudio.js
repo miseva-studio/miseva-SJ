@@ -41,6 +41,7 @@ export default function useScriptsStudio({ pid, now, query, settings }) {
   const [assets, setAssets] = useState([])
   const [segments, setSegments] = useState([])
   const [linkMap, setLinkMap] = useState({})
+  const [draftLinkMap, setDraftLinkMap] = useState({})
   const [linkConfirmedByScript, setLinkConfirmedByScript] = useState({})
   const [linkBusy, setLinkBusy] = useState('')
   const [linkTip, setLinkTip] = useState('')
@@ -597,22 +598,17 @@ export default function useScriptsStudio({ pid, now, query, settings }) {
     } catch (e) { toast('恢复失败：' + (e.message || e)) }
   }
 
-  /* ---------- 镜头衔接（按集独立确认，操作只影响当前集） ---------- */
-  const saveLinks = async (next, confirmed) => {
-    setLinkMap(next)
-    const sidNow = (curRef.current && curRef.current.id) || (cur && cur.id) || ''
-    if (!sidNow) return
-    const forPid = pid
-    const cf = confirmed !== undefined ? confirmed : linkConfirmed
-    if (confirmed !== undefined) setLinkConfirmedByScript(m => ({ ...m, [sidNow]: !!confirmed }))
-    try { await post(`/api/projects/${forPid}/transitions`, { links: next, confirmed: cf, script_id: sidNow }) }
-    catch (e) { if (pidRef.current === forPid) setLinkTip('保存失败：' + (e.message || e)) }
-  }
+  /* ---------- 镜头衔接（草稿预览与已确认正式方案分离：判定/改选只改草稿，确认才落库） ---------- */
+  const curIdStr = (cur && cur.id) || ''
+  useEffect(() => { setDraftLinkMap({}) }, [curIdStr, pid])
+  useEffect(() => { if (tab !== 'links') setDraftLinkMap({}) }, [tab])
+
   const cycleLink = (id) => {
-    const curT = linkMap[id] || '待处理'
+    const curT = (draftLinkMap[id] !== undefined ? draftLinkMap[id] : linkMap[id]) || '待处理'
     const types = ['硬切', '文字承接', '空镜', '尾帧承接', '待处理']
     const next = types[(types.indexOf(curT) + 1) % types.length]
-    saveLinks({ ...linkMap, [id]: next }, false)
+    setDraftLinkMap(m => ({ ...m, [id]: next }))
+    if (linkConfirmed) setLinkTip('已修改预览草稿（尚未确认；点「确认衔接」后生效，刷新或离开页签恢复原方案）')
   }
   const autoLinks = async () => {
     const sidNow = (curRef.current && curRef.current.id) || (cur && cur.id) || ''
@@ -621,28 +617,52 @@ export default function useScriptsStudio({ pid, now, query, settings }) {
     try {
       const r = await post(`/api/projects/${forPid}/transitions/auto`, { mode: 'llm', ...(sidNow ? { script_id: sidNow } : {}) })
       if (pidRef.current === forPid) {
-        setLinkMap(r.links || {})
-        setLinkConfirmedByScript(prev => ({ ...prev, ...((r && r.confirmed_scripts) || {}), ...(sidNow ? { [sidNow]: false } : {}) }))
-        setLinkTip((r.mode === 'llm' ? '大模型已判定' : '规则判定') + (r.note ? '：' + r.note : ''))
+        if (r && r.draft_links) setDraftLinkMap(m => ({ ...m, ...r.draft_links }))
+        setLinkTip(((r.mode === 'llm' ? '大模型已判定（预览草稿）' : '规则判定（预览草稿）')) + (r.note ? '：' + r.note : '') + ' · 确认后才正式生效，刷新或切页恢复原方案')
       }
     } catch (e) { if (pidRef.current === forPid) setLinkTip('判定失败：' + (e.message || e)) }
     setLinkBusy('')
   }
   const setAllLinks = (type) => {
     const sidNow = (curRef.current && curRef.current.id) || (cur && cur.id) || ''
-    const m = { ...linkMap }
+    const patchMap = {}
     const mine = (segments || []).filter(s => s.script_id === sidNow).sort((a, b) => (a.idx || 0) - (b.idx || 0))
-    for (let i = 1; i < mine.length; i++) m[mine[i].id] = type
-    saveLinks(m, false); setLinkTip('已把本集设为「' + type + '」（首段除外）')
+    for (let i = 1; i < mine.length; i++) patchMap[mine[i].id] = type
+    setDraftLinkMap(m => ({ ...m, ...patchMap }))
+    setLinkTip('已把本集预览设为「' + type + '」（首段除外，点「确认衔接」后生效）')
   }
-  const confirmLinks = () => { saveLinks({ ...linkMap }, true); setLinkTip('已确认本集衔接') }
+  const confirmLinks = async () => {
+    const sidNow = (curRef.current && curRef.current.id) || (cur && cur.id) || ''
+    if (!sidNow) return
+    const forPid = pid
+    const mine = (segments || []).filter(s => s.script_id === sidNow)
+    const segIds = new Set(mine.map(s => s.id))
+    const combined = { ...linkMap, ...draftLinkMap }
+    setLinkBusy('confirm')
+    try {
+      const r = await post(`/api/projects/${forPid}/transitions`, { links: combined, confirmed: true, script_id: sidNow })
+      if (pidRef.current !== forPid) return
+      if (r && r.links) setLinkMap(r.links)
+      else setLinkMap(m => ({ ...m, ...draftLinkMap }))
+      if (r && r.confirmed_scripts) setLinkConfirmedByScript(r.confirmed_scripts)
+      else setLinkConfirmedByScript(m => ({ ...m, [sidNow]: true }))
+      setDraftLinkMap(m => {
+        const n = { ...m }
+        for (const k of Object.keys(n)) if (segIds.has(k)) delete n[k]
+        return n
+      })
+      setLinkTip('已确认本集衔接并保存生效')
+    } catch (e) { if (pidRef.current === forPid) setLinkTip('确认保存失败：' + (e.message || e)) }
+    finally { if (pidRef.current === forPid) setLinkBusy('') }
+  }
   const refreshLinks = async () => {
     const forPid = pid
     try {
       const [sg, tr] = await Promise.all([get(`/api/projects/${forPid}/segments`), get(`/api/projects/${forPid}/transitions`)])
       if (pidRef.current !== forPid) return
       setSegments(Array.isArray(sg) ? sg : []); setLinkMap((tr && tr.links) || {}); setLinkConfirmedByScript((tr && tr.confirmed_scripts) || {})
-      setLinkTip('已刷新')
+      setDraftLinkMap({})
+      setLinkTip('已恢复为上次已确认的衔接方案')
     } catch (e) { if (pidRef.current === forPid) setLinkTip('刷新失败：' + (e.message || e)) }
   }
 
@@ -664,7 +684,7 @@ export default function useScriptsStudio({ pid, now, query, settings }) {
     resplitAsk, setResplitAsk, fileRef, menuRef, open, save, create, askRemove, doRemove, doResplit, mergeDuplicates,
     onPickFile, toStoryboard, toCanvas, applyDoctor, myShots, allShots: shots, doneShots, chars, hasCanvas, exportShots, flowSteps, loadProjectData, load, importPreview, setImportPreview, importBusy, confirmImportSplit,
     kbInfo, loadKbInfo, askResplit, needContent,
-    segments, linkMap, linkConfirmed, linkConfirmedByScript, linkBusy, linkTip, cycleLink, autoLinks, setAllLinks, confirmLinks, refreshLinks, seamDone,
+    segments, linkMap: { ...linkMap, ...draftLinkMap }, savedLinkMap: linkMap, draftLinkMap, linkConfirmed, linkConfirmedByScript, linkBusy, linkTip, cycleLink, autoLinks, setAllLinks, confirmLinks, refreshLinks, seamDone,
     scriptHistOpen, setScriptHistOpen, scriptHistList, scriptHistBusy, openScriptHistory, restoreScriptHistory,
   }
 }

@@ -765,7 +765,7 @@ function DeliverBoard({ myShots, assets, pad2, exportShots, setTab, cur, reload,
 
 export default function ScriptsTabContent(P) {
   const { askRemove, allShots, assets, busy, chars, content, cur, doneShots, exportShots, fileRef, flowSteps, hasCanvas, loadProjectData, msg, myShots, pad2, pid, plan, save, setContent, setMsg, setTab, setTitle, tab, title, toCanvas, toCvBusy, toStoryboard, uploading, list, open, create, createNext, askResplit, resplitting, needContent, project, now,
-    segments, linkMap, linkConfirmed, linkConfirmedByScript, linkBusy, linkTip, cycleLink, autoLinks, setAllLinks, confirmLinks, refreshLinks, openScriptHistory, planScope, setPlanScope, ovScope, setOvScope } = P
+    segments, linkMap, draftLinkMap, linkConfirmed, linkConfirmedByScript, linkBusy, linkTip, cycleLink, autoLinks, setAllLinks, confirmLinks, refreshLinks, openScriptHistory, planScope, setPlanScope, ovScope, setOvScope } = P
 
   const [shotsOpen, setShotsOpen] = useState(false)
   useEffect(() => { setShotsOpen(false) }, [cur && cur.id])
@@ -930,6 +930,7 @@ export default function ScriptsTabContent(P) {
             segments={curSegments}
             scopeLabel={'第' + epNo + '集'}
             linkMap={linkMap || {}}
+            draftLinkMap={draftLinkMap || {}}
             linkConfirmed={!!linkConfirmed}
             linkBusy={linkBusy || ''}
             linkTip={linkTip || ''}
