@@ -249,27 +249,18 @@ export default function Knowledge() {
     await patch('/api/kb/folders/' + encodeURIComponent(f.id), { name }); loadItems(activeId, folderId)
   }
   const removeFolder = async (f) => { openDelItem('folder', f) }
-  const openDelItem = async (type, row) => {
+  const openDelItem = (type, row) => {
     setDelItem({ type, id: row.id, name: row.name, inputName: '', scope: 'single', busy: false, info: null })
-    try {
-      const info = await get(`/api/kb/item-delete-info?type=${type}&id=${encodeURIComponent(row.id)}`)
-      setDelItem(cur => (cur && cur.id === row.id ? { ...cur, info } : cur))
-    } catch (e) {}
   }
   const confirmDelItem = async () => {
     if (!delItem || delItem.busy || delItem.inputName.trim() !== (delItem.name || '').trim()) return
     const { type, id, name, inputName, scope, info } = delItem
     setDelItem({ ...delItem, busy: true })
     try {
-      const r = await del(`/api/kb/${type === 'folder' ? 'folders' : 'docs'}/${encodeURIComponent(id)}?confirm_name=${encodeURIComponent(inputName.trim())}&scope=${scope}`)
+      await del(`/api/kb/${type === 'folder' ? 'folders' : 'docs'}/${encodeURIComponent(id)}?confirm_name=${encodeURIComponent(inputName.trim())}&scope=single`)
       setDelItem(null)
-      if (r.scope === 'all' || info?.scope_all_done) {
-        await loadBases(''); await loadItems(activeId || (bases[0] && bases[0].id) || '', '')
-        toast('已整个删除关联的小说、剧本、分镜、素材及专属项目库')
-      } else {
-        await loadItems(activeId, folderId); await loadBases(activeId)
-        toast(scope === 'single' && info?.has_novel && info?.has_script ? '已单方面删除（仅删除所选内容，其余完整保留）' : '已彻底删除')
-      }
+      await loadItems(activeId, folderId); await loadBases(activeId)
+      toast('已删除（仅删除所选本身，其它内容完整保留）')
     } catch (e) {
       setDelItem(d => (d ? { ...d, busy: false } : null))
       toast('删除失败：' + (e.message || e))
@@ -627,30 +618,18 @@ export default function Knowledge() {
           <div className="delproj-modal" onClick={e => e.stopPropagation()} style={{ width: 520, maxWidth: '94vw' }}>
             <div className="delproj-title">永久删除{delItem.type === 'folder' ? '文件夹' : '文档'}</div>
             <div className="delproj-desc">
-              {delItem.info?.has_novel && delItem.info?.has_script ? (
-                <>这本小说（《{delItem.info.book_title}》）在项目库里<strong>同时存在小说和剧本</strong>。为防止误删，请选择删除范围：</>
+              {delItem.type === 'folder' ? (
+                <>即将永久删除文件夹「<b>{delItem.name}</b>」。仅删除该文件夹及其中<strong>未关联</strong>的文档，不影响小说系统、剧本工作室或项目库其它内容；若内含已关联文件，系统会自动拦截保护，不会删除。</>
               ) : (
-                <>即将彻底删除{delItem.type === 'folder' ? '文件夹' : '文档'}「<b>{delItem.name}</b>」{delItem.type === 'folder' ? '（其中全部文档与历史版本一并删除）' : ''}，不可恢复。</>
+                <>即将永久删除文件「<b>{delItem.name}</b>」。仅删除这<strong>一个文件本身</strong>，不影响项目库里的其它文档，也不会删除小说、剧本或任何生成素材，不可恢复。</>
               )}
             </div>
-            {delItem.info?.has_novel && delItem.info?.has_script && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, margin: '12px 0 14px' }}>
-                <label style={{ display: 'flex', gap: 10, padding: '10px 12px', border: `1px solid ${delItem.scope === 'single' ? '#8b6cff' : 'rgba(140,150,180,.3)'}`, borderRadius: 10, cursor: 'pointer', background: delItem.scope === 'single' ? 'rgba(139,108,255,.12)' : 'transparent' }}>
-                  <input type="radio" checked={delItem.scope === 'single'} onChange={() => setDelItem({ ...delItem, scope: 'single' })} style={{ marginTop: 3 }} />
-                  <div><b style={{ fontSize: 13 }}>单方面删除（只删当前所选，保留另一边）</b><div style={{ fontSize: 12, opacity: .78, marginTop: 3 }}>仅删除「{delItem.name}」本身，其它小说、剧本、分镜内容完整保留。</div></div>
-                </label>
-                <label style={{ display: 'flex', gap: 10, padding: '10px 12px', border: `1px solid ${delItem.scope === 'all' ? '#ef5a6f' : 'rgba(140,150,180,.3)'}`, borderRadius: 10, cursor: 'pointer', background: delItem.scope === 'all' ? 'rgba(239,90,111,.12)' : 'transparent' }}>
-                  <input type="radio" checked={delItem.scope === 'all'} onChange={() => setDelItem({ ...delItem, scope: 'all' })} style={{ marginTop: 3 }} />
-                  <div><b style={{ fontSize: 13, color: '#ff8b98' }}>整个删除（小说 + 剧本 + 分镜 + 素材 + 专属项目库全删）</b><div style={{ fontSize: 12, opacity: .78, marginTop: 3 }}>把《{delItem.info.book_title}》在小说系统、项目库和外部承载项目里的全部内容与生成素材一起彻底清除。</div></div>
-                </label>
-              </div>
-            )}
             <div style={{ fontSize: 12.5, marginBottom: 7, opacity: .85 }}>请输入完整名称「<b>{delItem.name}</b>」以确认删除：</div>
             <input className="delproj-input" autoFocus value={delItem.inputName} onChange={e => setDelItem({ ...delItem, inputName: e.target.value })} placeholder={delItem.name}
               onKeyDown={e => { if (e.key === 'Enter' && delItem.inputName.trim() === (delItem.name || '').trim()) confirmDelItem() }} />
             <div className="delproj-actions">
               <button className="btn small" disabled={delItem.busy} onClick={() => setDelItem(null)}>取消</button>
-              <button className="delproj-danger" disabled={delItem.busy || delItem.inputName.trim() !== (delItem.name || '').trim()} onClick={confirmDelItem}>{delItem.busy ? '正在删除…' : (delItem.scope === 'all' ? '确认整个删除' : '确认删除')}</button>
+              <button className="delproj-danger" disabled={delItem.busy || delItem.inputName.trim() !== (delItem.name || '').trim()} onClick={confirmDelItem}>{delItem.busy ? '正在删除…' : '确认删除'}</button>
             </div>
           </div>
         </div>

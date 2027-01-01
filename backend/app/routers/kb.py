@@ -334,12 +334,7 @@ def delete_folder(fid: str, confirm_name: str = "", scope: str = "single"):
         raise HTTPException(404, "文件夹不存在")
     if (confirm_name or "").strip() != (row.get("name") or "").strip():
         raise HTTPException(400, "请输入完整文件夹名称以确认删除")
-    if scope == "all":
-        nb = db.one("SELECT id FROM novel_books WHERE kb_id=?", (row.get("kb_id") or "",))
-        if nb:
-            from .novel_system import _purge_book_hard
-            _purge_book_hard(nb["id"])
-            return {"ok": True, "scope": "all"}
+    # 项目库内删除文件夹永远只删当前文件夹本身，绝不触发小说/剧本/素材/项目库整本级联删除
     lname = _kb_folder_has_locked_docs(fid)
     if lname:
         raise HTTPException(403, f"文件夹内包含已关联文件「{lname}」，关联文件只可预览不可删除，文件夹不可连带删除")
@@ -453,7 +448,8 @@ def kb_item_delete_info(type: str = "doc", id: str = ""):
             has_script = (db.one("SELECT COUNT(*) AS c FROM kb_docs WHERE kb_id=? AND folder_id=?", (kid, f_script["id"])) or {}).get("c", 0) > 0
         if not has_script and (nb.get("drama_pid") or ""):
             has_script = (db.one("SELECT COUNT(*) AS c FROM scripts WHERE project_id=? AND LENGTH(TRIM(content))>0", (nb["drama_pid"],)) or {}).get("c", 0) > 0
-    return {"name": name, "type": type, "is_novel_lib": bool(nb), "has_novel": has_novel, "has_script": has_script, "book_title": (nb.get("title") or "") if nb else ""}
+    # 项目库内删除文件/文件夹只作用于自身，不使用「单方面删除 / 整个删除」二选一弹窗（该范围选择仅在小说系统删整本书等场景使用）
+    return {"name": name, "type": type, "is_novel_lib": bool(nb), "has_novel": False, "has_script": False, "book_title": (nb.get("title") or "") if nb else ""}
 
 
 @router.delete("/api/kb/docs/{did}")
@@ -465,12 +461,7 @@ def delete_doc(did: str, confirm_name: str = "", scope: str = "single"):
         raise HTTPException(403, "该文件已关联剧本/小说/故事档案等来源，只可预览，不可删除")
     if (confirm_name or "").strip() != (doc.get("name") or "").strip():
         raise HTTPException(400, "请输入完整文档名称以确认删除")
-    if scope == "all":
-        nb = db.one("SELECT id FROM novel_books WHERE kb_id=? AND COALESCE(trashed,0)=0", (doc.get("kb_id") or "",))
-        if nb:
-            from .novel_system import _purge_book_hard
-            _purge_book_hard(nb["id"])
-            return {"ok": True, "scope": "all"}
+    # 项目库内删除单个文件永远只删当前文件本身，绝不因同名或所在库触发小说/剧本/素材/项目库整本删除
     try:
         db.execute("DELETE FROM kb_doc_versions WHERE doc_id=?", (did,))
     except Exception:
