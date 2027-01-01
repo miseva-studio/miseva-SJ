@@ -383,7 +383,7 @@ async def _fetch_cdn_urls_for_version(version, expect_sha):
         data = _CDN_MAP_CACHE["data"]
     else:
         headers = {"Accept": "application/vnd.github.raw", "User-Agent": "Miseva-Updater"}
-        for u in (_CDN_MAP_URL, "https://gh-proxy.com/https://raw.githubusercontent.com/miseva-studio/miseva-SJ/main/update-cdn.json"):
+        for u in (_UPDATE_CDN_MAP_URL, "https://gh-proxy.com/https://raw.githubusercontent.com/miseva-studio/miseva-SJ/main/update-cdn.json"):
             try:
                 async with httpx.AsyncClient(timeout=10, follow_redirects=True) as cl:
                     r = await cl.get(u, headers=headers)
