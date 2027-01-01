@@ -620,3 +620,158 @@ async def generate_asset_image(pid: str, aid: str, req: Request):
     row = db.one("SELECT * FROM assets WHERE id=?", (aid,))
     assets_lib.enrich_asset(row)
     return {"ok": True, "task_id": tid, "asset": row}
+
+
+# ---------------- 音色素材：云端 TTS 生成音色并绑定 / 解除绑定声音 ----------------
+def _bind_voice_path(aid, rel, model_label=""):
+    a = db.one("SELECT * FROM assets WHERE id=?", (aid,))
+    if not a:
+        raise HTTPException(404, "资产不存在")
+    meta = db.jload(a.get("meta"), {}) or {}
+    if meta.get("locked"):
+        raise HTTPException(400, "这张音色卡已锁定，请先在「更多」或资产设置中解除锁定后再更换声音")
+    old_path = str(a.get("path") or "").strip()
+    if old_path and old_path != rel:
+        vers = list(meta.get("versions") or [])
+        vers.insert(0, {"path": old_path, "model": meta.get("model") or "", "at": db.now()})
+        meta["versions"] = vers[:8]
+    try:
+        n = int(str(meta.get("version") or "v1").lstrip("vV")) + 1
+    except Exception:
+        n = 2
+    meta["version"] = "v%d" % n
+    meta["status"] = "ready"
+    meta["generated"] = True
+    meta["error"] = ""
+    meta.pop("cleared_at", None)
+    if model_label:
+        meta["model"] = model_label
+    db.execute("UPDATE assets SET path=?, meta=? WHERE id=?", (rel, json.dumps(meta, ensure_ascii=False), aid))
+    row = db.one("SELECT * FROM assets WHERE id=?", (aid,))
+    assets_lib.enrich_asset(row)
+    try:
+        kb_sync.sync_assets(a.get("project_id") or "")
+    except Exception:
+        pass
+    return row
+
+
+@router.post("/api/assets/{aid}/gen-voice")
+async def gen_voice_for_asset(aid: str, req: Request):
+    """音色素材卡生成声音：优先云端 TTS 接口（engine=cloud），或本机可运行的克隆配音工作流（engine=local，需参考人声）。"""
+    b = await req.json()
+    a = db.one("SELECT * FROM assets WHERE id=?", (aid,))
+    if not a:
+        raise HTTPException(404, "资产不存在")
+    meta = db.jload(a.get("meta"), {}) or {}
+    k = str(a.get("kind") or "").upper()
+    if k not in ("AUD", "SND", "AUDIO", "VOICE", "VOICEOVER") and not str(a.get("path") or "").lower().endswith((".mp3", ".wav", ".m4a", ".flac", ".ogg")):
+        raise HTTPException(400, "只有「音色素材」卡片支持一键生成音色声音")
+
+    from .creator_studio import _load_decrypted_creds, _public_cfg, _tts_to_store
+    engine = str((b or {}).get("engine") or "auto").strip().lower()
+    cloud_ok = bool(_public_cfg().get("tts", {}).get("ready"))
+    text = str((b or {}).get("text") or "").strip()[:300] or "这一段我记下了。不管结果怎样，我都会负责到底。你听，这就是我要的声音。"
+    pid = a.get("project_id") or ""
+
+    use_cloud = (engine == "cloud") or (engine == "auto" and cloud_ok)
+    if use_cloud:
+        if not cloud_ok:
+            raise HTTPException(400, "云端语音合成（TTS）四项尚未配齐（需密钥、接口地址、模型、默认音色）。如本机配音工作流可用，可切换到「本机配音克隆生成」，或直接上传本地音色音频。")
+        import asyncio as _asyncio
+        try:
+            res = await _asyncio.to_thread(_tts_to_store, text, _load_decrypted_creds("tts"), None)
+        except HTTPException:
+            raise
+        except Exception as e:
+            raise HTTPException(400, "云端语音合成失败：" + str(e)[:300])
+        rel = str(res.get("url") or "")
+        if rel.startswith("/media/"):
+            rel = rel[len("/media/"):]
+        if not rel:
+            raise HTTPException(500, "语音合成未返回有效音频地址")
+        try:
+            db.execute("DELETE FROM assets WHERE path=? AND id<>?", (rel, aid))
+        except Exception:
+            pass
+        row = _bind_voice_path(aid, rel, model_label="云端TTS")
+        meta2 = row.get("meta") or {}
+        meta2["voice_dur"] = res.get("duration") or 0
+        db.execute("UPDATE assets SET meta=? WHERE id=?", (json.dumps(meta2, ensure_ascii=False), aid))
+        row["meta"] = meta2
+        return row
+
+    # 本机克隆配音工作流路径
+    from .post import _tts_wf_items
+    wfs = [w for w in (await _tts_wf_items()) if w.get("runnable")]
+    if not wfs:
+        raise HTTPException(400, "本机没有可运行的配音工作流（缺节点或模型），且云端 TTS 未配齐。你可以直接点「上传」绑定本地音色样本音频，或到「服务与接口」检查配音配置。")
+    wid = str((b or {}).get("workflow_id") or "").strip()
+    wf = next((w for w in wfs if w["id"] == wid), None) or next((w for w in wfs if w["id"] == "idxtts-clone"), wfs[0])
+    wid = wf["id"]
+
+    ref_url = str((b or {}).get("ref_url") or "").strip()
+    if not ref_url and str(a.get("path") or "").strip():
+        p0 = str(a.get("path")).strip()
+        ref_url = p0 if p0.startswith("/media/") else ("/media/" + p0.lstrip("/"))
+    if not ref_url.startswith("/media/"):
+        raise HTTPException(400, "本机音色克隆需要一段参考人声（3~15 秒清晰人声）：请先在这张音色卡上传参考音频，或在弹窗里选择一段已有音色音频作为参考。")
+
+    import time as _time
+    tid = create_task(pid, "workflow", {"kind": "voice_asset_gen", "asset_id": aid, "workflow": wid, "prompt": text[:80]})
+    t0 = _time.time()
+    from .. import workflows as _wf_mod
+    await _wf_mod.run_workflow(tid, wid, pid, {"prompt": text, "audios": [ref_url]})
+    t = db.one("SELECT * FROM tasks WHERE id=?", (tid,)) or {}
+    if str(t.get("status") or "") != "done":
+        err = str(t.get("error") or "任务未完成")[:300]
+        raise HTTPException(400, "本机配音工作流生成失败：" + err)
+    try:
+        res = json.loads(t.get("result") or "{}")
+    except Exception:
+        res = {}
+    outs = res.get("assets") or []
+    audio = next((x for x in outs if str(x.get("kind") or "").lower() in ("audio", "aud")), None)
+    if not audio and outs:
+        audio = outs[0]
+    if not audio or not audio.get("id"):
+        raise HTTPException(400, "配音工作流完成但未找到音频产出")
+    ar = db.one("SELECT * FROM assets WHERE id=?", (audio.get("id"),))
+    if not ar or not str(ar.get("path") or "").strip():
+        raise HTTPException(400, "配音产出音频未成功落盘")
+    rel = str(ar.get("path")).lstrip("/")
+    if ar.get("id") != aid:
+        # 清理 run_workflow 自动登记的游离音频资产行，把声音文件归属到当前音色卡
+        try:
+            db.execute("DELETE FROM assets WHERE id=? AND id<>?", (ar["id"], aid))
+        except Exception:
+            pass
+    row = _bind_voice_path(aid, rel, model_label=wid)
+    meta2 = row.get("meta") or {}
+    meta2["voice_engine"] = "local"
+    meta2["voice_workflow"] = wid
+    meta2["elapsed"] = round(_time.time() - t0, 1)
+    db.execute("UPDATE assets SET meta=? WHERE id=?", (json.dumps(meta2, ensure_ascii=False), aid))
+    row["meta"] = meta2
+    return row
+
+
+@router.post("/api/assets/{aid}/unbind-audio")
+async def unbind_voice_audio(aid: str):
+    """解除音色素材卡当前绑定的声音文件（保留卡片、描述与历史版本，不删除物理文件）。"""
+    a = db.one("SELECT * FROM assets WHERE id=?", (aid,))
+    if not a:
+        raise HTTPException(404, "资产不存在")
+    meta = db.jload(a.get("meta"), {}) or {}
+    if meta.get("locked"):
+        raise HTTPException(400, "这张音色卡已锁定，请先解除锁定再操作")
+    meta["status"] = "pending"
+    meta["generated"] = False
+    db.execute("UPDATE assets SET path='', meta=? WHERE id=?", (json.dumps(meta, ensure_ascii=False), aid))
+    try:
+        kb_sync.sync_assets(a.get("project_id") or "")
+    except Exception:
+        pass
+    row = db.one("SELECT * FROM assets WHERE id=?", (aid,))
+    assets_lib.enrich_asset(row)
+    return row

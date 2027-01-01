@@ -6196,3 +6196,34 @@ body.light .upd-src .us-meta{color:#64748b}
 body.light .sk-panel .sk-item:hover { background: #f1f4fa; }
 .sk-panel .sk-item .sk-name { font-size: 13px; font-weight: 600; color: #e6ecf7; display: flex; align-items: center; gap: 6px; }
 body.light .sk-panel .sk-item .sk-name { color: #1c2333; }
+
+
+/* 音色素材卡：试听面板与状态条 */
+.sta-aud-box { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; padding: 10px 12px; cursor: default; background: radial-gradient(circle at 50% 22%, rgba(34, 211, 238, .12), transparent 65%); }
+.sta-aud-play { width: 46px; height: 46px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 17px; color: #dffaff; background: linear-gradient(135deg, rgba(34, 211, 238, .35), rgba(56, 132, 255, .32)); border: 1.5px solid rgba(34, 211, 238, .6); box-shadow: 0 0 18px rgba(34, 211, 238, .2); flex-shrink: 0; }
+.sta-aud-play.playing { border-color: #22d3ee; animation: audPulse 1.3s ease-in-out infinite; }
+@keyframes audPulse { 0%, 100% { box-shadow: 0 0 8px rgba(34, 211, 238, .25); } 50% { box-shadow: 0 0 22px rgba(34, 211, 238, .65); } }
+.sta-aud-mic { width: 46px; height: 46px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #7aa8c9; background: rgba(30, 48, 72, .35); border: 1px dashed rgba(122, 168, 201, .35); flex-shrink: 0; }
+.sta-aud-desc { font-size: 11px; line-height: 1.45; color: #b9cde3; text-align: center; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 100%; }
+.sta-aud-sub { font-size: 10px; color: #6d87a6; }
+.aud-bar { display: flex; align-items: center; gap: 9px; padding: 9px 12px; margin-bottom: 12px; border-radius: 8px; background: rgba(245, 158, 11, .06); border: 1px solid rgba(245, 158, 11, .24); font-size: 12px; color: #d6c7a8; }
+.aud-bar.ok { background: rgba(16, 185, 129, .07); border-color: rgba(16, 185, 129, .28); color: #b8e8d4; }
+.aud-dot { width: 8px; height: 8px; border-radius: 50%; background: #f59e0b; flex-shrink: 0; }
+.aud-dot.ok { background: #22c55e; box-shadow: 0 0 8px rgba(34, 197, 94, .6); }
+.aud-bar-txt { flex: 1; line-height: 1.55; }
+.sta-voice-item { position: relative; }
+.sta-voice-play { position: absolute; right: 9px; top: 8px; font-size: 11px; padding: 2px 8px; border-radius: 6px; background: rgba(34, 211, 238, .14); border: 1px solid rgba(34, 211, 238, .4); color: #8ceefc; cursor: pointer; }
+.sta-voice-play:hover { background: rgba(34, 211, 238, .26); color: #fff; }
+.sta-vdesc-box { background: rgba(11, 12, 18, .6); border: 1px solid #1d2d44; border-radius: 8px; padding: 9px 11px; }
+.sta-vdesc-h { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: #93a9c7; margin-bottom: 5px; }
+.sta-vdesc-c { font-size: 12px; line-height: 1.6; color: #d3e0f0; white-space: pre-wrap; word-break: break-word; }
+.sta-aud-tip { margin-top: 12px; padding: 11px 12px; border-radius: 8px; background: rgba(245, 158, 11, .06); border: 1px solid rgba(245, 158, 11, .24); font-size: 12px; line-height: 1.65; color: #cbd5e1; }
+
+/* 音色卡底部两行布局（防窄卡片按钮溢出重叠） */
+.sta-aud-foot { position: relative; display: flex; flex-direction: column; gap: 5px; width: 100%; }
+.sta-aud-foot-r1 { display: flex; align-items: center; gap: 5px; width: 100%; }
+.sta-aud-foot-r1 .sta-fbtn.gen { flex: 1; min-width: 0; padding: 0 6px; }
+.sta-aud-foot-r1 .sta-fbtn.more { flex-shrink: 0; padding: 0 7px; }
+.sta-fbtn.sta-aud-up { width: 100%; height: 24px; font-size: 11px; padding: 0 6px; border-color: rgba(34, 211, 238, .26); background: rgba(34, 211, 238, .06); color: #9bd9ea; }
+.sta-fbtn.sta-aud-up:hover:not(:disabled) { border-color: #22d3ee; color: #eafcff; }
+.sta-aud-menu { position: absolute; left: 0; right: auto; top: calc(100% + 5px); bottom: auto; width: 186px; max-height: 290px; overflow-y: auto; z-index: 60; background: #101826 !important; box-shadow: 0 10px 28px rgba(0, 0, 0, .5); }
