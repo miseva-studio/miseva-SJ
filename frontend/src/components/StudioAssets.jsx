@@ -552,7 +552,7 @@ export default function StudioAssets({ pid, cur, shots, assets, reload, setTab }
                         <div className="sta-aud-foot">
                           <div className="sta-aud-foot-r1">
                             <button className="sta-fbtn gen" disabled={st === 'generating'} onClick={() => oneGen(a)}>
-                              {st === 'generating' ? '生成中…' : (ready ? '↻ 重新生成' : '✦ 生成')}
+                              {st === 'generating' ? '生成中…' : (ready ? '↻ 重生成' : '✦ 生成')}
                             </button>
                             <button className="sta-fbtn more" onClick={() => setMenuId(menuId === a.id ? '' : a.id)}>更多</button>
                           </div>
