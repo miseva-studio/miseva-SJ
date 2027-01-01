@@ -21,7 +21,7 @@ def list_convs(pid: str, kb_id: str | None = None, limit: int | None = None, cur
     kb = (kb_id or "").strip()
     # 短剧工作室「剧本医生」会话（origin='studio'）不进入 AI 对话列表
     # 隔离规则：挂项目库时严格按 kb_id 过滤；未挂项目库时额外按 project_id 过滤，绝不跨项目混排
-    kb_where = " AND COALESCE(c.origin,'')<>'studio'" if not kb else ""
+    kb_where = " AND COALESCE(c.origin,'') NOT LIKE 'studio%'" if not kb else ""
     pid_where = "" if kb else " AND c.project_id=?"
     base = "SELECT c.*, COALESCE(c.last_at, c.created_at*1000) AS last_active FROM conversations c WHERE COALESCE(c.kb_id,'')=?" + pid_where + kb_where
     order = " ORDER BY COALESCE(pinned,0) DESC, last_active DESC, id DESC"
@@ -649,7 +649,7 @@ def _project_brief(pid):
 _STUDIO_GUIDE = (
     "【短剧工作室 · 剧本医生】\n"
     "1. 你可以自由参考【项目全部剧本】【项目分镜概况】【项目素材】中整个项目的内容（包括其他集的剧情、人物、伏笔、设定与分镜），不要只局限于当前选中集，这样才能把握整体剧情走向、知道这是一部什么样的剧本/分镜，并给创作留有想象空间。\n"
-    "2. 用户点击写回按钮时默认写回【当前参考的这一集】。你的修改与创作默认只针对【当前选中的集】和【当前步骤】：如果用户当前选中的是第1集却要求修改第2集（非整体模式），不要直接给出第2集的改写稿，要提示「请先跳转到第2集再修改」；如果用户在当前步骤要求修改其他步骤的内容，要提示用户先跳转到对应步骤。\n"
+    "2. 边界纪律：在非整体模式下，你的修改与创作严格只针对【当前选中的这一集】和【当前菜单】，绝不直接改写或写回其它集数、其它项目或其它菜单的内容。如果用户在当前菜单提出跨集修改，简短说明当前菜单会话只处理本集，可建议到「概览」整体模式统筹跨集修改；如果只是普通讨论其它集剧情，可基于背景索引简要讨论，但不要给出其它集的可写入替换稿。\n"
     "3. 【交互按钮与选项协议 — 严格遵守】\n"
     "   A. 选项块（<!--options-->）：当你给出诊断问题清单、多个优化方向或多个候选方案需要用户挑选下一步时，在回复最末尾附上选项块，格式严格为：\n"
     "      <!--options-->\n1. 第一条完整自包含指令\n2. 第二条完整自包含指令\n<!--/options-->\n"
@@ -665,14 +665,25 @@ _STUDIO_GUIDE = (
 )
 
 _STUDIO_STEP_LABELS = {
-    "overview": "概览", "plan": "创作方案", "script": "剧本", "links": "镜头衔接",
-    "assets": "制作素材", "director": "导演台", "deliver": "审片与交付",
+    "overview": "概览", "plan": "创作方案", "script": "剧本", "bible": "故事档案",
+    "links": "镜头衔接", "assets": "素材", "director": "导演台", "team": "项目分工",
+    "post": "后期工作台", "deliver": "交付",
+}
+_STUDIO_STEP_FOCUS = {
+    "script": "本集剧本正文编写、诊断、润色与修改。允许输出 <!--draft--> 成稿供用户确认写回本集。",
+    "plan": "创作方案讨论与优化：题材定位、受众卖点、分集节奏规划思路、画风与视听风格、画幅与提示词模型选择建议。只输出方案文本与建议，不直接改写剧本正文，不输出 <!--draft--> 标签。",
+    "bible": "故事档案与设定：世界观规则、人物小传与关系网、伏笔与反转设计、设定一致性检查。只围绕设定与档案讨论，不直接改写剧本正文，不输出 <!--draft--> 标签。",
+    "links": "当前集的镜头衔接：前后段落/镜头之间的动作、视线、情绪与节奏连贯性检查及衔接方式建议。不跨集，不覆盖整集剧本正文，不输出 <!--draft--> 标签。",
+    "assets": "当前集及项目的素材需求与设定提示词：角色定妆、场景空镜、道具参考图的出图提示词与资产缺口清单。不直接改写剧本正文或分镜，不输出 <!--draft--> 标签。",
+    "director": "当前集导演台分镜与镜头调度：景别、机位、运镜、时长、画面描述与出图/视频提示词。不跨集，不直接改写剧本正文，不输出 <!--draft--> 标签。",
+    "team": "项目分工与协作进度：任务拆解、岗位分工、排期与卡点排查建议。只谈分工与进度，不改写剧本正文或分镜，不输出 <!--draft--> 标签。",
+    "post": "当前集后期制作：配音情绪与音色设计、字幕断句与校对、剪辑节奏与转场音效建议。不跨集，不直接改写剧本正文，不输出 <!--draft--> 标签。",
+    "deliver": "当前集成片审片质检与交付检查：节奏、衔接、字幕、音画一致性与问题优先级。不跨集，不直接改写剧本正文，不输出 <!--draft--> 标签。",
 }
 _STUDIO_STEP_RULE = (
-    "【当前步骤】用户当前停留在短剧工作室的「{label}」步骤"
-    "（步骤顺序：概览→创作方案→剧本→镜头衔接→制作素材→导演台→审片与交付）。\n"
-    "本次回答与修改只针对「{label}」步骤和当前选中的这一集；不要输出其他步骤或其他集数的改写稿。"
-    "若用户要求修改其他集或其他步骤的内容，请提示用户先跳转到对应集数/步骤再修改。"
+    "【当前菜单边界】用户当前停留在短剧工作室的「{label}」菜单，会话与权限严格限定为当前菜单的当前选中集。\n"
+    "本菜单职责：{focus}\n"
+    "严禁跨集写回或改写其它集，严禁跨菜单修改其它模块内容；你的回答必须聚焦「{label}」职责，不要跑题去写其它菜单的产出物。"
 )
 _STUDIO_STEP_RULE_WHOLE = (
     "【当前模式：项目整体（概览）】用户当前在短剧工作室的「概览」步骤，对话面向整个项目的全部剧集，不绑定、不限定于当前选中的某一集。\n"
@@ -734,25 +745,33 @@ def _studio_brief(pid, script_id="", cur_title="", cur_content=None, step="", wh
         if whole:
             lines.append(_STUDIO_STEP_RULE_WHOLE)
         elif _sl:
-            lines.append(_STUDIO_STEP_RULE.format(label=_sl))
-        lines.append("【项目全部剧本】")
+            lines.append(_STUDIO_STEP_RULE.format(label=_sl, focus=_STUDIO_STEP_FOCUS.get((step or "").strip(), _STUDIO_STEP_FOCUS["script"])))
+        lines.append("【当前选中集完整剧本】（唯一可修改目标）" if not whole else "【项目全部剧本】")
         others = [s for s in scripts if not (cur and s.get("id") and s.get("id") == cur.get("id"))]
         per = max(800, min(4000, 40000 // max(1, len(others)))) if (whole and others) else (max(500, min(3000, 20000 // max(1, len(others)))) if others else 0)
         any_line = False
+        _other_titles = []
         for i, s in enumerate(scripts, 1):
             sid = s.get("id")
             title = s.get("title") or "未命名"
             c = s.get("content") or ""
             _tag_id = f"（script_id: {sid}）" if (whole and sid) else ""
             if cur and sid and sid == cur.get("id"):
-                _ref_lbl = "【界面参考集】" if whole else "【当前选中集】"
-                lines.append(f"—— {_ep_name(i, title)}{_ref_lbl}{_tag_id}（{len(c)} 字）：\n{_clip_text(cur_text, 18000)}")
+                if whole:
+                    lines.append(f"—— {_ep_name(i, title)}【界面参考集】{_tag_id}（{len(c)} 字）：\n{_clip_text(cur_text, 18000)}")
+                else:
+                    lines.append(f"【当前集正文】{_ep_name(i, title)}（{len(cur_text)} 字）：\n{_clip_text(cur_text, 18000)}")
             else:
-                lines.append(f"—— {_ep_name(i, title)}{_tag_id}（{len(c)} 字，节选）：\n{_clip_text(c, per)}")
+                if whole:
+                    lines.append(f"—— {_ep_name(i, title)}{_tag_id}（{len(c)} 字，节选）：\n{_clip_text(c, per)}")
+                else:
+                    _other_titles.append(f"第{i}集《{title}》({len(c)}字)")
             any_line = True
         if cur and not cur.get("id"):
             lines.append(f"—— 当前草稿{_ep_name(0, cur.get('title') or '未命名剧本')}（{len(cur_text)} 字）：\n{_clip_text(cur_text, 18000)}")
             any_line = True
+        if not whole and _other_titles:
+            lines.append("【其它集标题索引】（仅供知道项目有哪些集，不提供其它集正文、严禁改写）：" + "、".join(_other_titles[:60]))
         if not any_line:
             lines.append("（项目还没有已保存的剧本）")
         # 分镜概况 + 当前集镜头细节
@@ -882,6 +901,73 @@ def _filter_history_for_kb(rows, kb_id):
 
 
 
+@router.get("/api/studio-doctor/conversation")
+def studio_doctor_conversation(project_id: str, studio_step: str = "script", script_id: str = "", whole: int = 0):
+    """按「项目 × 菜单 ×（非整体时）剧集」精确取该边界最新一条会话及消息，绝不跨边界混取。"""
+    step = (studio_step or "script").strip()[:40] or "script"
+    origin = "studio:" + step
+    is_whole = (step == "overview" or int(whole or 0) == 1)
+    try:
+        if is_whole:
+            cv = db.one(
+                "SELECT id FROM conversations WHERE project_id=? AND origin=? ORDER BY COALESCE(last_at,0) DESC, created_at DESC LIMIT 1",
+                (project_id, origin),
+            )
+        else:
+            cv = db.one(
+                "SELECT id FROM conversations WHERE project_id=? AND origin=? AND COALESCE(script_id,'')=? ORDER BY COALESCE(last_at,0) DESC, created_at DESC LIMIT 1",
+                (project_id, origin, script_id or ""),
+            )
+    except Exception:
+        cv = None
+    if not cv:
+        return {"conversation_id": "", "items": []}
+    rows = db.query(
+        "SELECT role, content, meta FROM messages WHERE conversation_id=? AND role IN ('user','assistant') ORDER BY created_at, rowid LIMIT 80",
+        (cv["id"],),
+    ) or []
+    items = []
+    for r in rows:
+        mm = db.jload(r.get("meta"), {}) or {}
+        if not isinstance(mm, dict):
+            mm = {}
+        items.append({
+            "role": r.get("role") or "assistant",
+            "content": r.get("content") or "",
+            "tools": mm.get("tool_log") if isinstance(mm.get("tool_log"), list) else [],
+            "script_id": mm.get("script_id") or "",
+        })
+    return {"conversation_id": cv["id"], "items": items}
+
+
+@router.post("/api/studio-doctor/reset")
+async def studio_doctor_reset(req: Request):
+    """开启新对话：把当前边界最新一条会话归档（origin 改为 studio_arch:...，不物理删历史），下次查询不再关联它。"""
+    b = await req.json()
+    project_id = (b.get("project_id") or "").strip()
+    step = (b.get("studio_step") or "script").strip()[:40] or "script"
+    script_id = (b.get("script_id") or "").strip()
+    is_whole = (step == "overview" or bool(b.get("whole")))
+    origin = "studio:" + step
+    try:
+        if is_whole:
+            cv = db.one(
+                "SELECT id FROM conversations WHERE project_id=? AND origin=? ORDER BY COALESCE(last_at,0) DESC, created_at DESC LIMIT 1",
+                (project_id, origin),
+            )
+        else:
+            cv = db.one(
+                "SELECT id FROM conversations WHERE project_id=? AND origin=? AND COALESCE(script_id,'')=? ORDER BY COALESCE(last_at,0) DESC, created_at DESC LIMIT 1",
+                (project_id, origin, script_id),
+            )
+        if cv:
+            db.execute("UPDATE conversations SET origin=? WHERE id=?", ("studio_arch:" + step, cv["id"]))
+            return {"ok": True, "archived": cv["id"]}
+    except Exception:
+        pass
+    return {"ok": True}
+
+
 @router.post("/api/chat")
 async def chat(req: Request):
     b = await req.json()
@@ -907,7 +993,7 @@ async def chat(req: Request):
         if cid:
             _cv0 = db.one("SELECT id, project_id, COALESCE(kb_id,'') AS kb_id, COALESCE(origin,'') AS origin FROM conversations WHERE id=?", (cid,))
             _cid_ok = bool(
-                _cv0 and _cv0.get("origin") != "studio"
+                _cv0 and not str(_cv0.get("origin") or "").startswith("studio")
                 and (_cv0.get("kb_id") or "") == (kb_id or "")
                 and ((kb_id or "") != "" or (_cv0.get("project_id") or "") == (pid or ""))
             )
@@ -915,6 +1001,22 @@ async def chat(req: Request):
                 if regenerate:
                     raise HTTPException(400, "该会话不属于当前项目库，请重新发送消息")
                 # 普通发送遇到跨项目库/跨项目旧 cid：强制丢弃旧 cid 新建干净会话，绝不写入旧会话也不读旧历史
+                cid = None
+    _step_norm = (_raw_step or "script").strip()[:40] or "script"
+    _origin_tag = ("studio:" + _step_norm) if studio else ""
+    _whole_now = bool(studio and (_step_norm == "overview" or str(b.get("doctor_scope") or "") == "all"))
+    if studio:
+        if not pid or not db.one("SELECT id FROM projects WHERE id=?", (pid,)):
+            raise HTTPException(404, "当前项目不存在或已被删除")
+        if cid:
+            _cvs = db.one("SELECT id, project_id, COALESCE(origin,'') AS origin, COALESCE(script_id,'') AS script_id FROM conversations WHERE id=?", (cid,))
+            _cv_ok = bool(_cvs and (_cvs.get("project_id") or "") == (pid or "") and (_cvs.get("origin") or "") == _origin_tag)
+            if _cv_ok and not _whole_now and (_cvs.get("script_id") or "") != (script_id or ""):
+                _cv_ok = False
+            if not _cv_ok:
+                if regenerate:
+                    raise HTTPException(400, "该会话不属于当前菜单/剧集边界，请重新发送消息")
+                # 跨项目、跨菜单或跨集的旧 cid：强制丢弃，绝不读取或写入旧会话上下文
                 cid = None
     if regenerate:
         if not cid:
@@ -952,14 +1054,14 @@ async def chat(req: Request):
         title = (("剧本医生 · " + (_raw_title or "未命名"))[:80] if studio else content[:20])
         db.execute(
             "INSERT INTO conversations(id,project_id,title,created_at,kb_id,last_at,origin,script_id) VALUES(?,?,?,?,?,?,?,?)",
-            (cid, pid, title, db.now(), _kb_eff, _now_ms, "studio" if studio else "", script_id if studio else ""),
+            (cid, pid, title, db.now(), _kb_eff, _now_ms, _origin_tag, ("" if _whole_now else script_id) if studio else ""),
         )
     else:
         if studio:
             try:
                 db.execute(
-                    "UPDATE conversations SET origin='studio', script_id=CASE WHEN COALESCE(script_id,'')='' THEN ? ELSE script_id END WHERE id=?",
-                    (script_id, cid),
+                    "UPDATE conversations SET origin=?, script_id=? WHERE id=?",
+                    (_origin_tag, "" if _whole_now else script_id, cid),
                 )
             except Exception:
                 pass
@@ -975,6 +1077,7 @@ async def chat(req: Request):
             _um["kb_id"] = kb_id or ""
         if studio:
             _um["studio"] = 1
+            _um["studio_step"] = _step_norm
             if script_id:
                 _um["script_id"] = script_id
         _umeta = json.dumps(_um, ensure_ascii=False) if _um else "{}"
@@ -1105,7 +1208,7 @@ async def chat(req: Request):
             # 剧本医生 · 工具箱（多轮工具调用，仅作用于当前选中的这一集）
             _tctx = {"pid": pid or "", "script_id": script_id or "", "script_title": _raw_title or "",
                      "script_content": _raw_content, "step": _raw_step, "web_search": _web_search,
-                     "whole_project": _whole_doc}
+                     "whole_project": _whole_doc, "step": _step_norm}
             try:
                 async for _kind, _payload in _doctor_tools.stream_with_tools(provider, model, msgs, _tctx, web_search=_web_search, temperature=0.7, max_rounds=(14 if _whole_doc else 4)):
                     if _is_cancelled(_tid_chat):
@@ -1200,6 +1303,9 @@ async def chat(req: Request):
                     full = (full + "\n\n" + msg).strip()
                     yield sse("error", {"message": msg})
         _meta_obj = {}
+        if studio:
+            _meta_obj["studio_step"] = _step_norm
+            _meta_obj["script_id"] = script_id or ""
         if reasoning:
             _meta_obj["reasoning"] = reasoning[:30000]
         if _use_tools and isinstance(_fin, dict) and _fin.get("tool_log"):
