@@ -134,7 +134,7 @@ def tool_defs(web_search=False, whole_project=False, step=''):
              "length": {"type": "integer", "description": "读取字数，默认 4000，最大 8000"}}, []),
         _fn("list_assets", "只读查看项目素材（角色/场景/道具/音频/视频等，id、类型、名称、是否有文件），可按关键词过滤；素材为项目共享，不能通过本工具绑定资产卡。",
             {"keyword": {"type": "string", "description": "可选关键词，匹配素材名称/类型"}}, []),
-        _fn("get_plan", "只读读取当前集生效的创作方案（项目默认 + 本集覆盖）：题材/画风/统一画面要求/本集创作要求/画幅/出片设置等。", {}, []),
+        _fn("get_plan", "只读读取当前集生效的创作方案（项目默认 + 本集覆盖）：题材/画风/统一画面要求/本集创作要求/画幅/出片设置，以及全剧季数×每季集数规模规格（season_scale，规划下一集/下一季大纲必读）。", {}, []),
         _fn("apply_script_content", "把剧本正文写回当前选中集（走界面同款保存逻辑，旧版自动归档到历史版本）。mode=replace 用 content 替换整集正文；mode=append 把 content 追加到正文末尾。只能写当前集。",
             {"mode": {"type": "string", "enum": ["replace", "append"], "description": "replace=替换整集正文；append=追加到末尾"},
              "content": {"type": "string", "description": "要写回的剧本正文/新增内容（完整、可直接保存）"}}, ["mode", "content"]),
@@ -577,12 +577,13 @@ def _tool_plan(ctx, args):
     from . import plan_store
     eff = plan_store.effective(ctx.get("pid") or "", _resolve_target_sid(ctx, args))
     keys = ("workType", "aspect", "aspects", "format", "aesthetic", "styleNote", "visualBrief", "promptBrief",
-            "episodeGuide", "language", "region", "output")
+            "episodeGuide", "language", "region", "output", "seasonCount", "episodesPerSeason")
     data = {k: eff.get(k) for k in keys if eff.get(k) not in (None, "", [], {})}
     for k in ("visualBrief", "episodeGuide", "styleNote", "promptBrief"):
         if isinstance(data.get(k), str):
             data[k] = data[k][:2500]
-    return {"ok": True, "summary": "读取创作方案（当前集有效值）", "for_model": {"plan": data}}
+    sc_info = plan_store.scale_info(ctx.get("pid") or "")
+    return {"ok": True, "summary": "读取创作方案（当前集有效值，含季集规模规格）", "for_model": {"plan": data, "season_scale": sc_info}}
 
 
 # ---------------- 写操作（只限当前集） ----------------

@@ -451,9 +451,12 @@ def sync_assets(pid):
 
 # ---------------- 项目库 → 项目 ----------------
 def sync_doc_to_project(doc):
-    """项目库文档（关联项目剧本）内容/名称变更后回写 scripts 表。返回是否有回写。"""
+    """项目库文档（关联项目剧本/故事档案）内容/名称变更后回写项目。返回是否有回写。"""
     if not doc:
         return False
+    if (doc.get("kind") or "") == "bible":
+        from . import bible_kb
+        return bible_kb.sync_bible_doc_to_project(doc)
     sid = (doc.get("script_id") or "").strip()
     if not sid or (doc.get("kind") or "") not in ("script", "novel"):
         return False

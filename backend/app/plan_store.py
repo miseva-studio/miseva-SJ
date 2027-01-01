@@ -30,7 +30,7 @@ EP_KEYS = (
     "action", "seam", "promptStyle", "promptNote", "output", "expertMap", "recipe",
 )
 # 会进入版本快照的字段（结构化方案）
-VERSIONED_KEYS = EP_KEYS
+VERSIONED_KEYS = EP_KEYS + ("seasonCount", "episodesPerSeason")
 
 OUTPUT_KEYS = ("workflowId", "resolution", "duration", "steps", "seedMode", "seed", "note")
 
@@ -82,6 +82,15 @@ def clean(body, keys=None):
         if keys is not None and k not in keys:
             continue
         if k in INTERNAL_KEYS:
+            continue
+        if k in ("seasonCount", "episodesPerSeason"):
+            if v is None or v == "":
+                continue
+            try:
+                n = int(float(v))
+            except Exception:
+                continue
+            out[k] = max(1, min(50 if k == "seasonCount" else 500, n))
             continue
         if k in STR_LIMITS:
             if v is None:
@@ -219,3 +228,46 @@ def restore(pid, version):
     raw["version"] = version_now
     db.set_setting("plan_" + str(pid or ""), raw)
     return {"ok": True, "version": version_now, "plan": raw}
+
+
+def scale_info(pid):
+    """全剧季数×每季集数规模规格：供创作方案、剧本医生与觅映助手规划下一集/下一季大纲使用。"""
+    pid = str(pid or "")
+    raw = load(pid) if pid else {}
+    try:
+        sc = max(1, min(50, int(float(raw.get("seasonCount") or 1))))
+    except Exception:
+        sc = 1
+    try:
+        eps = max(1, min(500, int(float(raw.get("episodesPerSeason") or 40))))
+    except Exception:
+        eps = 40
+    total = sc * eps
+    existing = 0
+    if pid:
+        try:
+            existing = int((db.one("SELECT COUNT(*) AS n FROM scripts WHERE project_id=?", (pid,)) or {}).get("n") or 0)
+        except Exception:
+            existing = 0
+    next_no = existing + 1
+    next_season = (next_no - 1) // eps + 1
+    next_in_season = (next_no - 1) % eps + 1
+    ranges = []
+    for s in range(1, sc + 1):
+        a = (s - 1) * eps + 1
+        b = s * eps
+        ranges.append({"season": s, "start": a, "end": b, "label": f"第{s}季：全剧第{a}~{b}集"})
+    boundary = (existing > 0 and existing % eps == 0)
+    text = (
+        f"【全剧季集规模规格】创作方案基础规格设定为：{sc} 季 × 每季 {eps} 集，全剧共规划 {total} 集"
+        f"（各季区间：{'；'.join(r['label'] for r in ranges[:12])}{'…' if len(ranges) > 12 else ''}）。"
+        f"当前项目已有剧本 {existing} 集，下一集为全剧第 {next_no} 集，属于第 {next_season} 季第 {next_in_season} 集"
+        + ("（注意：上集恰好是本季末集，规划下一集时应开启新一季第 1 集，需承接上季末悬念并抛出本季开篇钩子）。" if boundary else "。")
+        + " 当用户要求规划「下一集大纲」「下一季大纲」「分集大纲」时，必须严格按上述每季集数划分季与集：每满每季集数即进入下一季第 1 集，标题与集号清晰标注「第X季第Y集（全剧第Z集）」，不得混淆季集边界或擅自改变季数集数；若用户明确要求调整季集规格，先提示可到「创作方案 → 基础规格 → 季数与集数」修改。"
+    )
+    return {
+        "seasonCount": sc, "episodesPerSeason": eps, "totalPlanned": total,
+        "existingEpisodes": existing, "nextNo": next_no, "nextSeason": next_season,
+        "nextInSeason": next_in_season, "seasonEndBoundary": boundary,
+        "seasonRanges": ranges, "text": text,
+    }

@@ -11,7 +11,7 @@ import '../recipeFive.css'
 /* 创作方案 · 结构化方案页：七节结构化方案（项目默认 / 本集覆盖）+ 版本历史 + 写法 SKILL + 注入预览。 */
 const enc = encodeURIComponent
 const TABS = [['wizard', '向导'], ['sections', '结构化方案'], ['skills', '写法 SKILL'], ['versions', '版本历史']]
-const STRUCT_KEYS = ['workType', 'aspect', 'aspects', 'language', 'region', 'videoModel', 'promptModel', 'format', 'aesthetic', 'styleNote', 'visualBrief', 'promptBrief', 'episodeGuide', 'action', 'seam', 'promptStyle', 'promptNote', 'output', 'expertMap', 'recipe']
+const STRUCT_KEYS = ['workType', 'aspect', 'aspects', 'language', 'region', 'videoModel', 'promptModel', 'format', 'aesthetic', 'styleNote', 'visualBrief', 'promptBrief', 'episodeGuide', 'action', 'seam', 'promptStyle', 'promptNote', 'output', 'expertMap', 'recipe', 'seasonCount', 'episodesPerSeason']
 const EP_KEYS = ['workType', 'aspect', 'aspects', 'language', 'region', 'videoModel', 'promptModel', 'format', 'aesthetic', 'styleNote', 'visualBrief', 'promptBrief', 'episodeGuide', 'action', 'seam', 'promptStyle', 'promptNote', 'output', 'expertMap', 'recipe']
 const RECIPE_DIMS = [
   ['camera', '运镜', '镜头运动与景别'],
@@ -46,7 +46,8 @@ const EXPERT_ROLE_ROWS = [
 ]
 const RES_OPTIONS = [['', '未设（跟随导演台）'], ['480p', '480p（约 0.4 百万像素）'], ['720p', '720p（约 0.9 百万像素）'], ['1080p', '1080p（约 2 百万像素）']]
 const SEED_MODES = [['', '未设'], ['固定', '固定'], ['随机', '随机']]
-const EMPTY_DRAFT = { workType: '', aspect: '9:16', aspects: ['9:16'], language: 'inherit', region: '', videoModel: '', promptModel: '', format: 'ref2va', aesthetic: 'free', styleNote: '', visualBrief: '', promptBrief: '', episodeGuide: '', action: 'none', seam: 'auto', promptStyle: 'auto', promptNote: '', output: {}, expertMap: {}, recipe: { routing: 'auto', dims: {} } }
+const SEASON_PRESETS = [[1, 40], [1, 60], [1, 80], [1, 100], [2, 40], [2, 60], [3, 40], [3, 60]]
+const EMPTY_DRAFT = { workType: '', seasonCount: 1, episodesPerSeason: 40, aspect: '9:16', aspects: ['9:16'], language: 'inherit', region: '', videoModel: '', promptModel: '', format: 'ref2va', aesthetic: 'free', styleNote: '', visualBrief: '', promptBrief: '', episodeGuide: '', action: 'none', seam: 'auto', promptStyle: 'auto', promptNote: '', output: {}, expertMap: {}, recipe: { routing: 'auto', dims: {} } }
 
 const pick = (obj, keys) => {
   const out = {}
@@ -106,7 +107,7 @@ export default function PlanHub(props) {
       const r = await get(`/api/projects/${enc(pid)}/plan/effective?script_id=${enc(sid)}`)
       setEff(r || null)
       const p = (r && r.plan) || {}
-      setDraft({ ...EMPTY_DRAFT, ...p, aspects: Array.isArray(p.aspects) && p.aspects.length ? p.aspects : [p.aspect || '9:16'], expertMap: (p.expertMap && typeof p.expertMap === 'object') ? p.expertMap : {}, output: (p.output && typeof p.output === 'object') ? p.output : {}, recipe: normRecipe(p.recipe) })
+      setDraft({ ...EMPTY_DRAFT, ...p, seasonCount: Number(p.seasonCount || 1) || 1, episodesPerSeason: Number(p.episodesPerSeason || 40) || 40, aspects: Array.isArray(p.aspects) && p.aspects.length ? p.aspects : [p.aspect || '9:16'], expertMap: (p.expertMap && typeof p.expertMap === 'object') ? p.expertMap : {}, output: (p.output && typeof p.output === 'object') ? p.output : {}, recipe: normRecipe(p.recipe) })
       setLoaded(true)
     } catch (e) { toast('读取创作方案失败：' + (e.message || e)); setLoaded(true) }
   }
@@ -284,6 +285,37 @@ export default function PlanHub(props) {
             <span className="pst-label">作品类型 {ovTag('workType')}</span>
             <div className="pst-chips">
               {WORK_TYPES.map(([k, lb]) => <button key={k} className={'pst-chipbtn' + (draft.workType === k ? ' on' : '')} onClick={() => apply({ workType: k })}>{lb}</button>)}
+            </div>
+          </div>
+          <div className="pst-row">
+            <span className="pst-label">季数与集数 <i>供剧本医生 / 觅映助手按此规划下一集、下一季大纲</i></span>
+            <div className="pst-chips" style={{ flexWrap: 'wrap', alignItems: 'center' }}>
+              {SEASON_PRESETS.map(([sc, ep]) => {
+                const curSc = Number(draft.seasonCount || 1)
+                const curEp = Number(draft.episodesPerSeason || 40)
+                const on = curSc === sc && curEp === ep
+                return (
+                  <button key={sc + '-' + ep} type="button" className={'pst-chipbtn' + (on ? ' on' : '')}
+                    onClick={() => apply({ seasonCount: sc, episodesPerSeason: ep })}>{sc} 季 × {ep} 集</button>
+                )
+              })}
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
+              <span style={{ fontSize: 12, opacity: .75 }}>自定义：季数</span>
+              <input type="number" className="pst-input" style={{ width: 72 }} min={1} max={50}
+                value={draft.seasonCount ?? 1}
+                onChange={e => {
+                  const v = Math.max(1, Math.min(50, parseInt(e.target.value || '1', 10) || 1))
+                  apply({ seasonCount: v })
+                }} />
+              <span style={{ fontSize: 12, opacity: .75 }}>季 × 每季</span>
+              <input type="number" className="pst-input" style={{ width: 80 }} min={1} max={500}
+                value={draft.episodesPerSeason ?? 40}
+                onChange={e => {
+                  const v = Math.max(1, Math.min(500, parseInt(e.target.value || '1', 10) || 1))
+                  apply({ episodesPerSeason: v })
+                }} />
+              <span style={{ fontSize: 12, opacity: .75 }}>集 ＝ 全剧共 <b>{Number(draft.seasonCount || 1) * Number(draft.episodesPerSeason || 40)}</b> 集</span>
             </div>
           </div>
           <div className="pst-grid2">

@@ -310,8 +310,8 @@ export default function Knowledge() {
   const openDoc = async (d, mode) => {
     try {
       const full = await get('/api/kb/docs/' + encodeURIComponent(d.id))
-      if (mode === 'preview') setPreview({ id: full.id, name: full.name, content: full.content || '' })
-      else setDrawer({ id: full.id, name: full.name, content: full.content || '', mode })
+      if (mode === 'preview') setPreview({ ...full, content: full.content || '' })
+      else setDrawer({ id: full.id, name: full.name, content: full.content || '', mode, kind: full.kind || '' })
     } catch (e) { toast('打开失败') }
   }
   const saveDoc = async () => {
@@ -326,7 +326,7 @@ export default function Knowledge() {
   const reloadPreview = async (docId) => {
     try {
       const full = await get('/api/kb/docs/' + encodeURIComponent(docId))
-      setPreview({ id: full.id, name: full.name, content: full.content || '' })
+      setPreview({ ...full, content: full.content || '' })
       loadItems(activeId, folderId)
       loadBases(activeId)
     } catch (e) {}
@@ -688,6 +688,114 @@ export default function Knowledge() {
 
 function crumbFolder(crumbs) { return crumbs.length > 0 }
 
+
+/* 项目库「故事档案.md」专用分类视图：左侧 10 个分类（同工作室故事档案），右侧只显示所选分类内容，支持按分类编辑并双向同步 */
+const BIBLE_DOC_SECTIONS = ['人物', '关系', '世界规则', '地点·道具', '伏笔', '所知', '事件', '连续性体检', '变更影响', '续卷交接']
+function parseBibleDocSections(content) {
+  const txt = String(content || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n')
+  const re = /^##[ \t]+(人物|关系|世界规则|地点·道具|伏笔|所知|事件|连续性体检|变更影响|续卷交接)[ \t]*$/gm
+  const ms = []
+  let m
+  while ((m = re.exec(txt)) !== null) ms.push({ name: m[1], endIdx: m.index, after: m.index + m[0].length })
+  const map = {}
+  const rawSpans = {}
+  ms.forEach((it, i) => {
+    const stop = i + 1 < ms.length ? ms[i + 1].endIdx : txt.length
+    map[it.name] = txt.slice(it.after, stop).replace(/^\n+/, '').replace(/\s+$/, '')
+    rawSpans[it.name] = { start: it.after, end: stop }
+  })
+  return { map, rawSpans, raw: txt }
+}
+function BibleCategoryPane({ doc, onReload }) {
+  const [sec, setSec] = useState('人物')
+  const [editText, setEditText] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const parsed = parseBibleDocSections(doc.content)
+  const body = parsed.map[sec] || ''
+
+  useEffect(() => { setEditText(null) }, [doc.content])
+
+  const saveSection = async () => {
+    if (busy) return
+    setBusy(true)
+    try {
+      const curParsed = parseBibleDocSections(doc.content)
+      const sp = curParsed.rawSpans[sec]
+      const cleanVal = String(editText || '').trim()
+      let nextContent
+      if (sp) {
+        nextContent = curParsed.raw.slice(0, sp.start) + '\n\n' + cleanVal + '\n\n' + curParsed.raw.slice(sp.end).replace(/^\n+/, '')
+      } else {
+        nextContent = curParsed.raw.replace(/\s+$/, '') + `\n\n## ${sec}\n\n${cleanVal}\n`
+      }
+      await patch('/api/kb/docs/' + encodeURIComponent(doc.id), { content: nextContent, name: doc.name })
+      const full = await get('/api/kb/docs/' + encodeURIComponent(doc.id))
+      if (onReload) await onReload(full.id)
+      setEditText(null)
+      toast('已保存，并自动同步回剧本工作室的故事档案')
+    } catch (e) {
+      toast('保存失败：' + (e.message || e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const renderBody = () => {
+    const lines = body.split('\n')
+    return lines.map((ln, i) => {
+      const t = ln.trim()
+      if (!t) return <div key={i} className="kb-pv-gap" />
+      if (t.startsWith('### ')) return <div key={i} className="kb-pv-h lv3" style={{ marginTop: 10 }}>{t.slice(4)}</div>
+      if (t.startsWith('## ')) return <div key={i} className="kb-pv-h lv3" style={{ marginTop: 12 }}>{t.replace(/^#+\s*/, '')}</div>
+      if (t.startsWith('# ')) return <div key={i} className="kb-pv-h lv3" style={{ marginTop: 4 }}>{t.slice(2)}</div>
+      if (t.startsWith('> ')) return <div key={i} className="kb-pv-p" style={{ opacity: .78, fontSize: 12.5 }}>{t.slice(2)}</div>
+      if (t.startsWith('- ')) {
+        const isPlaceholder = t.slice(2).trim().startsWith('（') && t.slice(2).trim().endsWith('）')
+        return <div key={i} className="kb-pv-p" style={{ paddingLeft: 14, position: 'relative', opacity: isPlaceholder ? .62 : 1, lineHeight: 1.75 }}>
+          <span style={{ position: 'absolute', left: 0 }}>·</span>{t.slice(2)}
+        </div>
+      }
+      return <div key={i} className="kb-pv-p" style={{ lineHeight: 1.8 }}>{t}</div>
+    })
+  }
+
+  return (
+    <>
+      <aside className="kb-pv-side">
+        <div className="kb-pv-side-h">故事档案分类</div>
+        <div style={{ padding: '2px 12px 8px', fontSize: 11.5, color: 'var(--muted, #8a93a6)', lineHeight: 1.5 }}>与短剧工作室「故事档案」实时关联</div>
+        <div className="kb-pv-olist">
+          {BIBLE_DOC_SECTIONS.map(name => (
+            <div key={name} className={'kb-pv-oi' + (name === sec ? ' on' : '')} onClick={() => { setSec(name); setEditText(null) }}>{name}</div>
+          ))}
+        </div>
+      </aside>
+      <div className="kb-pv-main">
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', marginBottom: 12, paddingBottom: 10, borderBottom: '1px solid rgba(128,140,170,.16)' }}>
+          <div className="kb-pv-h lv2" style={{ margin: 0 }}>{sec}</div>
+          {editText === null ? (
+            <button type="button" className="kb-btn" style={{ background: 'rgba(128,140,170,.14)', color: 'inherit', border: '1px solid rgba(128,140,170,.28)' }} onClick={() => setEditText(body)}>✎ 编辑本分类</button>
+          ) : (
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button type="button" className="kb-btn" style={{ background: 'rgba(128,140,170,.14)', color: 'inherit', border: '1px solid rgba(128,140,170,.28)' }} disabled={busy} onClick={() => setEditText(null)}>取消</button>
+              <button type="button" className="kb-btn kb-btn-pink" disabled={busy} onClick={saveSection}>{busy ? '保存同步中…' : '保存并同步回工作室'}</button>
+            </div>
+          )}
+        </div>
+        {editText !== null ? (
+          <div>
+            <textarea value={editText} onChange={e => setEditText(e.target.value)}
+              style={{ width: '100%', minHeight: 380, boxSizing: 'border-box', background: 'rgba(128,140,170,.08)', color: 'inherit', border: '1px solid rgba(128,140,170,.25)', borderRadius: 10, padding: 12, fontSize: 13, lineHeight: 1.8, outline: 'none', resize: 'vertical' }} />
+            <div style={{ marginTop: 8, fontSize: 12, color: 'var(--muted, #8a93a6)' }}>
+              保存后自动回写到剧本工作室对应分类；「连续性体检 / 变更影响」由系统按档案自动重算。
+            </div>
+          </div>
+        ) : (body ? renderBody() : <div className="kb-pv-empty">（本分类暂无内容，可点击上方「编辑本分类」添加）</div>)}
+      </div>
+    </>
+  )
+}
+
 /* 预览弹框（区别于编辑抽屉）：左标题大纲 + 右正文，支持原文/切片、翻页、全屏、下载 */
 function PreviewModal({ doc, onClose, onDownload, onReload }) {
   const [tab, setTab] = useState('raw')
@@ -700,6 +808,7 @@ function PreviewModal({ doc, onClose, onDownload, onReload }) {
   const [histBusy, setHistBusy] = useState(false)
   const [verView, setVerView] = useState(null)
   const mainRef = useRef(null)
+  const isBible = doc.kind === 'bible' || /miseva-bible-linked/.test(doc.content || '')
   const lines = String(doc.content || '').replace(/\r/g, '').split('\n')
   const heads = []
   const parsed = lines.map((ln, i) => {
@@ -835,10 +944,12 @@ function PreviewModal({ doc, onClose, onDownload, onReload }) {
         <div className="kb-pv-head">
           <div className="kb-pv-name" title={doc.name}>{doc.name}</div>
           <div className="kb-pv-tools">
+            {!isBible && (
             <div className="kb-pv-seg">
               <button className={tab === 'raw' ? 'on' : ''} onClick={() => switchTab('raw')}>原文</button>
               <button className={tab === 'slice' ? 'on' : ''} onClick={() => switchTab('slice')}>切片</button>
             </div>
+            )}
             {tab === 'slice' && pages.length > 1 && (
               <div className="kb-pv-page">
                 <button title="上一页" disabled={curPage <= 0} onClick={() => goPage(curPage - 1)}>‹</button>
@@ -852,6 +963,10 @@ function PreviewModal({ doc, onClose, onDownload, onReload }) {
           </div>
         </div>
         <div className="kb-pv-body">
+          {isBible && !hist ? (
+            <BibleCategoryPane doc={doc} onReload={onReload} />
+          ) : (
+            <>
           <aside className="kb-pv-side">
             <div className="kb-pv-side-h">☰ 共 {heads.length} 个标题</div>
             <div className="kb-pv-side-search"><input placeholder="搜索标题…" value={q} onChange={e => setQ(e.target.value)} /></div>
@@ -873,6 +988,8 @@ function PreviewModal({ doc, onClose, onDownload, onReload }) {
             })}
             {!doc.content && <div className="kb-pv-empty">（空文档）</div>}
           </div>
+            </>
+          )}
           {hist && (
             <aside className="kb-hist">
               <div className="kb-hist-head">

@@ -641,6 +641,12 @@ def _project_brief(pid):
         else:
             lines.append("项目剧本：暂无")
         lines.append(f"分镜镜头：{shots_n} 个；素材：{assets_n} 个")
+        try:
+            from .. import plan_store as _ps
+            _sc = _ps.scale_info(pid)
+            lines.append(f"季集规模：规划 {_sc['seasonCount']} 季 × 每季 {_sc['episodesPerSeason']} 集（共 {_sc['totalPlanned']} 集），当前已有 {_sc['existingEpisodes']} 集，下一集为全剧第 {_sc['nextNo']} 集（第 {_sc['nextSeason']} 季第 {_sc['nextInSeason']} 集）；规划下一集/下一季大纲须严格按此切分季集。")
+        except Exception:
+            pass
         if kb.get("id"):
             lines.append(f"项目联动项目库：「{kb.get('name') or ''}」——如需引用项目剧本/分镜原文，请提示用户挂载该项目库（或直接询问用户要写的内容）。")
         return "\n".join(lines)
@@ -1173,6 +1179,12 @@ async def chat(req: Request):
                 _ares = _wsk_chat.resolve_author(pid=pid or "", stage=_astage, text=_ct[:1500])
                 if _ares.get("text"):
                     base_sys = base_sys + "\n\n" + _ares["text"]
+            except Exception:
+                pass
+        if studio and pid:
+            try:
+                from .. import plan_store as _ps
+                base_sys = base_sys + "\n\n" + _ps.scale_info(pid)["text"] + "\n规划下一集/下一季大纲时，先用简洁列表列出各集集号、标题与核心剧情供用户审阅，并可用 <!--options--> 提供可选的推进方向；只有用户明确要求写回或新增成稿时才进入修改/新增流程，纯讨论规划不要输出成稿写入标签。"
             except Exception:
                 pass
         # 统一技能引擎：对话页手选专家；剧本医生按用途自动映射（项目可覆盖）

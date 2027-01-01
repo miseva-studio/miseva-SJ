@@ -144,6 +144,11 @@ def _load(pid):
 def _save(pid, bible):
     bible = _clean_bible(bible)
     db.set_setting("bible_" + pid, bible)
+    try:
+        from .. import bible_kb
+        bible_kb.sync_bible_to_kb(pid)
+    except Exception:
+        pass
     return bible
 
 
@@ -629,6 +634,13 @@ def _speakers(text):
 @router.get("/api/projects/{pid}/bible")
 def get_bible(pid: str):
     _project(pid)
+    try:
+        _kr = db.one("SELECT id FROM kb_bases WHERE project_id=?", (pid,))
+        if _kr and not db.one("SELECT id FROM kb_docs WHERE kb_id=? AND kind='bible' LIMIT 1", (_kr["id"],)):
+            from .. import bible_kb
+            bible_kb.sync_bible_to_kb(pid)
+    except Exception:
+        pass
     b = _load(pid)
     return {"ok": True, "bible": b, "stats": _stats(b), "episodes": [{"id": e["id"], "n": e["n"], "title": e["title"], "chars": len(e["content"])} for e in _episodes(pid)],
             "handoff": db.get_setting("handoff_" + pid, None)}
@@ -1189,7 +1201,13 @@ async def check_bible(pid: str, req: Request):
         body = {}
     body = body if isinstance(body, dict) else {}
     stale = _int(body.get("stale_episodes"), 1, 30) or 3
-    return {"ok": True, **_check_bible(pid, _load(pid), stale)}
+    res = _check_bible(pid, _load(pid), stale)
+    try:
+        from .. import bible_kb
+        bible_kb.sync_bible_to_kb(pid)
+    except Exception:
+        pass
+    return {"ok": True, **res}
 
 
 # ---------------- 续卷交接 ----------------
@@ -1373,6 +1391,11 @@ async def make_handoff(pid: str, req: Request):
         "text": text, "engine": engine,
     }
     db.set_setting("handoff_" + pid, handoff)
+    try:
+        from .. import bible_kb
+        bible_kb.sync_bible_to_kb(pid)
+    except Exception:
+        pass
     return {"ok": True, "handoff": handoff, "text": text, "engine": engine}
 
 
@@ -1390,6 +1413,11 @@ async def save_handoff(pid: str, req: Request):
     if isinstance(b.get("note"), str):
         old.setdefault("story", {})["note"] = _s(b.get("note"), 800)
     db.set_setting("handoff_" + pid, old)
+    try:
+        from .. import bible_kb
+        bible_kb.sync_bible_to_kb(pid)
+    except Exception:
+        pass
     return {"ok": True, "handoff": old}
 
 
