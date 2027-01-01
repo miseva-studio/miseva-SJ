@@ -765,7 +765,7 @@ function DeliverBoard({ myShots, assets, pad2, exportShots, setTab, cur, reload,
 
 export default function ScriptsTabContent(P) {
   const { askRemove, allShots, assets, busy, chars, content, cur, doneShots, exportShots, fileRef, flowSteps, hasCanvas, loadProjectData, msg, myShots, pad2, pid, plan, save, setContent, setMsg, setTab, setTitle, tab, title, toCanvas, toCvBusy, toStoryboard, uploading, list, open, create, createNext, askResplit, resplitting, needContent, project, now,
-    segments, linkMap, linkConfirmed, linkConfirmedByScript, linkBusy, linkTip, cycleLink, autoLinks, setAllLinks, confirmLinks, refreshLinks, openScriptHistory, planScope, setPlanScope } = P
+    segments, linkMap, linkConfirmed, linkConfirmedByScript, linkBusy, linkTip, cycleLink, autoLinks, setAllLinks, confirmLinks, refreshLinks, openScriptHistory, planScope, setPlanScope, ovScope, setOvScope } = P
 
   const [shotsOpen, setShotsOpen] = useState(false)
   useEffect(() => { setShotsOpen(false) }, [cur && cur.id])
@@ -870,7 +870,8 @@ export default function ScriptsTabContent(P) {
       return (
         <StudioOverview pid={pid} project={project} cur={cur} list={list || []} myShots={myShots} allShots={allShots}
           segments={segments} assets={assets} chars={chars} content={content} title={title} flowSteps={flowSteps}
-          linkConfirmedByScript={linkConfirmedByScript} doneShots={doneShots} pad2={pad2} />
+          linkConfirmedByScript={linkConfirmedByScript} doneShots={doneShots} pad2={pad2}
+          scope={ovScope || '__all__'} onScopeChange={setOvScope} setTab={setTab} open={open} />
       )
     }
     if (tab === 'script') {

@@ -99,11 +99,15 @@ const StatRow = ({ lb, ok, total, warn }) => (
   </div>
 )
 
-export default function StudioOverview({ pid, project, cur, list = [], myShots = [], allShots = [], segments = [], assets = [], chars = 0, content = '', title = '', flowSteps = [], linkConfirmedByScript = {}, doneShots = 0, pad2 }) {
-  const sid = (cur && cur.id) || ''
+export default function StudioOverview({ pid, project, cur, list = [], myShots = [], allShots = [], segments = [], assets = [], chars = 0, content = '', title = '', flowSteps = [], linkConfirmedByScript = {}, doneShots = 0, pad2, scope = '__all__', onScopeChange, setTab, open }) {
+  const isAll = !scope || scope === '__all__'
   const [extra, setExtra] = useState({ plan: null, bible: null, team: null, post: null, loaded: false })
+  const [epPost, setEpPost] = useState(null)
   const [only, setOnly] = useState('')
+  const [epFilter, setEpFilter] = useState('all')
+  const [modalId, setModalId] = useState(null)
 
+  /* 拉取项目级方案 / 档案 / 分工 / 全局后期设置（不依赖当前第几集） */
   useEffect(() => {
     let alive = true
     const safe = async (url) => { try { return await get(url) } catch (e) { return null } }
@@ -112,7 +116,7 @@ export default function StudioOverview({ pid, project, cur, list = [], myShots =
         pid ? safe(`/api/projects/${encodeURIComponent(pid)}/plan`) : null,
         pid ? safe(`/api/projects/${encodeURIComponent(pid)}/bible`) : null,
         pid ? safe(`/api/projects/${encodeURIComponent(pid)}/team`) : null,
-        sid ? safe(`/api/scripts/${encodeURIComponent(sid)}/post`) : null,
+        pid ? safe(`/api/projects/${encodeURIComponent(pid)}/post`) : null,
       ])
       if (!alive) return
       setExtra({
@@ -124,42 +128,58 @@ export default function StudioOverview({ pid, project, cur, list = [], myShots =
       })
     })()
     return () => { alive = false }
-  }, [pid, sid])
+  }, [pid])
 
-  useEffect(() => { setOnly('') }, [sid])
+  /* 单集模式才拉该集精确后期数据 */
+  useEffect(() => {
+    let alive = true
+    setEpPost(null)
+    if (isAll || !scope) return undefined
+    const safe = async (url) => { try { return await get(url) } catch (e) { return null } }
+    safe(`/api/scripts/${encodeURIComponent(scope)}/post`).then(r => { if (alive) setEpPost(r) })
+    return () => { alive = false }
+  }, [pid, scope, isAll])
 
-  const epIdx = (list || []).findIndex(x => x && cur && x.id === cur.id)
-  const epNo = epIdx >= 0 ? epIdx + 1 : 1
+  useEffect(() => { setOnly('') }, [scope])
+  /* 切换项目时关闭旧弹窗并重置筛选 */
+  useEffect(() => { setModalId(null); setEpFilter('all') }, [pid])
+  useEffect(() => {
+    if (modalId && !(list || []).some(x => x && x.id === modalId)) setModalId(null)
+  }, [modalId, list])
+
   const shotsAll = allShots && allShots.length ? allShots : myShots
-  const curSegments = (segments || []).filter(g => cur && g.script_id === cur.id).sort((a, b) => (a.idx || 0) - (b.idx || 0))
+  const viewEp = !isAll ? ((list || []).find(x => x && x.id === scope) || null) : null
+  const viewShots = isAll ? shotsAll : shotsAll.filter(s => s && viewEp && s.script_id === viewEp.id)
+  const viewSegs = (isAll ? (segments || []) : (segments || []).filter(g => viewEp && g.script_id === viewEp.id))
+    .slice().sort((a, b) => (a.script_id === b.script_id ? (a.idx || 0) - (b.idx || 0) : 0))
 
-  /* 本集（当前集）统计 */
-  const info = myShots.map(s => { const p = abParse(s.params); return { s, p, rv: p.review || 'pending', chosen: !!(p && p.chosenTakeId) } })
-  const nShot = myShots.length
-  const accepted = info.filter(x => x.rv === 'accepted').length
-  const rework = info.filter(x => x.rv === 'rework').length
-  const pending = Math.max(0, nShot - accepted - rework)
-  const chosenN = info.filter(x => x.chosen).length
-  const doneN = info.filter(x => x.s.status === 'done' || x.chosen).length
-  const promptN = myShots.filter(s => String(s.prompt || '').trim()).length
-  const promptStaleN = myShots.filter(s => s.prompt_stale).length
-  const promptLockN = myShots.filter(s => s.prompt_locked).length
-  const videoStaleN = myShots.filter(s => s.video_stale).length
-  const durSum = myShots.reduce((a, s) => a + parseDur(s.duration), 0)
+  const pct = (a, b) => (b > 0 ? Math.round((a / b) * 100) : 0)
 
-  /* 后期概览（配音 / 字幕 / 配乐 / 环境音） */
-  const postShots = (extra.post && extra.post.shots) || []
-  const postN = postShots.length || nShot
-  const voicedN = postShots.filter(x => (Number(x.voiced_count) || 0) > 0).length
-  const dialogN = postShots.filter(x => (Number(x.dialogue_count) || 0) > 0).length
-  const subN = postShots.filter(x => x.subtitle_mode !== 'off' && (Number(x.subtitle_count) || 0) > 0).length
-  const musicN = postShots.filter(x => x.music_on).length
-  const ambN = postShots.filter(x => x.ambience_on).length
+  /* 单集数据卡（整体或指定某一集复用计算） */
+  const summarizeShots = (shs) => {
+    const info = shs.map(s => { const p = abParse(s.params); return { s, p, rv: p.review || 'pending', chosen: !!(p && p.chosenTakeId) } })
+    const nShot = shs.length
+    const accepted = info.filter(x => x.rv === 'accepted').length
+    const rework = info.filter(x => x.rv === 'rework').length
+    const pending = Math.max(0, nShot - accepted - rework)
+    const chosenN = info.filter(x => x.chosen).length
+    const doneN = info.filter(x => x.s.status === 'done' || x.chosen).length
+    const promptN = shs.filter(s => String(s.prompt || '').trim()).length
+    const promptStaleN = shs.filter(s => s.prompt_stale).length
+    const videoStaleN = shs.filter(s => s.video_stale).length
+    const durSum = shs.reduce((a, s) => a + parseDur(s.duration), 0)
+    return { nShot, accepted, rework, pending, chosenN, doneN, promptN, promptStaleN, videoStaleN, durSum }
+  }
+
+  const vSum = summarizeShots(viewShots)
+  const allSum = summarizeShots(shotsAll)
 
   /* 素材按类型 */
   const assetGrp = { image: 0, chr: 0, scn: 0, prp: 0, video: 0, audio: 0, other: 0 }
   ;(assets || []).forEach(a => { assetGrp[KIND_GROUP(a.kind)]++ })
   const assetMissing = (assets || []).filter(a => a && a.exists === false).length
+  const kindChip = (k) => assetGrp[k] > 0 ? `${KIND_LABEL[k]} ${assetGrp[k]}` : null
+  const assetChips = ['image', 'chr', 'scn', 'prp', 'video', 'audio', 'other'].map(kindChip).filter(Boolean)
 
   /* 故事档案 */
   const bible = extra.bible || {}
@@ -170,218 +190,84 @@ export default function StudioOverview({ pid, project, cur, list = [], myShots =
   const plan = extra.plan || {}
   const planRows = [
     ['作品类型', WORK_TYPES[plan.workType] || (plan.workType ? String(plan.workType) : '')],
-    ['画幅', plan.aspect || ''],
-    ['语言', LANGS[plan.language] || plan.language || ''],
-    ['生成格式', FORMATS[plan.format] || plan.format || ''],
-    ['视听美学', (plan.aesthetic && plan.aesthetic !== 'free') ? plan.aesthetic : '自由风格'],
-    ['视频模型', plan.videoModel || ''],
+    ['画风', plan.styleNote ? String(plan.styleNote).slice(0, 18) : ((plan.aesthetic && plan.aesthetic !== 'free') ? String(plan.aesthetic).slice(0, 18) : '自由风格')],
+    ['画幅', plan.aspect || (Array.isArray(plan.aspects) ? plan.aspects[0] : '') || ''],
+    ['季集规划', plan.seasonCount || plan.episodesPerSeason ? `${Number(plan.seasonCount) || 1} 季 × ${Number(plan.episodesPerSeason) || 40} 集` : ''],
     ['提示词模型', plan.promptModel || ''],
-    ['动作指导', ACTIONS[plan.action] || plan.action || ''],
-    ['衔接方式', SEAMS[plan.seam] || plan.seam || ''],
+    ['视频模型', plan.videoModel ? String(plan.videoModel).slice(0, 16) : ''],
   ]
 
   /* 项目分工 */
   const teamStats = (extra.team && extra.team.stats) || null
 
-  /* 分集概览（全项目） */
+  /* 分集统计（卡片矩阵 + 弹窗共用） */
   const epRows = (list || []).map((sc, i) => {
     const segs = (segments || []).filter(g => g.script_id === sc.id)
     const shs = (shotsAll || []).filter(s => s.script_id === sc.id)
-    const st = shs.map(s => abParse(s.params))
-    const acc = st.filter(p => p && p.review === 'accepted').length
-    const dn = shs.filter((s, j) => s.status === 'done' || (st[j] && st[j].chosenTakeId)).length
+    const s = summarizeShots(shs)
+    const words = wordsOf(sc.content)
+    const seam = segs.length > 1 ? (linkConfirmedByScript && linkConfirmedByScript[sc.id] ? '已确认' : '待确认') : (segs.length === 1 ? '无需衔接' : '未分段')
+    let stage = 'todo', stageText = '未写正文'
+    if (words > 0 && !segs.length) { stage = 'todo'; stageText = '待解析分镜' }
+    else if (words > 0 && segs.length && !s.doneN) { stage = 'doing'; stageText = '制作中' }
+    else if (s.nShot > 0 && s.doneN >= s.nShot) { stage = 'done'; stageText = '成片就绪' }
+    else { stage = 'doing'; stageText = '出片中' }
     return {
-      id: sc.id, no: i + 1, title: stripEpTitle(sc.title) || '未命名', cur: !!(cur && sc.id === cur.id),
-      words: wordsOf(sc.content), segs: segs.length,
-      seam: segs.length > 1 ? (linkConfirmedByScript && linkConfirmedByScript[sc.id] ? '已确认' : '待确认') : (segs.length === 1 ? '无需衔接' : '未分段'),
-      shots: shs.length, done: dn, acc,
+      sc, id: sc.id, no: i + 1, title: stripEpTitle(sc.title) || '未命名',
+      words, segs: segs.length, seam, promptN: s.promptN, shots: s.nShot, done: s.doneN, acc: s.accepted,
+      stage, stageText, dur: fmtDur(s.durSum),
     }
   })
+
   const totalWords = epRows.reduce((a, r) => a + r.words, 0)
   const totalSegs = epRows.reduce((a, r) => a + r.segs, 0)
-  const totalShots = epRows.reduce((a, r) => a + r.shots, 0)
-  const totalDone = epRows.reduce((a, r) => a + r.done, 0)
-  const totalAcc = epRows.reduce((a, r) => a + r.acc, 0)
+  const totalShots = allSum.nShot
+  const totalDone = allSum.doneN
+  const totalAcc = allSum.accepted
+  const writtenN = epRows.filter(r => r.words > 0).length
+  const parsedN = epRows.filter(r => r.segs > 0).length
+  const avgWords = writtenN ? Math.round(totalWords / writtenN) : 0
 
-  /* 逐段制作看板（只读） */
-  const rows = curSegments.map((g, i) => {
-    const shot = myShots.find(s => s.segment_id === g.id) || myShots[i] || null
-    return { seg: g, shot, cells: abCells(g, shot, assets) }
-  })
-  const rowTotal = rows.length
-  const doneOf = (k) => rows.filter(r => r.cells[k].st === 'ok').length
-  const shown = only ? rows.filter(r => r.cells[only].st !== 'ok') : rows
-  const pct = (a, b) => (b > 0 ? Math.round((a / b) * 100) : 0)
+  /* 单集模式精确后期指标（与原有单集口径一致） */
+  const epPostShots = (epPost && epPost.shots) || []
+  const epPostN = epPostShots.length || vSum.nShot
+  const voicedN = epPostShots.filter(x => (Number(x.voiced_count) || 0) > 0).length
+  const dialogN = epPostShots.filter(x => (Number(x.dialogue_count) || 0) > 0).length
+  const subN = epPostShots.filter(x => x.subtitle_mode !== 'off' && (Number(x.subtitle_count) || 0) > 0).length
+  const musicN = epPostShots.filter(x => x.music_on).length
+  const ambN = epPostShots.filter(x => x.ambience_on).length
 
-  const kindChip = (k) => assetGrp[k] > 0 ? `${KIND_LABEL[k]} ${assetGrp[k]}` : null
-  const assetChips = ['image', 'chr', 'scn', 'prp', 'video', 'audio', 'other'].map(kindChip).filter(Boolean)
+  /* 整体流程管线（全剧维度） */
+  const globalFlow = [
+    { k: 'up', t: '剧本编写', ok: list.length > 0 && writtenN === list.length, cur: writtenN < list.length },
+    { k: 'parse', t: '段落解析', ok: list.length > 0 && parsedN === list.length, cur: parsedN < list.length },
+    { k: 'shot', t: '分镜与提示词', ok: totalShots > 0 && allSum.promptN >= totalShots, cur: totalShots > 0 && allSum.promptN < totalShots },
+    { k: 'img', t: '出片完成', ok: totalShots > 0 && totalDone >= totalShots, cur: totalDone > 0 && totalDone < totalShots },
+    { k: 'ok', t: '审片交付', ok: totalShots > 0 && totalAcc >= totalShots, cur: totalAcc > 0 && totalAcc < totalShots },
+  ]
 
-  return (
-    <div className="scr-tabpane ov-page">
-      {/* 1) 项目头部 */}
-      <div className="ov-hero">
-        <div className="ov-hero-l">
-          <div className="ov-hero-name">{project?.name || '未命名项目'}<span className="ov-chip">短剧项目</span></div>
-          {project?.description ? <div className="ov-hero-desc">{project.description}</div> : null}
-          <div className="ov-hero-meta">
-            <span>第 <b>{epNo}</b> 集 · {stripEpTitle(title) || '未命名'}</span>
-            <span>全项目 <b>{list.length}</b> 集</span>
-            <span>创建 {fmtTime(project?.created_at)}</span>
-            <span>更新 {fmtTime(project?.updated_at)}</span>
-          </div>
-        </div>
-        <div className="ov-hero-r">
-          <div className="ov-hero-prog-t"><span>本集成片进度</span><b>{doneN} / {nShot}</b></div>
-          <div className="ov-bar"><i style={{ width: pct(doneN, nShot) + '%' }} /></div>
-          <div className="ov-hero-prog-s">审核通过 {accepted} · 待审核 {pending} · 需返工 {rework} · 已采用 {chosenN}</div>
-        </div>
-      </div>
-
-      {/* 2) 四个核心数字 */}
-      <div className="ov-kpis">
-        <div className="ov-kpi"><span>本集剧本字数</span><b>{chars}</b><i>全项目 {totalWords} 字 · {list.length} 集</i></div>
-        <div className="ov-kpi"><span>本集分镜</span><b>{nShot}</b><i>{curSegments.length} 段 · 合计 {fmtDur(durSum)}</i></div>
-        <div className="ov-kpi"><span>已出成片</span><b>{doneN}<small> / {nShot}</small></b><i>已采用 {chosenN} · 已出画面 {pct(doneN, nShot)}%</i></div>
-        <div className="ov-kpi"><span>审核通过</span><b>{accepted}<small> / {nShot}</small></b><i>待审核 {pending} · 需返工 {rework}</i></div>
-      </div>
-
-      {/* 3) 流程步骤（只读） */}
-      {(flowSteps || []).length ? (
-        <div className="scr-flow" title="按流程顺序显示本集各步骤完成情况（只读）">
-          {flowSteps.map((s, i) => (
-            <div key={s.k} className={'scr-step' + (s.ok ? ' ok' : '') + (s.cur ? ' cur' : '')}>
-              <span className="scr-step-no">{s.ok ? '✓' : i + 1}</span>
-              <span>{s.t}</span>
-            </div>
-          ))}
-        </div>
-      ) : null}
-
-      {/* 4) 明细卡 */}
-      <div className="ov-grid">
-        <section className="ov-card">
-          <h4>本集制作进度</h4>
-          <StatRow lb="提示词已写" ok={promptN} total={nShot} warn={promptStaleN ? `待更新 ${promptStaleN}` : (promptLockN ? `锁稿 ${promptLockN}` : '')} />
-          <StatRow lb="已出成片 / 画面" ok={doneN} total={nShot} warn={videoStaleN ? `视频待更新 ${videoStaleN}` : ''} />
-          <StatRow lb="已采用成片" ok={chosenN} total={nShot} />
-          <StatRow lb="审核通过" ok={accepted} total={nShot} warn={rework ? `返工 ${rework}` : (pending ? `待审 ${pending}` : '')} />
-          <div className="ov-mini">
-            <span>段落 {curSegments.length}</span>
-            <span>分镜时长 {fmtDur(durSum)}</span>
-            {promptLockN ? <span>锁稿 {promptLockN}</span> : null}
-          </div>
-        </section>
-
-        <section className="ov-card">
-          <h4>声音与后期 <em>{extra.post ? '' : '读取中…'}</em></h4>
-          <StatRow lb="有台词" ok={dialogN} total={postN} />
-          <StatRow lb="已配音" ok={voicedN} total={postN} />
-          <StatRow lb="有字幕" ok={subN} total={postN} />
-          <StatRow lb="配乐开启" ok={musicN} total={postN} />
-          <StatRow lb="环境音开启" ok={ambN} total={postN} />
-          <div className="ov-mini">
-            <span>配音口径：整集 {Number((extra.post && extra.post.total_duration) || 0) || '—'} 秒</span>
-          </div>
-        </section>
-
-        <section className="ov-card">
-          <h4>素材 <em>{assets.length} 项</em></h4>
-          {assetChips.length ? (
-            <div className="ov-chips">
-              {assetChips.map(t => <span className="ov-tag" key={t}>{t}</span>)}
-              {assetMissing ? <span className="ov-tag bad">文件缺失 {assetMissing}</span> : null}
-            </div>
-          ) : <div className="ov-empty">当前项目还没有素材</div>}
-          <div className="ov-mini">
-            <span>素材随项目共用：可被任意一集的段落绑定</span>
-          </div>
-        </section>
-
-        <section className="ov-card">
-          <h4>故事档案 <em>{bibleTotal} 条</em></h4>
-          {bibleTotal ? (
-            <div className="ov-chips">
-              {bibleRows.filter(x => x[1] > 0).map(([lb, n]) => <span className="ov-tag" key={lb}>{lb} {n}</span>)}
-            </div>
-          ) : <div className="ov-empty">{extra.loaded ? '还没有抽取故事档案（到「故事档案」页抽取）' : '读取中…'}</div>}
-        </section>
-
-        <section className="ov-card">
-          <h4>创作方案</h4>
-          <div className="ov-kvs">
-            {planRows.map(([lb, v]) => (
-              <div className="ov-kvs-row" key={lb}><span>{lb}</span><b className={v ? '' : 'dim'}>{v || '未设置'}</b></div>
-            ))}
-          </div>
-        </section>
-
-        <section className="ov-card">
-          <h4>项目分工 <em>{(teamStats && teamStats.total) || 0} 项任务</em></h4>
-          {teamStats && teamStats.total ? (
-            <>
-              <div className="ov-chips">
-                <span className="ov-tag">已派单 {teamStats.dispatched || 0}</span>
-                <span className="ov-tag">已提交 {teamStats.submitted || 0}</span>
-                <span className="ov-tag ok">已通过 {teamStats.accepted || 0}</span>
-                {teamStats.rework ? <span className="ov-tag bad">返工 {teamStats.rework}</span> : null}
-                {teamStats.cancelled ? <span className="ov-tag">取消 {teamStats.cancelled || 0}</span> : null}
-              </div>
-              <div className="ov-mini"><span>任务按项目分工派单与验收</span></div>
-            </>
-          ) : <div className="ov-empty">{extra.loaded ? '还没有创建项目分工任务' : '读取中…'}</div>}
-        </section>
-      </div>
-
-      {/* 5) 分集概览 */}
-      <section className="ov-card ov-eps">
-        <h4>分集概览 · 共 {list.length} 集 <em>全项目：{totalWords} 字 · {totalSegs} 段 · {totalShots} 镜 · {totalDone} 成片 · {totalAcc} 通过</em></h4>
-        {epRows.length ? (
-          <div className="ov-table-wrap">
-            <table className="ov-table">
-              <thead>
-                <tr>
-                  <th>集</th><th>标题</th><th className="num">字数</th><th className="num">段落</th><th>衔接</th><th className="num">分镜</th><th className="num">成片</th><th className="num">审核通过</th>
-                </tr>
-              </thead>
-              <tbody>
-                {epRows.map(r => (
-                  <tr key={r.id} className={r.cur ? 'cur' : ''}>
-                    <td><b>第{r.no}集</b>{r.cur ? <span className="ov-cur-tag">当前</span> : null}</td>
-                    <td className="ov-ep-title" title={r.title}>{r.title}</td>
-                    <td className="num">{r.words}</td>
-                    <td className="num">{r.segs}</td>
-                    <td className={'ov-seam' + (r.seam === '已确认' || r.seam === '无需衔接' ? ' ok' : r.seam === '待确认' ? ' warn' : '')}>{r.seam}</td>
-                    <td className="num">{r.shots}</td>
-                    <td className="num">{r.done}</td>
-                    <td className="num">{r.acc}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : <div className="ov-empty">当前项目还没有剧本（到「剧本」页上传或新建）</div>}
-      </section>
-
-      {/* 6) 本集逐段状态（只读矩阵） */}
-      <section className="ov-card">
-        <div className="ab-head">
-          <div className="ab-guide">
-            <span className="ab-guide-dot" />
-            <b>本集逐段状态</b>
-            <span className="ab-guide-hint">按阶段显示每一段做到哪一步（只读，点阶段可只看未完成的段）</span>
-          </div>
-          <div className="ab-stages">
-            {ASTAGES.map(x => {
-              const d = doneOf(x.k); const on = only === x.k
-              return (
-                <button key={x.k} type="button" className={'ab-stage' + (on ? ' on' : '') + (d === rowTotal && rowTotal ? ' full' : '')}
-                  onClick={() => setOnly(on ? '' : x.k)} title={`只看「${x.t}」未完成的段`}>
-                  <span>{x.t}</span><b>{d}/{rowTotal}</b>
-                </button>
-              )
-            })}
-            {only && <button type="button" className="ab-clear" onClick={() => setOnly('')}>显示全部</button>}
-          </div>
+  /* 逐段状态矩阵（单集模式主区展示 / 弹窗内展示） */
+  const renderSegMatrix = (segs, shs, onlyKey, setOnlyKey, compact) => {
+    const rows = segs.map((g, i) => {
+      const shot = shs.find(s => s.segment_id === g.id) || shs[i] || null
+      return { seg: g, shot, cells: abCells(g, shot, assets) }
+    })
+    const rowTotal = rows.length
+    const doneOf = (k) => rows.filter(r => r.cells[k].st === 'ok').length
+    const shown = onlyKey ? rows.filter(r => r.cells[onlyKey].st !== 'ok') : rows
+    return (
+      <div className="ab-table-wrap">
+        <div className="ab-stages ov-ab-stages">
+          {ASTAGES.map(x => {
+            const d = doneOf(x.k); const on = onlyKey === x.k
+            return (
+              <button key={x.k} type="button" className={'ab-stage' + (on ? ' on' : '') + (d === rowTotal && rowTotal ? ' full' : '')}
+                onClick={() => setOnlyKey(on ? '' : x.k)} title={`只看「${x.t}」未完成的段`}>
+                <span>{x.t}</span><b>{d}/{rowTotal}</b>
+              </button>
+            )
+          })}
+          {onlyKey && <button type="button" className="ab-clear" onClick={() => setOnlyKey('')}>显示全部</button>}
         </div>
         {shown.length ? (
           <div className="ab-table">
@@ -407,9 +293,288 @@ export default function StudioOverview({ pid, project, cur, list = [], myShots =
             ))}
           </div>
         ) : (
-          <div className="ab-empty">{rowTotal ? `「${(ASTAGES.find(x => x.k === only) || {}).t}」全部完成` : (list.length ? '本集还没有段落（在「剧本」页点「一键解析剧本」后生成）' : '还没有剧本与段落')}</div>
+          <div className="ab-empty">{rowTotal ? `「${(ASTAGES.find(x => x.k === onlyKey) || {}).t}」全部完成` : '本集还没有解析段落（到「剧本」页点「一键解析剧本」后生成）'}</div>
         )}
+      </div>
+    )
+  }
+
+  /* 弹窗内选集切换（局部 state，不动概览背后选集与剧本医生） */
+  const modalIdx = modalId ? epRows.findIndex(r => r.id === modalId) : -1
+  const modalRow = modalIdx >= 0 ? epRows[modalIdx] : null
+  const goEditEpisode = (sc) => {
+    setModalId(null)
+    if (open && sc) open(sc)
+    if (setTab) setTab('script')
+  }
+
+  return (
+    <div className="scr-tabpane ov-page">
+      {/* 1) 头部：整体总览 或 单集概览 */}
+      <div className="ov-hero">
+        <div className="ov-hero-l">
+          <div className="ov-hero-name">
+            {project?.name || '未命名项目'}
+            <span className="ov-chip">{isAll ? '全剧整体总览' : `第 ${viewEp ? epRows.find(r => r.id === viewEp.id)?.no || '' : ''} 集概览`}</span>
+            {!isAll && onScopeChange ? <button type="button" className="ov-link-btn" onClick={() => onScopeChange('__all__')}>← 返回整体总览</button> : null}
+          </div>
+          {project?.description ? <div className="ov-hero-desc">{project.description}</div> : null}
+          <div className="ov-hero-meta">
+            {isAll ? (
+              <>
+                <span>共 <b>{list.length}</b> 集</span>
+                <span>已写正文 <b>{writtenN}</b> 集</span>
+                <span>剧本总字数 <b>{totalWords}</b></span>
+                <span>平均每集 <b>{avgWords}</b> 字</span>
+                {plan.seasonCount || plan.episodesPerSeason ? <span>规划 {Number(plan.seasonCount) || 1} 季 × {Number(plan.episodesPerSeason) || 40} 集</span> : null}
+              </>
+            ) : (
+              <>
+                <span>本集标题：<b>{viewEp ? (stripEpTitle(viewEp.title) || '未命名') : '—'}</b></span>
+                <span>全剧共 {list.length} 集 · 总字数 {totalWords}</span>
+                <span>更新 {fmtTime(project?.updated_at)}</span>
+              </>
+            )}
+          </div>
+        </div>
+        <div className="ov-hero-r">
+          <div className="ov-hero-prog-t"><span>{isAll ? '全剧出片进度' : '本集出片进度'}</span><b>{vSum.doneN} / {vSum.nShot}</b></div>
+          <div className="ov-bar"><i style={{ width: pct(vSum.doneN, vSum.nShot) + '%' }} /></div>
+          <div className="ov-hero-prog-s">审核通过 {vSum.accepted} · 待审核 {vSum.pending} · 需返工 {vSum.rework} · 已采用 {vSum.chosenN}</div>
+        </div>
+      </div>
+
+      {/* 2) 四个核心数字（默认全剧口径） */}
+      <div className="ov-kpis">
+        <div className="ov-kpi"><span>{isAll ? '全剧剧本总字数' : '本集剧本字数'}</span><b>{isAll ? totalWords : wordsOf(viewEp && viewEp.content)}</b><i>{isAll ? `已写 ${writtenN}/${list.length} 集 · 平均 ${avgWords} 字` : `全剧共 ${totalWords} 字`}</i></div>
+        <div className="ov-kpi"><span>{isAll ? '全剧段落与分镜' : '本集段落与分镜'}</span><b>{vSum.nShot}</b><i>{viewSegs.length} 段 · 合计 {fmtDur(vSum.durSum)}</i></div>
+        <div className="ov-kpi"><span>已出成片</span><b>{vSum.doneN}<small> / {vSum.nShot}</small></b><i>已采用 {vSum.chosenN} · 出片率 {pct(vSum.doneN, vSum.nShot)}%</i></div>
+        <div className="ov-kpi"><span>审核通过</span><b>{vSum.accepted}<small> / {vSum.nShot}</small></b><i>待审核 {vSum.pending} · 需返工 {vSum.rework}</i></div>
+      </div>
+
+      {/* 3) 流程进度条（整体看全剧，单集看该集） */}
+      {isAll ? (
+        <div className="scr-flow" title="全剧各阶段整体完成情况（只读统计）">
+          {globalFlow.map((s, i) => (
+            <div key={s.k} className={'scr-step' + (s.ok ? ' ok' : '') + (s.cur ? ' cur' : '')}>
+              <span className="scr-step-no">{s.ok ? '✓' : i + 1}</span>
+              <span>{s.t}</span>
+            </div>
+          ))}
+        </div>
+      ) : (() => {
+        const fl = [
+          { k: 's', t: '剧本正文', ok: wordsOf(viewEp && viewEp.content) > 0 },
+          { k: 'p', t: '解析段落', ok: viewSegs.length > 0 },
+          { k: 'se', t: '镜头衔接', ok: viewSegs.length <= 1 || !!(viewEp && linkConfirmedByScript && linkConfirmedByScript[viewEp.id]) },
+          { k: 'pr', t: '分镜提示词', ok: vSum.nShot > 0 && vSum.promptN >= vSum.nShot },
+          { k: 'vd', t: '出片审片', ok: vSum.nShot > 0 && vSum.accepted >= vSum.nShot },
+        ]
+        return (
+          <div className="scr-flow" title="本集各阶段完成情况（只读统计）">
+            {fl.map((s, i) => (
+              <div key={s.k} className={'scr-step' + (s.ok ? ' ok' : '')}>
+                <span className="scr-step-no">{s.ok ? '✓' : i + 1}</span>
+                <span>{s.t}</span>
+              </div>
+            ))}
+          </div>
+        )
+      })()}
+
+      {/* 4) 多维明细卡 */}
+      <div className="ov-grid">
+        <section className="ov-card">
+          <h4>{isAll ? '全剧制作进度' : '本集制作进度'}</h4>
+          <StatRow lb="提示词已写" ok={vSum.promptN} total={vSum.nShot} warn={vSum.promptStaleN ? `待更新 ${vSum.promptStaleN}` : ''} />
+          <StatRow lb="已出成片 / 画面" ok={vSum.doneN} total={vSum.nShot} warn={vSum.videoStaleN ? `待更新 ${vSum.videoStaleN}` : ''} />
+          <StatRow lb="已采用成片" ok={vSum.chosenN} total={vSum.nShot} />
+          <StatRow lb="审核通过" ok={vSum.accepted} total={vSum.nShot} warn={vSum.rework ? `返工 ${vSum.rework}` : (vSum.pending ? `待审 ${vSum.pending}` : '')} />
+          <div className="ov-mini">
+            <span>段落 {viewSegs.length}</span>
+            <span>总时长 {fmtDur(vSum.durSum)}</span>
+          </div>
+        </section>
+
+        <section className="ov-card">
+          {isAll ? (
+            <>
+              <h4>剧本与设定健康度</h4>
+              <StatRow lb="已编写正文的剧集" ok={writtenN} total={list.length} warn={writtenN < list.length ? `${list.length - writtenN} 集未写` : ''} />
+              <StatRow lb="已解析段落的剧集" ok={parsedN} total={list.length} />
+              <StatRow lb="创作方案设定项" ok={planRows.filter(r => r[1]).length} total={planRows.length} />
+              <div className="ov-mini"><span>伏笔未回收线索：{Array.isArray(bible.threads) ? bible.threads.filter(t => String(t.state || '').toLowerCase() === 'open').length : 0} 条</span></div>
+            </>
+          ) : (
+            <>
+              <h4>本集声音与后期</h4>
+              <StatRow lb="有台词分镜" ok={dialogN} total={epPostN} />
+              <StatRow lb="已配音分镜" ok={voicedN} total={epPostN} />
+              <StatRow lb="有字幕分镜" ok={subN} total={epPostN} />
+              <StatRow lb="配乐 / 环境音开启" ok={musicN} total={epPostN} />
+              <div className="ov-mini"><span>环境音开启 {ambN} 段 · 本集时长 {Number((epPost && epPost.total_duration) || 0) || '—'} 秒</span></div>
+            </>
+          )}
+        </section>
+
+        <section className="ov-card">
+          <h4>素材 <em>{assets.length} 项</em></h4>
+          {assetChips.length ? (
+            <div className="ov-chips">
+              {assetChips.map(t => <span className="ov-tag" key={t}>{t}</span>)}
+              {assetMissing ? <span className="ov-tag bad">文件缺失 {assetMissing}</span> : null}
+            </div>
+          ) : <div className="ov-empty">当前项目还没有素材</div>}
+          <div className="ov-mini"><span>素材随项目共用：可被任意一集的段落绑定</span></div>
+        </section>
+
+        <section className="ov-card">
+          <h4>故事档案 <em>{bibleTotal} 条</em></h4>
+          {bibleTotal ? (
+            <div className="ov-chips">
+              {bibleRows.filter(x => x[1] > 0).map(([lb, n]) => <span className="ov-tag" key={lb}>{lb} {n}</span>)}
+            </div>
+          ) : <div className="ov-empty">{extra.loaded ? '还没有故事档案内容（到「故事档案」页手动编写或抽取）' : '读取中…'}</div>}
+        </section>
+
+        <section className="ov-card">
+          <h4>创作方案</h4>
+          <div className="ov-kvs">
+            {planRows.map(([lb, v]) => (
+              <div className="ov-kvs-row" key={lb}><span>{lb}</span><b className={v ? '' : 'dim'}>{v || '未设置'}</b></div>
+            ))}
+          </div>
+        </section>
+
+        <section className="ov-card">
+          <h4>项目分工 <em>{(teamStats && teamStats.total) || 0} 项任务</em></h4>
+          {teamStats && teamStats.total ? (
+            <>
+              <div className="ov-chips">
+                <span className="ov-tag">已派单 {teamStats.dispatched || 0}</span>
+                <span className="ov-tag">已提交 {teamStats.submitted || 0}</span>
+                <span className="ov-tag ok">已通过 {teamStats.accepted || 0}</span>
+                {teamStats.rework ? <span className="ov-tag bad">返工 {teamStats.rework}</span> : null}
+              </div>
+              <div className="ov-mini"><span>可选协作模块，不影响主流程</span></div>
+            </>
+          ) : <div className="ov-empty">{extra.loaded ? '暂无项目分工任务（可在菜单设置中开启该模块）' : '读取中…'}</div>}
+        </section>
+      </div>
+
+      {/* 5) 分集状态多模块卡片（点击弹窗查看单集详情） */}
+      <section className="ov-card ov-ep-cards-sec">
+        <div className="ov-ep-sec-head">
+          <h4>分集状态一览 <em>共 {list.length} 集 · 点任意一集卡片弹窗查看详情（只读）</em></h4>
+          <div className="ov-ep-filters">
+            {[['all', `全部 ${list.length}`], ['todo', '待写/待解析'], ['doing', '制作中'], ['done', '成片就绪']].map(([k, lb]) => (
+              <button key={k} type="button" className={'ov-filter-btn' + (epFilter === k ? ' on' : '')} onClick={() => setEpFilter(k)}>{lb}</button>
+            ))}
+          </div>
+        </div>
+        {epRows.length ? (
+          <div className="ov-ep-cards">
+            {epRows.filter(r => epFilter === 'all' || r.stage === epFilter).map(r => (
+              <div key={r.id} role="button" tabIndex={0} className={'ov-ep-card' + (modalId === r.id ? ' on' : '')}
+                onClick={() => setModalId(r.id)}
+                onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setModalId(r.id) } }}
+                title="点击查看本集详细概览弹窗">
+                <div className="ov-ep-card-h">
+                  <b>第{r.no}集</b>
+                  <span className={'ov-stage-tag st-' + r.stage}>{r.stageText}</span>
+                </div>
+                <div className="ov-ep-card-t" title={r.title}>{r.title}</div>
+                <div className="ov-ep-card-meta">
+                  <span>{r.words} 字</span><span>{r.segs} 段</span><span>{r.shots} 分镜</span>
+                </div>
+                <div className="ov-ep-mini-prog">
+                  <div className="ov-ep-mini-prog-t"><span>出片进度</span><span>{r.done}/{r.shots}</span></div>
+                  <div className="ov-bar"><i style={{ width: pct(r.done, r.shots) + '%' }} /></div>
+                </div>
+                <div className="ov-ep-card-f">
+                  <span>提示词 {r.promptN}/{r.shots}</span>
+                  <span className={'ov-seam' + (r.seam === '已确认' || r.seam === '无需衔接' ? ' ok' : r.seam === '待确认' ? ' warn' : '')}>衔接：{r.seam}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : <div className="ov-empty">当前项目还没有剧本（到「剧本」页上传或新建）</div>}
+        {epRows.length && !epRows.some(r => epFilter === 'all' || r.stage === epFilter) ? <div className="ov-empty">当前筛选条件下没有剧集</div> : null}
       </section>
+
+      {/* 6) 逐段状态矩阵：整体模式给引导，单集模式直接展示 */}
+      {!isAll && viewEp ? (
+        <section className="ov-card">
+          <div className="ab-head">
+            <div className="ab-guide">
+              <span className="ab-guide-dot" />
+              <b>第 {epRows.find(r => r.id === viewEp.id)?.no || ''} 集逐段状态</b>
+              <span className="ab-guide-hint">只读展示本集各段五阶段进度</span>
+            </div>
+          </div>
+          {renderSegMatrix(viewSegs, viewShots, only, setOnly, false)}
+        </section>
+      ) : (
+        <section className="ov-card ov-hint-card">
+          <span>想看某一集的逐段明细？点上方任意一集卡片在弹窗查看，或在页面顶部选集器切到该集。</span>
+        </section>
+      )}
+
+      {/* 分集详情弹窗（只读 + 弹窗内选集/上下集 + 跳转编辑） */}
+      {modalRow && (
+        <div className="ov-modal-mask" onClick={() => setModalId(null)}>
+          <div className="ov-modal" onClick={e => e.stopPropagation()} role="dialog" aria-modal="true">
+            <div className="ov-modal-head">
+              <div>
+                <div className="ov-modal-title">第 {modalRow.no} 集 · {modalRow.title}<span className="ov-chip">只读概览</span></div>
+                <div className="ov-modal-sub">{modalRow.stageText} · 弹窗内可切换查看其它剧集详情</div>
+              </div>
+              <div className="ov-modal-nav">
+                <button type="button" className="ov-btn-sm" disabled={modalIdx <= 0} onClick={() => setModalId(epRows[modalIdx - 1].id)}>← 上一集</button>
+                <select className="scr-select" value={modalRow.id} onChange={e => setModalId(e.target.value)} aria-label="弹窗内选集">
+                  {epRows.map(r => <option key={r.id} value={r.id}>第{r.no}集 · {r.title}</option>)}
+                </select>
+                <button type="button" className="ov-btn-sm" disabled={modalIdx >= epRows.length - 1} onClick={() => setModalId(epRows[modalIdx + 1].id)}>下一集 →</button>
+                <button type="button" className="ov-modal-x" onClick={() => setModalId(null)} title="关闭弹窗">×</button>
+              </div>
+            </div>
+            <div className="ov-modal-body">
+              <div className="ov-kpis ov-modal-kpis">
+                <div className="ov-kpi"><span>本集字数</span><b>{modalRow.words}</b><i>段落 {modalRow.segs} · 衔接 {modalRow.seam}</i></div>
+                <div className="ov-kpi"><span>分镜 / 提示词</span><b>{modalRow.shots}</b><i>提示词已写 {modalRow.promptN} / {modalRow.shots}</i></div>
+                <div className="ov-kpi"><span>已出成片</span><b>{modalRow.done}<small> / {modalRow.shots}</small></b><i>进度 {pct(modalRow.done, modalRow.shots)}%</i></div>
+                <div className="ov-kpi"><span>审核通过</span><b>{modalRow.acc}</b><i>分镜总时长 {modalRow.dur}</i></div>
+              </div>
+              <div className="ov-card ov-modal-sec">
+                <h4>本集正文预览 <em>前 360 字 · 只读</em></h4>
+                {String(modalRow.sc.content || '').trim() ? (
+                  <div className="ov-preview-text">{String(modalRow.sc.content || '').slice(0, 360)}{String(modalRow.sc.content || '').length > 360 ? '…' : ''}</div>
+                ) : <div className="ov-empty">本集还没有编写正文</div>}
+              </div>
+              <div className="ov-card ov-modal-sec">
+                <h4>本集逐段状态 <em>{modalRow.segs} 段</em></h4>
+                <ModalSegMatrix pid={pid} row={modalRow} segments={segments} shotsAll={shotsAll} assets={assets} pad2={pad2} renderSegMatrix={renderSegMatrix} />
+              </div>
+            </div>
+            <div className="ov-modal-foot">
+              <button type="button" className="ov-btn-sm" onClick={() => { if (onScopeChange) onScopeChange(modalRow.id); setModalId(null) }}>在主概览中只看本集</button>
+              <div className="ov-modal-foot-r">
+                <button type="button" className="ov-btn-sm" onClick={() => setModalId(null)}>关闭</button>
+                <button type="button" className="ov-btn-pri" onClick={() => goEditEpisode(modalRow.sc)}>去剧本页编辑第{modalRow.no}集 →</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
+}
+
+/* 弹窗内的逐段矩阵（独立管理「只看未完成」筛选，不与背后页面串状态） */
+function ModalSegMatrix({ row, segments = [], shotsAll = [], assets = [], pad2, renderSegMatrix }) {
+  const [onlyM, setOnlyM] = useState('')
+  useEffect(() => { setOnlyM('') }, [row && row.id])
+  const segs = (segments || []).filter(g => g.script_id === row.id).sort((a, b) => (a.idx || 0) - (b.idx || 0))
+  const shs = (shotsAll || []).filter(s => s.script_id === row.id)
+  return renderSegMatrix(segs, shs, onlyM, setOnlyM, true)
 }

@@ -13,7 +13,7 @@ export default function ScriptsHeader(P) {
   const {
     cur, fileRef, list, newProject, onPickFile, open,
     pid, project, projects, setProject, tab, kbInfo,
-    planScope, setPlanScope, bibleAll, setBibleAll,
+    planScope, setPlanScope, bibleAll, setBibleAll, ovScope, setOvScope,
     fs, onToggleFs, openWizard,
   } = P
   return (
@@ -33,7 +33,10 @@ export default function ScriptsHeader(P) {
           <option value="__new__">＋ 新建项目…</option>
         </select>
         {tab === 'overview' ? (
-          <span className="scr-select scr-select-whole" style={{ display: 'inline-flex', alignItems: 'center', cursor: 'default', fontSize: 12.5 }} title="概览面向整个项目全部剧集，不绑定单一集">整体 · 全部 {list.length} 集</span>
+          <select className="scr-select" value={ovScope || '__all__'} disabled={!list.length} title="默认显示全剧整体总览；也可切换查看某一集的概览" onChange={e => { if (setOvScope) setOvScope(e.target.value || '__all__') }}>
+            <option value="__all__">整体 · 全部 {list.length} 集</option>
+            {list.map((s, i) => <option key={s.id} value={s.id}>{epLabel(i, s)}</option>)}
+          </select>
         ) : tab === 'plan' ? (
           <select className="scr-select" value={planScope === 'episode' && cur ? cur.id : '__all__'} disabled={!list.length} title="创作方案默认面向全集（项目默认方案，全片生效）；选具体某一集可编辑该集的本集覆盖" onChange={e => {
             const v = e.target.value

@@ -94,3 +94,71 @@ body.light .ov-seam.warn { color: #92580a; }
 body.light .ov-seg b { color: #5a6d84; }
 body.light .ov-seg span { color: #1e2a3a; }
 body.light .ov-mini { border-top-color: #e6ebf4; }
+
+/* 分集状态卡片矩阵与详情弹窗（概览改版新增，按钮选中态不改字重） */
+.ov-link-btn { border: 1px solid rgba(76,141,255,.35); background: rgba(76,141,255,.12); color: #8fc4ff; font-size: 11.5px; padding: 2px 9px; border-radius: 6px; cursor: pointer; font-weight: 400; }
+.ov-link-btn:hover { background: rgba(76,141,255,.2); }
+
+.ov-ep-sec-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.ov-ep-filters { display: flex; gap: 6px; flex-wrap: wrap; }
+.ov-filter-btn { padding: 3px 10px; border-radius: 7px; border: 1px solid #222634; background: #121622; color: var(--muted); font-size: 11.5px; cursor: pointer; font-weight: 400; }
+.ov-filter-btn:hover { color: var(--text); border-color: #34405a; }
+.ov-filter-btn.on { background: rgba(76,141,255,.16); border-color: rgba(76,141,255,.5); color: #8fc4ff; }
+
+.ov-ep-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(225px, 1fr)); gap: 10px; }
+.ov-ep-card { display: flex; flex-direction: column; gap: 7px; padding: 11px 12px; border-radius: 10px; border: 1px solid #222634; background: #0e111a; cursor: pointer; transition: border-color .15s, background .15s; }
+.ov-ep-card:hover { border-color: rgba(76,141,255,.55); background: #121726; }
+.ov-ep-card.on { border-color: #4c8dff; background: rgba(76,141,255,.08); }
+.ov-ep-card-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ov-ep-card-h b { font-size: 13px; }
+.ov-stage-tag { font-size: 11px; padding: 1px 7px; border-radius: 99px; border: 1px solid #2b3244; color: #b8c1d1; background: rgba(255,255,255,.03); white-space: nowrap; }
+.ov-stage-tag.st-todo { color: #f4c97a; border-color: rgba(244,201,122,.35); background: rgba(244,201,122,.08); }
+.ov-stage-tag.st-doing { color: #8fc4ff; border-color: rgba(76,141,255,.4); background: rgba(76,141,255,.12); }
+.ov-stage-tag.st-done { color: #3ee0a0; border-color: rgba(62,224,160,.4); background: rgba(62,224,160,.1); }
+.ov-ep-card-t { font-size: 12.5px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ov-ep-card-meta { display: flex; gap: 10px; font-size: 11.5px; color: var(--muted); flex-wrap: wrap; }
+.ov-ep-mini-prog { display: flex; flex-direction: column; gap: 4px; }
+.ov-ep-mini-prog-t { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ov-ep-card-f { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding-top: 6px; border-top: 1px dashed #1d2230; font-size: 11px; color: var(--muted); }
+.ov-seam.warn { color: #f4c97a; }
+
+.ov-ab-stages { display: flex; gap: 6px; flex-wrap: wrap; padding: 4px 0 10px; }
+
+.ov-hint-card { align-items: flex-start; font-size: 12px; color: var(--muted); }
+
+.ov-modal-mask { position: fixed; inset: 0; z-index: 10050; background: rgba(3,5,10,.68); backdrop-filter: blur(2px); display: flex; align-items: center; justify-content: center; padding: 20px; box-sizing: border-box; }
+.ov-modal { width: min(940px, 96vw); max-height: 88vh; display: flex; flex-direction: column; background: #10131d; border: 1px solid #283049; border-radius: 14px; box-shadow: 0 24px 64px rgba(0,0,0,.55); overflow: hidden; color: #e6ecf5; }
+.ov-modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 13px 16px; border-bottom: 1px solid #1d2230; background: #121622; }
+.ov-modal-title { font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+.ov-modal-sub { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+.ov-modal-nav { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ov-modal-x { width: 28px; height: 28px; border-radius: 7px; border: 1px solid #283049; background: #161b28; color: #b8c1d1; font-size: 18px; line-height: 1; cursor: pointer; font-weight: 400; }
+.ov-modal-x:hover { color: #fff; border-color: #4c8dff; }
+
+.ov-btn-sm { padding: 5px 11px; border-radius: 8px; border: 1px solid #283049; background: #161b28; color: #dbe5f3; font-size: 12px; cursor: pointer; font-weight: 400; white-space: nowrap; }
+.ov-btn-sm:hover:not(:disabled) { border-color: rgba(76,141,255,.5); background: rgba(76,141,255,.12); }
+.ov-btn-sm:disabled { opacity: .45; cursor: not-allowed; }
+.ov-btn-pri { padding: 5px 13px; border-radius: 8px; border: 1px solid rgba(76,141,255,.65); background: rgba(76,141,255,.24); color: #dbeaff; font-size: 12px; cursor: pointer; font-weight: 400; white-space: nowrap; }
+.ov-btn-pri:hover { background: rgba(76,141,255,.36); }
+
+.ov-modal-body { flex: 1; overflow: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+.ov-modal-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.ov-modal-sec { background: #0c0f18; }
+.ov-preview-text { font-size: 12.5px; line-height: 1.75; color: #cbd5e6; white-space: pre-wrap; word-break: break-word; background: rgba(255,255,255,.025); border: 1px solid #1d2230; border-radius: 8px; padding: 10px 12px; max-height: 220px; overflow: auto; }
+.ov-modal-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 11px 16px; border-top: 1px solid #1d2230; background: #121622; }
+.ov-modal-foot-r { display: flex; gap: 8px; align-items: center; }
+
+body.light .ov-ep-card { background: #f8f9fc; border-color: #e3e6ef; }
+body.light .ov-ep-card:hover { border-color: #8ab4ff; background: #f1f5ff; }
+body.light .ov-ep-card-f { border-top-color: #e3e6ef; }
+body.light .ov-filter-btn { background: #f4f5f9; border-color: #dde1ec; color: #5a6478; }
+body.light .ov-filter-btn.on { background: rgba(47,107,255,.12); border-color: rgba(47,107,255,.45); color: #2f6bff; }
+body.light .ov-modal { background: #ffffff; color: #1c2333; border-color: #dde2ee; }
+body.light .ov-modal-head, body.light .ov-modal-foot { background: #f7f8fc; border-color: #e8ebf3; }
+body.light .ov-modal-sec, body.light .ov-preview-text { background: #f7f8fc; border-color: #e8ebf3; color: #2a3347; }
+body.light .ov-btn-sm { background: #ffffff; border-color: #d5dbea; color: #2a3347; }
+body.light .ov-modal-x { background: #ffffff; border-color: #d5dbea; color: #5a6478; }
+
+@media (max-width: 1100px) {
+  .ov-modal-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
