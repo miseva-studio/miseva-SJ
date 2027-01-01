@@ -1,10 +1,39 @@
-import React from 'react'
+import React, { useEffect, useState } from 'react'
+import { get, post } from '../api.js'
 import { toast } from '../ui.js'
 import { useMenuToggles, MENU_TOGGLE_DEFS } from '../utils/menuToggles.js'
 
-/* 服务与接口 · 规则与预设 → 菜单设置（后续独立功能开关统一归入本页） */
+/* 服务与接口 · 规则与预设 → 菜单设置（独立功能开关与留存设置统一归入本页） */
 export default function ApiConfigMenuCfg() {
   const { toggles, setToggle } = useMenuToggles()
+  const [bkSet, setBkSet] = useState(null)
+  const [bkCnt, setBkCnt] = useState({ data: 0, media: 0, snap: 0, up: 0 })
+  const [savingBk, setSavingBk] = useState(false)
+
+  const loadBk = async () => {
+    try {
+      const [s, l] = await Promise.all([get('/api/backup/settings'), get('/api/backup/list')])
+      setBkSet(s || {})
+      setBkCnt({ data: (l.data || []).length, media: (l.media || []).length, snap: (l.db_snapshots || []).length, up: (l.upgrade || []).length })
+    } catch (e) { toast('读取留存设置失败：' + (e.message || e)) }
+  }
+  useEffect(() => { loadBk() }, [])
+
+  const saveBk = async () => {
+    if (!bkSet || savingBk) return
+    setSavingBk(true)
+    try {
+      await post('/api/backup/settings', {
+        auto: !!bkSet.auto, intervalH: Number(bkSet.intervalH) || 24,
+        keep: Number(bkSet.keep) || 5, dbSnapKeep: Number(bkSet.dbSnapKeep) || 7, upgradeKeep: Number(bkSet.upgradeKeep) || 6,
+        includeMedia: !!bkSet.includeMedia, includeKey: !!bkSet.includeKey,
+      })
+      toast('留存份数已保存，超出份数的最旧备份已自动清理')
+      await loadBk()
+    } catch (e) { toast('保存失败：' + (e.message || e)) }
+    setSavingBk(false)
+  }
+
   const onFlip = async (item) => {
     const next = !toggles[item.key]
     try {
@@ -43,10 +72,36 @@ export default function ApiConfigMenuCfg() {
             )
           })}
         </div>
-        <div style={{ marginTop: 'auto', paddingTop: 20 }}>
-          <div style={{ border: '1px dashed rgba(148,163,196,.28)', borderRadius: 12, padding: '14px 16px', fontSize: 12.5, color: 'var(--muted)', lineHeight: 1.8, background: 'rgba(110,125,255,.04)' }}>
-            扩展说明：后期新增的单独设置项会按类别继续放在左侧「规则与预设」分组（本页或本页下方独立菜单项）中，不再占用顶部横幅或右上角按钮。
+
+        {/* 备份与回滚留存设置 */}
+        <div style={{ marginTop: 18, background: 'rgba(11, 15, 28, .55)', border: '1px solid rgba(148,163,196,.2)', borderRadius: 14, padding: '18px 20px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', marginBottom: 6 }}>
+            <b style={{ fontSize: 14.5 }}>备份与回滚留存设置</b>
+            <span className="hint" style={{ fontSize: 12 }}>当前已有：数据包 {bkCnt.data} 份 · 素材大包 {bkCnt.media} 份 · 数据库快照 {bkCnt.snap} 份 · 升级回滚快照 {bkCnt.up} 份</span>
           </div>
+          <div className="hint" style={{ marginBottom: 14 }}>统一控制「备份 · 回滚 · 清理」里各类备份最多存几份。保存后立即删除超出份数的最旧备份（连带清理残留的数据库临时伴随文件），不影响当前数据库与项目素材。</div>
+          {bkSet ? (
+            <>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 14, marginBottom: 14 }}>
+                {[
+                  ['keep', '数据备份包保留份数', '手动/自动备份轻包与素材包，默认 5 份', 1, 50],
+                  ['dbSnapKeep', '数据库快照保留份数', '每日自动快照与恢复前保护备份，默认 7 份', 1, 50],
+                  ['upgradeKeep', '升级回滚快照保留份数', '每次在线更新前的程序快照，默认 6 份', 1, 30],
+                ].map(([k, label, desc, minV, maxV]) => (
+                  <label key={k} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <span style={{ fontSize: 12.5, fontWeight: 600 }}>{label}</span>
+                    <input type="number" min={minV} max={maxV} value={bkSet[k] ?? ''} onChange={e => setBkSet(s => ({ ...s, [k]: e.target.value }))}
+                      style={{ background: 'var(--bg, #0d1322)', color: 'var(--text)', border: '1px solid rgba(148,163,196,.28)', borderRadius: 8, padding: '8px 12px', fontSize: 14 }} />
+                    <span className="hint" style={{ fontSize: 11.5 }}>{desc}（{minV}~{maxV}）</span>
+                  </label>
+                ))}
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                <button type="button" className="btn primary" disabled={savingBk} onClick={saveBk}>{savingBk ? '保存并清理中…' : '保存留存份数（立即清理超出的旧备份）'}</button>
+                <span className="hint" style={{ fontSize: 12 }}>也可到左侧「备份 · 回滚 · 清理」页下载备份到本机或执行回滚。</span>
+              </div>
+            </>
+          ) : <div className="hint">读取中…</div>}
         </div>
       </div>
     </div>

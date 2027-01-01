@@ -15,8 +15,37 @@ from . import config as cfg, db
 ASSET_DIR = os.path.realpath(cfg.ASSET_DIR)
 THUMB_DIR = os.path.realpath(os.path.join(cfg.DATA_DIR, "thumbs"))
 BACKUP_DIR = os.path.realpath(os.path.join(cfg.DATA_DIR, "backups"))
-_TMP_RE = re.compile(r"(\.tmp(\.jpg)?|\.part|\.bak|~)$", re.I)
-_GRACE_SEC = 600
+_TMP_RE = re.compile(r"(\.tmp(\.jpg)?|\.part|~)$", re.I)
+_ORPHAN_GRACE_SEC = 86400   # 孤儿文件：24 小时内新生成文件绝不判定为孤儿
+_TMP_GRACE_SEC = 1800       # 临时文件：30 分钟内（可能正在写入）绝不清理
+
+# 硬保护目录（data/assets 下的一级目录）：APP 安装包、用户上传原件、公共演示素材等，绝不参与孤儿/临时扫描
+PROTECTED_DIRS = {
+    "mobile": "手机 APP 安装包与更新配置（miseva-latest.apk / version.json）",
+    "uploads": "用户手动上传的原图与原文件",
+    "creator_inputs": "创作者上传的参考输入素材",
+    "common": "公共 / 演示 / 预设默认素材目录",
+    "library": "公共素材库目录",
+    "models3d": "3D 导演台模型资产目录",
+    "fonts": "字体与排版资源目录",
+}
+# 孤儿清理只针对常见图片/音视频衍生媒体格式；APK/压缩包/文档/模型/工程配置等格式一律不列为孤儿
+ORPHAN_EXTS = {
+    ".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp",
+    ".mp4", ".mov", ".webm", ".m4v", ".mp3", ".wav", ".flac", ".ogg", ".m4a",
+}
+
+
+def _in_protected_dir(fp):
+    try:
+        rp = os.path.realpath(fp)
+        rel = os.path.relpath(rp, ASSET_DIR).replace("\\", "/")
+        if rel.startswith(".."):
+            return False
+        parts = rel.split("/")
+        return len(parts) > 1 and parts[0].lower() in PROTECTED_DIRS
+    except Exception:
+        return False
 
 
 def _dir_size(path, limit=None):
@@ -269,22 +298,33 @@ def scan():
         cands.append({"rel": rel, "kind": kind, "bytes": int(st.st_size), "reason": reason,
                       "mtime": int(st.st_mtime * 1000)})
 
-    # 1) assets 下的临时文件 + 孤儿文件
+    # 1) assets 下的临时文件 + 孤儿文件（跳过保护目录）
     if os.path.isdir(ASSET_DIR):
         for cur, dirs, files in os.walk(ASSET_DIR):
+            # 剪枝：不进入保护目录子树
+            dirs[:] = [d for d in dirs if not (cur == ASSET_DIR and d.lower() in PROTECTED_DIRS)]
+            if _in_protected_dir(cur + os.sep + "x"):
+                continue
             for fn in files:
                 fp = os.path.join(cur, fn)
                 if _TMP_RE.search(fn):
-                    add(ASSET_DIR, fp, "tmp", "遗留的临时文件")
+                    try:
+                        if now - os.path.getmtime(fp) >= _TMP_GRACE_SEC:
+                            add(ASSET_DIR, fp, "tmp", "遗留超过 30 分钟的临时文件（非正在写入）")
+                    except Exception:
+                        pass
                     continue
+                ext = os.path.splitext(fn)[1].lower()
+                if ext not in ORPHAN_EXTS:
+                    continue  # 非媒体文件（APK/文档/模型/压缩包/配置等）永不列为孤儿
                 try:
-                    if now - os.path.getmtime(fp) < _GRACE_SEC:
+                    if now - os.path.getmtime(fp) < _ORPHAN_GRACE_SEC:
                         continue
                 except Exception:
                     continue
                 rel_asset = os.path.relpath(os.path.realpath(fp), ASSET_DIR).replace("\\", "/")
                 if rel_asset not in reg and os.path.basename(rel_asset) not in ref_names:
-                    add(ASSET_DIR, fp, "orphan", "未被素材库 / 采用成片 / 资产卡 / 画布 / 分镜 / 剧本 / 项目引用的孤儿文件")
+                    add(ASSET_DIR, fp, "orphan", "24小时前生成且全库无任何引用的媒体孤儿文件")
     # 2) 缩略图缓存（可重建，1 分钟以前）
     if os.path.isdir(THUMB_DIR):
         for fn in os.listdir(THUMB_DIR):
@@ -305,7 +345,8 @@ def scan():
     for c in cands:
         by_kind[c["kind"]] = by_kind.get(c["kind"], 0) + c["bytes"]
     return {"candidates": cands, "count": len(cands), "total_bytes": total, "by_kind": by_kind,
-            "asset_dir": ASSET_DIR, "thumb_dir": THUMB_DIR}
+            "asset_dir": ASSET_DIR, "thumb_dir": THUMB_DIR,
+            "protected_dirs": [{"dir": k, "label": v} for k, v in PROTECTED_DIRS.items()]}
 
 
 def clean(kinds=None, items=None):
@@ -315,10 +356,10 @@ def clean(kinds=None, items=None):
     wanted = None
     if items is not None:
         wanted = set(str(x) for x in items if x)
-    # 安全保护：调用方必须明确指定清理类别（kinds）或具体条目（items），空请求不删除任何文件
-    if not kinds and not wanted:
+    # 安全保护：必须明确指定具体条目 items（禁止只传 kinds 批量清空某类孤儿/临时文件），空请求不删除任何文件
+    if not wanted:
         return {"ok": True, "removed": 0, "freed_bytes": 0, "items": [], "skipped": [],
-                "note": "未指定清理类别或条目，未删除任何文件"}
+                "note": "出于防误删保护，清理必须明确勾选具体文件条目（items），本次未删除任何文件"}
     removed, skipped = [], []
     freed = 0
     for c in sc["candidates"]:
@@ -327,7 +368,7 @@ def clean(kinds=None, items=None):
         if wanted is not None and c["rel"] not in wanted:
             continue
         rp = os.path.realpath(os.path.join(db.DATA_DIR, c["rel"]))
-        inside_ok = rp.startswith(ASSET_DIR + os.sep) or rp.startswith(THUMB_DIR + os.sep)
+        inside_ok = (rp.startswith(ASSET_DIR + os.sep) and not _in_protected_dir(rp)) or rp.startswith(THUMB_DIR + os.sep)
         if not inside_ok or not os.path.isfile(rp):
             skipped.append({"rel": c["rel"], "reason": "路径不在可清理范围"})
             continue
@@ -341,7 +382,7 @@ def clean(kinds=None, items=None):
     # 清理空目录（assets 内）
     if os.path.isdir(ASSET_DIR):
         for cur, dirs, files in os.walk(ASSET_DIR, topdown=False):
-            if os.path.realpath(cur) == ASSET_DIR:
+            if os.path.realpath(cur) == ASSET_DIR or _in_protected_dir(cur + os.sep + "x"):
                 continue
             try:
                 if not os.listdir(cur):

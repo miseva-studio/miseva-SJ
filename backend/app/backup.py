@@ -23,7 +23,7 @@ BACKUP_DIR = os.path.join(db.DATA_DIR, "backups")
 DATA_PKG_DIR = os.path.join(BACKUP_DIR, "data")
 UPGRADE_DIR = os.path.join(BACKUP_DIR, "upgrade")
 
-BACKUP_DEFAULTS = {"auto": True, "intervalH": 24, "keep": 5, "includeMedia": False, "includeKey": False, "lastAt": 0, "lastFiles": [], "lastError": ""}
+BACKUP_DEFAULTS = {"auto": True, "intervalH": 24, "keep": 5, "includeMedia": False, "includeKey": False, "lastAt": 0, "lastFiles": [], "lastError": "", "dbSnapKeep": 7, "upgradeKeep": 6}
 
 # 升级时纳入快照 / 回滚的程序文件范围（与 deploy/make_release.py 的 INCLUDE 保持一致）
 _PROGRAM_INCLUDE = [
@@ -74,15 +74,76 @@ def save_settings(patch):
     for k in ("auto", "includeMedia", "includeKey"):
         if k in patch:
             cur[k] = bool(patch[k])
-    for k in ("intervalH", "keep"):
+    for k in ("intervalH", "keep", "dbSnapKeep", "upgradeKeep"):
         if k in patch:
             try:
                 v = int(patch[k])
             except Exception:
                 v = BACKUP_DEFAULTS[k]
-            cur[k] = max(1, min(24 * 30 if k == "intervalH" else 50, v))
-    db.set_setting("backup", {**BACKUP_DEFAULTS, **cur})
+            hi = (24 * 30 if k == "intervalH" else (30 if k == "upgradeKeep" else 50))
+            cur[k] = max(1, min(hi, v))
+    merged = {**BACKUP_DEFAULTS, **cur}
+    db.set_setting("backup", merged)
+    # 保存设置后立即按留存份数清理超出的旧备份
+    try:
+        prune_all_backups()
+    except Exception:
+        pass
     return get_settings()
+
+
+def _rm_file_safe(fp):
+    for p in (fp, fp + "-wal", fp + "-shm"):
+        try:
+            if os.path.isfile(p):
+                os.remove(p)
+        except Exception:
+            pass
+
+
+def _prune_db_snapshots(keep):
+    """按保留份数清理数据库快照 app-*.db 与恢复前保护备份 pre-restore-*.db，并清理无主 .db-wal/.db-shm 残留。"""
+    _ensure_dirs()
+    keep = max(1, int(keep or 7))
+    try:
+        for prefix in ("app-", "pre-restore-"):
+            rows = []
+            for fn in os.listdir(BACKUP_DIR):
+                if fn.startswith(prefix) and fn.endswith(".db") and os.path.isfile(os.path.join(BACKUP_DIR, fn)):
+                    rows.append(fn)
+            rows.sort(reverse=True)  # 文件名含时间戳，倒序即最新在前
+            for fn in rows[keep:]:
+                _rm_file_safe(os.path.join(BACKUP_DIR, fn))
+        # 无主伴随文件清理：对应 .db 已不存在，但 -shm / -wal 还残留
+        for fn in os.listdir(BACKUP_DIR):
+            if fn.endswith((".db-shm", ".db-wal")) and (fn.startswith("app-") or fn.startswith("pre-restore-")):
+                main_db = fn[:-4]  # 去掉 -shm / -wal
+                if not os.path.isfile(os.path.join(BACKUP_DIR, main_db)):
+                    _rm_file_safe(os.path.join(BACKUP_DIR, fn))
+    except Exception:
+        pass
+
+
+def prune_upgrade_backups(keep=None):
+    """按留存份数清理升级回滚程序快照目录。"""
+    if keep is None:
+        try:
+            keep = get_settings().get("upgradeKeep") or 6
+        except Exception:
+            keep = 6
+    rows = list_upgrade_backups()
+    removed = 0
+    for r in rows[max(1, int(keep)):]:
+        shutil.rmtree(os.path.join(UPGRADE_DIR, r["id"]), ignore_errors=True)
+        removed += 1
+    return removed
+
+
+def prune_all_backups():
+    s = get_settings()
+    _prune(int(s.get("keep") or 5))
+    _prune_db_snapshots(int(s.get("dbSnapKeep") or 7))
+    prune_upgrade_backups(int(s.get("upgradeKeep") or 6))
 
 
 # ---------------- 数据备份 ----------------
@@ -364,6 +425,10 @@ def restore_data_backup(name, no_restart=False):
                 os.chmod(os.path.join(db.DATA_DIR, ".enc_key"), 0o600)
             except Exception:
                 pass
+        try:
+            _prune_db_snapshots(int(get_settings().get("dbSnapKeep") or 7))
+        except Exception:
+            pass
         if not no_restart:
             threading.Timer(1.2, lambda: os._exit(0)).start()
         return {"ok": True, "restored": name, "pre_restore": os.path.basename(pre) if pre else "",
@@ -438,10 +503,8 @@ def snapshot_before_upgrade(from_version, to_version, title=""):
             "at": int(time.time() * 1000), "files": len(entries), "bytes": os.path.getsize(pkg), "kind": "upgrade"}
     with open(os.path.join(bdir, "meta.json"), "w", encoding="utf-8") as f:
         json.dump(meta, f, ensure_ascii=False, indent=1)
-    # 只保留最近 6 份升级快照
-    rows = list_upgrade_backups()
-    for r in rows[6:]:
-        shutil.rmtree(os.path.join(UPGRADE_DIR, r["id"]), ignore_errors=True)
+    # 按设置保留份数清理升级快照
+    prune_upgrade_backups()
     return bid
 
 

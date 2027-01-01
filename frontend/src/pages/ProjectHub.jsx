@@ -80,11 +80,18 @@ const AI_SKILLS = [
   { icon: '🩺', title: '剧情问题转交剧本医生', desc: '把修改需求整理成一键转交卡片', prompt: '用户需要修改剧本正文：请先调 list_episodes 看看当前剧集结构，然后告诉我你建议先改哪一集、为什么，并通过 handoff_to_script_doctor 工具生成一张转交卡片，让我一键去短剧工作室找剧本医生处理。' },
 ]
 
-const SEQUEL_AI_SKILLS = [
+const SEQUEL_AI_SKILLS_BOTH = [
   { icon: '⚖', title: '检查差距并一键对齐', desc: '谁集数多就把超出的转给另一方', prompt: '请先调用 get_sequel_status 检查当前项目剧本与小说的集数差异。如果剧本比小说多，调用 sequel_convert_missing（direction=script_to_novel）把超出的剧本扩写转换成小说；如果小说比剧本多，调用 sequel_convert_missing（direction=novel_to_script）把超出的章节改编成剧本。如果已齐平，直接告诉我当前共同进度。' },
   { icon: '✦', title: '按方案续写 1 集（双方同步）', desc: '同时产出第 N+1 集剧本与对应小说', prompt: '请先调 get_sequel_status 确认两边集数是否齐平：若已齐平，调用 sequel_write_next（target=both, count=1）按创作方案方向续写下一集剧本并同步扩写为对应小说；若还没齐平，先调 sequel_convert_missing 把超出的补齐。' },
   { icon: '↻', title: '连续续写 3 集新剧情', desc: '按创作方案方向连续推进 3 集', prompt: '请调 get_sequel_status 检查对齐状态，然后在两边齐平的基础上调用 sequel_write_next（target=both, count=3, hint=""）连续续写 3 集新剧情并同步小说，注意集与集之间的剧情衔接和结尾钩子。' },
   { icon: '📖', title: '只续写小说或剧本（单边）', desc: '自定义只推进其中一边', prompt: '我想单独续写其中一方：请先调 get_sequel_status 看看当前状态，然后告诉我怎么分别续写剧本或小说（单用 sequel_write_next 的 target=script 或 target=novel），并问我这次想先写哪一方、写几集。' },
+]
+
+const SEQUEL_AI_SKILLS_SCRIPT = [
+  { icon: '✦', title: '按方案续写 1 集剧本', desc: '无需小说，直接按方案写下一集', prompt: '当前是纯剧本模式（不绑定小说）。请直接调用 sequel_write_next（target=script, count=1）按创作方案方向续写下一集剧本，写完后简要说明这一集的剧情亮点与结尾钩子。' },
+  { icon: '↻', title: '连续续写 3 集剧本', desc: '连续推进 3 集，注意剧情衔接', prompt: '当前是纯剧本模式（不绑定小说）。请调用 sequel_write_next（target=script, count=3）连续续写 3 集新剧本，注意集与集之间的剧情衔接和每集结尾钩子，不需要关联小说。' },
+  { icon: '📋', title: '盘点现有剧本再续写', desc: '先看已有集数与进度，再续写下一集', prompt: '请先调用 list_episodes 或 get_sequel_status 看看当前项目剧本写到第几集、方案方向是什么，然后用 sequel_write_next（target=script, count=1）续写下一集剧本。当前是纯剧本模式，不要要求关联小说。' },
+  { icon: '💡', title: '带指定方向续写下一集', desc: '在输入框补充你想要的剧情方向', prompt: '我想补充一个方向来续写下一集剧本（当前是纯剧本模式，只写剧本 target=script，不碰小说）：请问我这次想加入什么剧情冲突或发展方向，然后调用 sequel_write_next（target=script, count=1, hint=我的方向）来续写。' },
 ]
 
 
@@ -583,13 +590,35 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
   const [aiSteps, setAiSteps] = useState([]) // {kind:'msg'|'trace'|'confirm', ...}
   const [seqStatus, setSeqStatus] = useState(null)
   const [seqTick, setSeqTick] = useState(0)
-  /* 切入「剧本续写」页时右侧 AGENT 默认打开 */
+  const [seqMode, setSeqModeState] = useState(() => {
+    try { const v = localStorage.getItem('miseva_seq_mode_' + pid); if (v === 'script' || v === 'both') return v } catch (e) {}
+    return 'script'
+  })
+  const seqWelcomedRef = useRef('')
+  // 未手动记忆模式时，跟随项目是否已关联小说智能默认
   useEffect(() => {
-    if (tab === 'sequel') {
-      setAiOpen(true)
-      setAiSteps(prev => prev.length ? prev : [{ kind: 'msg', _id: 'seq_w_' + Date.now(), role: 'ai', text: '你好，我是剧本续写统筹助理，右侧已为你默认打开。\n规则如下：① 剧本比小说多，我把超出的剧本扩写转换成小说；② 小说比剧本多，我把超出的章节改编成剧本；③ 两边集数一样，我按创作方案方向帮你续写下一集或多集（默认双方同步推进）。\n直接告诉我你的要求即可。' }])
-    }
-  }, [tab])
+    let saved = ''
+    try { saved = localStorage.getItem('miseva_seq_mode_' + pid) || '' } catch (e) {}
+    if (saved !== 'script' && saved !== 'both') setSeqModeState(novelLink ? 'both' : 'script')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pid, novelLink ? novelLink.id : ''])
+  const setSeqMode = (m) => {
+    const nm = m === 'both' ? 'both' : 'script'
+    setSeqModeState(nm)
+    try { localStorage.setItem('miseva_seq_mode_' + pid, nm) } catch (e) {}
+  }
+  /* 切入「剧本续写」页或切换模式时，右侧 AGENT 默认打开并给出对应模式说明 */
+  useEffect(() => {
+    if (tab !== 'sequel') return
+    setAiOpen(true)
+    const key = String(pid) + ':' + seqMode
+    if (seqWelcomedRef.current === key) return
+    seqWelcomedRef.current = key
+    const txt = seqMode === 'script'
+      ? '你好，我是剧本续写统筹助理（当前：🎬 纯剧本模式，无需关联小说）。\n我会直接按「创作方案方向 + 蓝图大纲 + 已有剧本剧情」帮你续写下一集或多集剧本，绝不创建或修改小说内容，也不要求你关联小说。\n直接告诉我续写几集、或补充想加的剧情方向即可。'
+      : '你好，我是剧本续写统筹助理（当前：📖 双向联动模式）。\n规则如下：① 剧本比小说多，我把超出的剧本扩写转换成小说；② 小说比剧本多，我把超出的章节改编成剧本；③ 两边集数一样，我按创作方案方向帮你续写下一集或多集（默认双方同步推进）。\n直接告诉我你的要求即可。'
+    setAiSteps(prev => prev.length ? [...prev.slice(-30), { kind: 'msg', _id: 'seq_sw_' + Date.now(), role: 'ai', text: txt }] : [{ kind: 'msg', _id: 'seq_w_' + Date.now(), role: 'ai', text: txt }])
+  }, [tab, seqMode, pid])
 
   const reportSeqToolDetail = (detailText) => {
     setAiSteps(prev => {
@@ -650,12 +679,14 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
         const st = await getSequelStatus(pid)
         setSeqStatus(st)
         return {
-          ok: true, linked: st.linked, book: st.book, script_count: st.script_count, script_max_ep: st.script_max_ep,
+          ok: true, seq_mode: seqMode === 'script' ? 'script_only（纯剧本模式，只续剧本，不要求关联小说）' : 'both（双向联动模式）',
+          linked: st.linked, book: seqMode === 'script' ? null : st.book, script_count: st.script_count, script_max_ep: st.script_max_ep,
           novel_written_count: st.novel_written_count, novel_max_written_num: st.novel_max_written_num,
           to_make_chapters: st.to_make_chapters, to_make_scripts: st.to_make_scripts, plan_guide: st.plan_guide,
         }
       }
       case 'sequel_convert_missing': {
+        if (seqMode === 'script') return { ok: false, error: '当前是「纯剧本续写」模式（不绑定小说），无需小说↔剧本转换。请改用 sequel_write_next（target=script）续写下一集剧本。' }
         const st = await getSequelStatus(pid)
         if (!st.linked || !st.book) return { ok: false, error: '当前项目还没有关联小说，无法双向转换。请提醒用户在「剧本续写」页上方选择一本小说并点击「关联到本项目」。' }
         let dir = String(args.direction || '').trim()
@@ -674,14 +705,14 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
       }
       case 'sequel_write_next': {
         const st = await getSequelStatus(pid)
-        const target = ['both', 'script', 'novel'].includes(String(args.target)) ? String(args.target) : 'both'
+        const target = seqMode === 'script' ? 'script' : (['both', 'script', 'novel'].includes(String(args.target)) ? String(args.target) : 'both')
         const count = Math.max(1, Math.min(10, Number(args.count) || 1))
         if (target !== 'script' && (!st.linked || !st.book)) {
-          return { ok: false, error: '续写并同步小说需要先关联小说，请提醒用户在「剧本续写」页关联一本小说（或改用 target=script 只写剧本）。' }
+          return { ok: false, error: '双向模式续写小说需先关联小说（或改用 target=script 只写剧本，或在页面顶部切换到「纯剧本续写」模式）。' }
         }
-        const bookId = st?.book?.id || ''
+        const bookId = seqMode === 'script' ? '' : (st?.book?.id || '')
         if (bookId && st.book && !st.book.link_spid_ok) await linkBookToProject(bookId, pid)
-        const r = await runWriteBatch(pid, { target, count, hint: String(args.hint || ''), bookId }, (p) => reportSeqToolDetail(p.label))
+        const r = await runWriteBatch(pid, { target, count, hint: String(args.hint || ''), bookId, pureScript: seqMode === 'script' }, (p) => reportSeqToolDetail(p.label))
         setSeqTick(x => x + 1)
         loadAll(true)
         return { ok: true, target: r.target, count: r.items.length, summary: r.message, items: r.items.map(it => ({ ep_num: it.ep_num, title: it.title, script_chars: it.scriptSynced ? it.chars : 0, novel_synced: it.novelSynced, novel_chars: it.novelChars || (target === 'novel' ? it.chars : 0) })) }
@@ -941,7 +972,7 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
       项目库绑定: kbInfo ? { 名称: kbInfo.name, 文档数: kbInfo.docs } : null,
       关联小说: novelLink ? { 书名: novelLink.title || novelLink.name } : null,
       画布状态: { 已生成总画布: !!rootCv, 关联画布总数: canvases.length },
-      续写对齐状态: (tab === 'sequel' ? (seqStatus ? { 剧本集数: seqStatus.script_count, 小说已写章数: seqStatus.novel_written_count, 待补小说集号: seqStatus.to_make_chapters, 待补剧本集号: seqStatus.to_make_scripts } : '读取中') : undefined),
+      续写对齐状态: (tab === 'sequel' ? { 续写模式: seqMode === 'script' ? 'script_only（纯剧本模式：只能用 target=script 续写剧本，禁止要求关联小说或转换小说）' : 'both（双向联动模式）', ...(seqStatus ? { 剧本集数: seqStatus.script_count, 小说已写章数: seqStatus.novel_written_count, 待补小说集号: seqMode === 'script' ? [] : seqStatus.to_make_chapters, 待补剧本集号: seqMode === 'script' ? [] : seqStatus.to_make_scripts } : { 状态: '读取中' }) } : undefined),
       只读素材统计: { 总数: assets.length, 类型数: Object.keys(assets.reduce((m, a) => { const k = a.kind || '其他'; m[k] = 1; return m }, {})).length },
     })
   }
@@ -1258,7 +1289,7 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
       )}
 
       {tab === 'sequel' && (
-        <HubSequel pid={pid} project={project} refreshTick={seqTick} onStatusChange={setSeqStatus} onDataChanged={() => loadAll(true)} />
+        <HubSequel pid={pid} project={project} refreshTick={seqTick} onStatusChange={setSeqStatus} onDataChanged={() => loadAll(true)} seqMode={seqMode} setSeqMode={setSeqMode} />
       )}
 
       {/* 3. 画布中心 */}
@@ -1463,10 +1494,10 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
           <div className="phub-ai-body" ref={aiScrollRef}>
             {aiSteps.length <= 1 && (
               <div className="phub-ai-hero">
-                <div className="phub-ai-hero-t">{tab === 'sequel' ? '双向小说 ↔ 剧本续写引擎' : '制片总控台统筹助手'}</div>
-                <div className="phub-ai-hero-p">{tab === 'sequel' ? '自动按规则对齐剧本与小说集数；集数齐平后按方案方向续写下一集或多集。' : '规划季集蓝图、盘点进度卡点、发送同步画布、同步项目库，一句话交给我。'}</div>
+                <div className="phub-ai-hero-t">{tab === 'sequel' ? (seqMode === 'script' ? '纯剧本续写引擎（无需小说）' : '双向小说 ↔ 剧本续写引擎') : '制片总控台统筹助手'}</div>
+                <div className="phub-ai-hero-p">{tab === 'sequel' ? (seqMode === 'script' ? '不绑定小说，直接按创作方案与已有剧本剧情续写下一集或多集。' : '自动按规则对齐剧本与小说集数；集数齐平后按方案方向续写下一集或多集。') : '规划季集蓝图、盘点进度卡点、发送同步画布、同步项目库，一句话交给我。'}</div>
                 <div className="phub-ai-skills">
-                  {(tab === 'sequel' ? SEQUEL_AI_SKILLS : AI_SKILLS).map((s, i) => (
+                  {(tab === 'sequel' ? (seqMode === 'script' ? SEQUEL_AI_SKILLS_SCRIPT : SEQUEL_AI_SKILLS_BOTH) : AI_SKILLS).map((s, i) => (
                     <button key={i} className="phub-ai-skill" disabled={aiBusy} onClick={() => { setAiInput(s.prompt) }}>
                       <div className="phub-ai-skill-t">{s.icon} {s.title}</div>
                       <div className="phub-ai-skill-d">{s.desc}</div>
@@ -1477,7 +1508,7 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
             )}
             {tab === 'sequel' && aiSteps.length > 1 && (
               <div className="phub-seq-quickbar">
-                {SEQUEL_AI_SKILLS.map((s, i) => (
+                {(seqMode === 'script' ? SEQUEL_AI_SKILLS_SCRIPT : SEQUEL_AI_SKILLS_BOTH).map((s, i) => (
                   <button key={i} type="button" className="phub-btn sm" disabled={aiBusy} title={s.desc} onClick={() => sendAi(s.prompt)}>{s.icon} {s.title}</button>
                 ))}
               </div>
@@ -1541,7 +1572,7 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
 
           <div className="phub-ai-ft">
             <div className="phub-ai-box">
-              <textarea className="phub-ai-ta" placeholder={tab === 'sequel' ? '例如：把超出的剧本转成小说 / 按方案续写 3 集（双方同步）/ 只续写 2 章小说…' : '例如：帮我规划第 2 季大纲 / 同步项目到画布 / 我想改第 3 集结尾（生成转交卡）…'} value={aiInput}
+              <textarea className="phub-ai-ta" placeholder={tab === 'sequel' ? (seqMode === 'script' ? '例如：按方案续写 1 集剧本 / 连续续写 3 集，下一集让主角陷入绝境…' : '例如：把超出的剧本转成小说 / 按方案续写 3 集（双方同步）/ 只续写 2 章小说…') : '例如：帮我规划第 2 季大纲 / 同步项目到画布 / 我想改第 3 集结尾（生成转交卡）…'} value={aiInput}
                 onChange={e => setAiInput(e.target.value)}
                 onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendAi() } }} />
               <div className="phub-ai-ft-bar">

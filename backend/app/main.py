@@ -141,12 +141,18 @@ def _db_backup_once():
     finally:
         out.close()
         src.close()
-    files = sorted(glob.glob(os.path.join(bdir, "app-*.db")), reverse=True)
-    for f in files[7:]:
-        try:
-            os.remove(f)
-        except Exception:
-            pass
+    try:
+        from . import backup as bk
+        bk._prune_db_snapshots((bk.get_settings() or {}).get("dbSnapKeep") or 7)
+    except Exception:
+        for f in sorted(glob.glob(os.path.join(bdir, "app-*.db")), reverse=True)[7:]:
+            try:
+                os.remove(f)
+                for suf in ("-wal", "-shm"):
+                    if os.path.isfile(f + suf):
+                        os.remove(f + suf)
+            except Exception:
+                pass
     return dst
 
 

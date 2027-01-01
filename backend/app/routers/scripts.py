@@ -978,7 +978,11 @@ async def sequel_write_one(pid: str, req: Request):
         raise HTTPException(400, "target 必须是 script 或 novel")
     hint = str(body.get("hint") or "").strip()[:600]
     bid = str(body.get("book_id") or "").strip()
-    b = _seq_find_book_for_project(pid, bid)
+    pure_script = bool(body.get("pure_script"))
+    if pure_script and target != "script":
+        raise HTTPException(400, "纯剧本续写模式仅支持续写剧本 target=script")
+    # 纯剧本模式彻底不读取关联小说设定：只按项目创作方案、蓝图与已有剧本续写
+    b = None if pure_script else _seq_find_book_for_project(pid, bid)
     proj_name = (db.one("SELECT name FROM projects WHERE id=?", (pid,)) or {}).get("name") or "未命名短剧"
 
     provider, model = _seq_model()

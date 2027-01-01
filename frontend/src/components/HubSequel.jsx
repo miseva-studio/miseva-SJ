@@ -2,7 +2,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { getSequelStatus, linkBookToProject, runConvertBatch, runWriteBatch } from '../sequelRunner.js'
 import { toast, uiConfirm } from '../ui.js'
 
-export default function HubSequel({ pid, project, refreshTick = 0, onStatusChange, onDataChanged }) {
+export default function HubSequel({ pid, project, refreshTick = 0, onStatusChange, onDataChanged, seqMode = 'both', setSeqMode }) {
+  const scriptOnly = seqMode === 'script'
+  useEffect(() => { if (scriptOnly) setWriteTarget('script') }, [scriptOnly])
   const [st, setSt] = useState(null)
   const [selBookId, setSelBookId] = useState('')
   const [busy, setBusy] = useState('')
@@ -86,8 +88,8 @@ export default function HubSequel({ pid, project, refreshTick = 0, onStatusChang
 
   const doWrite = async () => {
     if (busy) return
-    if (!book) { notify('续写前请先关联一本小说，确保小说与剧本可以双向同步对齐'); return }
-    if (!aligned) {
+    if (!scriptOnly && !book) { notify('双向联动模式需先关联一本小说；若只想写剧本请切换到上方「纯剧本续写」模式'); return }
+    if (!scriptOnly && !aligned) {
       const go = await uiConfirm('当前小说与剧本的集数还没有齐平（存在一方超出的集）。建议先点上方「一键补齐对齐」把两边拉齐；确定仍要直接往后继续写新内容吗？')
       if (!go) return
     }
@@ -95,9 +97,10 @@ export default function HubSequel({ pid, project, refreshTick = 0, onStatusChang
     setResults([])
     setOpenResultIdx(-1)
     try {
-      if (!(await guardBookLinked())) return
-      appendLog(`开始按创作方案方向续写（${writeTarget === 'both' ? '剧本+小说同步续写' : writeTarget === 'script' ? '仅续写剧本' : '仅续写小说'}，${writeCount} 轮）${hint.trim() ? '；补充方向：' + hint.trim() : ''}`)
-      const r = await runWriteBatch(pid, { target: writeTarget, count: writeCount, hint, bookId: book.id }, (p) => {
+      if (!scriptOnly && !(await guardBookLinked())) return
+      const effTarget = scriptOnly ? 'script' : writeTarget
+      appendLog(`开始按创作方案方向续写（${effTarget === 'both' ? '剧本+小说同步续写' : effTarget === 'script' ? '仅续写剧本' : '仅续写小说'}，${writeCount} 轮）${hint.trim() ? '；补充方向：' + hint.trim() : ''}`)
+      const r = await runWriteBatch(pid, { target: effTarget, count: writeCount, hint, bookId: scriptOnly ? '' : book.id, pureScript: scriptOnly }, (p) => {
         setProg({ current: p.current, total: p.total, label: p.label })
       })
       r.items.forEach(it => {
@@ -105,7 +108,7 @@ export default function HubSequel({ pid, project, refreshTick = 0, onStatusChang
       })
       setResults(r.items)
       if (r.items.length) setOpenResultIdx(0)
-      notify('续写完成！共新增 ' + r.items.length + ' 轮内容，已同步到项目库')
+      notify('续写完成！共新增 ' + r.items.length + ' 集剧本' + (scriptOnly ? '（纯剧本模式，未改动小说）' : '，已同步到项目库'))
       await loadStatus(book.id)
       if (onDataChanged) onDataChanged()
     } catch (e) {
@@ -138,10 +141,51 @@ export default function HubSequel({ pid, project, refreshTick = 0, onStatusChang
 
   return (
     <div className="phub-seq-wrap">
-      <div className="phub-bp-tipbar">
-        <b>双向续写规则：</b>① 剧本比小说集数多 → 把超出的剧本集按内容<b>扩写转换成小说</b>；② 小说比剧本集数多 → 把超出的章节<b>改编转换成剧本</b>；③ 两边集数一样 → 根据<b>创作方案方向</b>（可在创作方案里调整季集规划与题材风格）续写下一集或多集，可让双方同步推进。
+      <div className="phub-card" style={{ border: scriptOnly ? '1px solid rgba(110,125,255,.5)' : '1px solid rgba(62,224,160,.45)', background: 'linear-gradient(135deg, rgba(110,125,255,.10), rgba(17,24,40,.92))', padding: '14px 16px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
+          <b style={{ fontSize: 14.5 }}>续写模式选择 <span style={{ fontSize: 12, color: 'var(--muted)', fontWeight: 400 }}>（可随时切换，默认按是否关联小说自动选择）</span></b>
+          {setSeqMode && (
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 12.5, color: 'var(--muted)', cursor: 'pointer' }}>
+              <input type="checkbox" checked={!scriptOnly} onChange={e => setSeqMode(e.target.checked ? 'both' : 'script')} style={{ accentColor: '#6e7dff', width: 15, height: 15 }} />
+              <span>关联小说并双向同步续写</span>
+            </label>
+          )}
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
+          <button type="button" onClick={() => setSeqMode && setSeqMode('script')} disabled={!!busy}
+            style={{ textAlign: 'left', cursor: 'pointer', borderRadius: 12, padding: '13px 16px', border: scriptOnly ? '2px solid #6e7dff' : '1px solid rgba(148,163,196,.2)', background: scriptOnly ? 'rgba(110,125,255,.20)' : 'rgba(11,15,28,.5)', color: 'var(--text)' }}>
+            <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 5 }}>{scriptOnly ? '●' : '○'} 🎬 纯剧本续写（不绑定小说）</div>
+            <div style={{ fontSize: 12, color: 'var(--muted)', lineHeight: 1.6 }}>只根据本项目创作方案、蓝图大纲和已有剧本往下写新集，不创建、不修改、也不要求关联任何小说。</div>
+          </button>
+          <button type="button" onClick={() => setSeqMode && setSeqMode('both')} disabled={!!busy}
+            style={{ textAlign: 'left', cursor: 'pointer', borderRadius: 12, padding: '13px 16px', border: !scriptOnly ? '2px solid #3ee0a0' : '1px solid rgba(148,163,196,.2)', background: !scriptOnly ? 'rgba(62,224,160,.15)' : 'rgba(11,15,28,.5)', color: 'var(--text)' }}>
+            <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 5 }}>{!scriptOnly ? '●' : '○'} 📖 小说 ↔ 剧本 双向联动续写</div>
+            <div style={{ fontSize: 12, color: 'var(--muted)', lineHeight: 1.6 }}>需关联一本小说：超出一方自动扩写/改编补齐，集数齐平后剧本与小说同步续写。</div>
+          </button>
+        </div>
       </div>
 
+      <div className="phub-bp-tipbar">
+        {scriptOnly ? (
+          <span><b>纯剧本续写规则：</b>无需关联小说！系统直接依据<b>创作方案方向</b>（季集规划、题材风格、每集字数要求）、蓝图大纲梗概与上一集剧情自然衔接，续写第 <b>{(st?.script_max_ep || 0) + 1}</b> 集及后续剧本，并自动同步到项目库。</span>
+        ) : (
+          <span><b>双向续写规则：</b>① 剧本比小说集数多 → 把超出的剧本集按内容<b>扩写转换成小说</b>；② 小说比剧本集数多 → 把超出的章节<b>改编转换成剧本</b>；③ 两边集数一样 → 根据<b>创作方案方向</b>（可在创作方案里调整季集规划与题材风格）续写下一集或多集，双方同步推进。</span>
+        )}
+      </div>
+
+      {scriptOnly ? (
+        <div className="phub-card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14, flexWrap: 'wrap' }}>
+          <div>
+            <div className="phub-card-t">🎬 当前短剧项目剧本进度</div>
+            <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 6 }}>已有剧本 <b style={{ color: 'var(--text)' }}>{sCnt}</b> 集（已写正文 {st?.script_written_count || 0} 集），本次续写将从第 <b style={{ color: '#9fc2ff' }}>{(st?.script_max_ep || 0) + 1}</b> 集开始，严格遵循创作方案的每集字数区间设定。</div>
+          </div>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button type="button" className="phub-btn sm" onClick={() => loadStatus('')}>刷新集数</button>
+            <button type="button" className="phub-btn sm" onClick={() => { location.hash = '#/scripts?tab=script' }}>去短剧工作室看剧本 →</button>
+          </div>
+        </div>
+      ) : (
+      <>
       <div className="phub-card phub-flex-col" style={{ gap: 10 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
           <div className="phub-card-t" style={{ margin: 0 }}>🔗 关联的小说</div>
@@ -219,12 +263,15 @@ export default function HubSequel({ pid, project, refreshTick = 0, onStatusChang
           <button type="button" className="phub-btn sm" onClick={() => { location.hash = '#/novel' }}>去小说系统看小说 →</button>
         </div>
       </div>
+      </>
+      )}
 
-      {book && (
+
+      {(scriptOnly || book) && (
         <div className="phub-card phub-flex-col" style={{ gap: 12 }}>
-          <div className="phub-card-t">✦ 按方案方向续写下一集 / 多集</div>
+          <div className="phub-card-t">✦ 按方案方向续写下一集 / 多集 {scriptOnly && <span className="phub-pill ok">纯剧本模式 · 无需小说</span>}</div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-            {[['both', '剧本 + 小说 同步续写（推荐）'], ['script', '只续写剧本'], ['novel', '只续写小说']].map(([k, lb]) => (
+            {(scriptOnly ? [['script', '只续写剧本（纯剧本模式）']] : [['both', '剧本 + 小说 同步续写（推荐）'], ['script', '只续写剧本'], ['novel', '只续写小说']]).map(([k, lb]) => (
               <button key={k} type="button" className={'phub-btn sm' + (writeTarget === k ? ' primary' : '')} onClick={() => setWriteTarget(k)}>{lb}</button>
             ))}
             <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'nowrap', marginLeft: 6 }}>
@@ -282,7 +329,7 @@ export default function HubSequel({ pid, project, refreshTick = 0, onStatusChang
         </div>
       )}
 
-      {detailRows.length > 0 && (
+      {!scriptOnly && detailRows.length > 0 && (
         <div className="phub-card phub-flex-col" style={{ gap: 6 }}>
           <div className="phub-card-t">▦ 各集小说 ↔ 剧本对照明细</div>
           <div style={{ overflowX: 'auto' }}>

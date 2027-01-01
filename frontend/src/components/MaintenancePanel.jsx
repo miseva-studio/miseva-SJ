@@ -77,8 +77,8 @@ export default function MaintenancePanel() {
     if (busy) return
     setBusy('set')
     try {
-      await post('/api/backup/settings', { auto: !!bkSet.auto, intervalH: Number(bkSet.intervalH) || 24, keep: Number(bkSet.keep) || 5, includeMedia: !!bkSet.includeMedia, includeKey: !!bkSet.includeKey })
-      toast('自动备份设置已保存'); await load()
+      await post('/api/backup/settings', { auto: !!bkSet.auto, intervalH: Number(bkSet.intervalH) || 24, keep: Number(bkSet.keep) || 5, dbSnapKeep: Number(bkSet.dbSnapKeep) || 7, upgradeKeep: Number(bkSet.upgradeKeep) || 6, includeMedia: !!bkSet.includeMedia, includeKey: !!bkSet.includeKey })
+      toast('备份与留存设置已保存（超出份数的旧备份已自动清理）'); await load()
     } catch (e) { toast('保存失败：' + (e.message || e)) }
     setBusy('')
   }
@@ -224,7 +224,9 @@ export default function MaintenancePanel() {
         <div className="mt-grid">
           <label className="mt-switch"><input type="checkbox" checked={!!bkSet.auto} onChange={e => setBkSet(s => ({ ...s, auto: e.target.checked }))} /><span>自动备份（轻包）</span></label>
           <label className="mt-field"><span>间隔（小时）</span><input type="number" min="1" max="720" value={bkSet.intervalH} onChange={e => setBkSet(s => ({ ...s, intervalH: e.target.value }))} /></label>
-          <label className="mt-field"><span>保留份数</span><input type="number" min="1" max="50" value={bkSet.keep} onChange={e => setBkSet(s => ({ ...s, keep: e.target.value }))} /></label>
+          <label className="mt-field"><span>数据包保留份数</span><input type="number" min="1" max="50" value={bkSet.keep} onChange={e => setBkSet(s => ({ ...s, keep: e.target.value }))} /></label>
+          <label className="mt-field"><span>数据库快照保留份数</span><input type="number" min="1" max="50" value={bkSet.dbSnapKeep ?? 7} onChange={e => setBkSet(s => ({ ...s, dbSnapKeep: e.target.value }))} /></label>
+          <label className="mt-field"><span>升级回滚保留份数</span><input type="number" min="1" max="30" value={bkSet.upgradeKeep ?? 6} onChange={e => setBkSet(s => ({ ...s, upgradeKeep: e.target.value }))} /></label>
           <label className="mt-switch"><input type="checkbox" checked={!!bkSet.includeMedia} onChange={e => setBkSet(s => ({ ...s, includeMedia: e.target.checked }))} /><span>手动备份时默认带成片/素材</span></label>
           <label className="mt-switch"><input type="checkbox" checked={!!bkSet.includeKey} onChange={e => setBkSet(s => ({ ...s, includeKey: e.target.checked }))} /><span>手动备份时包含密钥 .enc_key（换机恢复用，请妥善保管）</span></label>
           <button className="btn small" disabled={busy === 'set'} onClick={saveSet}>保存设置</button>
@@ -279,7 +281,7 @@ export default function MaintenancePanel() {
 
       {/* 升级回滚 */}
       <div className="ac-section">
-        <h3>升级回滚 <span className="hint">每次「应用与更新」升级前会自动快照程序文件；回滚只还原程序，不动数据</span></h3>
+        <h3>升级回滚 <span className="hint">每次「应用与更新」升级前会自动快照程序文件（自动保留最近 {bkSet.upgradeKeep || 6} 份）；回滚只还原程序，不动数据</span></h3>
         {!upB.length ? <div className="hint">暂无升级快照：通过「应用与更新」升级后会自动生成。</div> : (
           <div className="mt-list">
             {upB.map(u => (
@@ -327,7 +329,7 @@ export default function MaintenancePanel() {
             {cands.length > shown.length && <div className="mt-meta">列表只显示前 {shown.length} 项；「全选」会包含全部 {cands.length} 项。</div>}
           </div>
         )}
-        <div className="mt-meta">孤儿文件 = assets 目录里不在素材库、不被采用成片、不被资产卡引用的文件（10 分钟内新文件不判定）；缩略图缓存可随时重建。清理只接受扫描结果里的条目，且路径必须位于 data/assets 或 data/thumbs 内，不会碰数据库、备份、字体、程序与依赖目录。</div>
+        <div className="mt-meta">防误删保护已启用：① 手机 APP 安装包目录（assets/mobile，含 miseva-latest.apk / version.json）、用户上传目录（uploads）、创作输入目录（creator_inputs）、公共演示目录（common）、3D 模型目录（models3d）、素材库（library）一律硬保护，绝不列入清理；② 孤儿只判定 24 小时前生成且全库无引用的常见图片/音视频文件，APK/文档/压缩包/模型/配置等非媒体格式永不列为孤儿；③ 临时文件须超 30 分钟未修改才扫描，正在写入的文件不动；④ 清理只删除你勾选的条目（后端强制校验具体条目，禁止整批清空），缩略图缓存可随时重建。</div>
       </div>
     </>
   )

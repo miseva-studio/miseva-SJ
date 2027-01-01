@@ -45,10 +45,11 @@ export async function runConvertBatch(pid, bookId, direction, eps, onProgress) {
 
 /* 集数齐平后的续写：target = 'both'（双方同步）| 'script'（只剧本）| 'novel'（只小说） */
 export async function runWriteBatch(pid, opts = {}, onProgress) {
-  const target = ['script', 'novel', 'both'].includes(opts.target) ? opts.target : 'both'
+  const pureScript = !!opts.pureScript
+  const target = pureScript ? 'script' : (['script', 'novel', 'both'].includes(opts.target) ? opts.target : 'both')
   const count = Math.max(1, Math.min(10, Number(opts.count) || 1))
   const hint = String(opts.hint || '').trim()
-  const bookId = opts.bookId || ''
+  const bookId = pureScript ? '' : (opts.bookId || '')
   const items = []
   for (let i = 0; i < count; i++) {
     if (onProgress) onProgress({ current: i, total: count, label: `(${i + 1}/${count}) 正在按方案创作新内容…` })
@@ -58,7 +59,7 @@ export async function runWriteBatch(pid, opts = {}, onProgress) {
       if (onProgress) onProgress({ current: i + 1, total: count, label: `已完成第 ${r.ep_num} 章小说（${r.chars} 字）` })
     } else {
       // script 或 both：先按方案写第 N 集剧本；both 时紧接着把该集剧本 AI 扩写为对应小说章节
-      const r = await post(`/api/projects/${encodeURIComponent(pid)}/sequel/write-one`, { target: 'script', hint, book_id: bookId })
+      const r = await post(`/api/projects/${encodeURIComponent(pid)}/sequel/write-one`, { target: 'script', hint, book_id: bookId, pure_script: pureScript })
       const item = { ep_num: r.ep_num, script_id: r.script_id, target: target === 'both' ? 'both' : 'script', title: r.title, chars: r.chars, content: r.content, scriptSynced: true, novelSynced: false }
       items.push(item)
       if (onProgress) onProgress({ current: i, total: count, label: `第 ${r.ep_num} 集剧本已成稿（${r.chars} 字），${target === 'both' ? '正在扩写为小说…' : '准备下一集…'}` })

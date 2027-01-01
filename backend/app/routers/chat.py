@@ -1651,7 +1651,7 @@ PROJECT_HUB_TOOLS_META = [
     ("handoff_to_script_doctor", "当用户要求修改/润色/续写/重写已有剧本正文、改台词、改分镜细节或提示词时调用：生成一张「一键转交剧本医生」卡片，由用户点击后带上下文跳到短剧工作室处理（本工具本身绝不修改剧本）。参数 message（交给剧本医生的具体修改要求，必填）、script_id（目标剧集id或标题，可留空）、menu（目标菜单 script/bible/plan/director，默认 script）。", {"message", "script_id", "menu"}),
     ("get_sequel_status", "查询当前项目的小说与剧本双向集数对齐状态（剧本集数、小说已写章数、哪些集号需补小说、哪些需补剧本、方案方向摘要）。用户问续写进度或双向差异时先调它。", set()),
     ("sequel_convert_missing", "按规则把超出一方转换补齐到另一方：direction 填 script_to_novel（把超出的剧本按内容扩写为小说章节）或 novel_to_script（把超出的章节改编为剧本），不填则按当前自动判断方向。可传 max_eps 限制本次最多处理集数。", set()),
-    ("sequel_write_next", "当集数已齐平（或用户明确要求直接往后写）时，根据项目创作方案方向续写下一集或多集。参数 target：both（剧本+小说同步续写，默认）/ script（只续剧本）/ novel（只续小说）；count：续写轮数 1~10 默认 1；hint：用户补充的创作方向（可空）。修改已有旧集正文不用本工具，仍走 handoff_to_script_doctor。", set()),
+    ("sequel_write_next", "当集数已齐平（或用户明确要求直接往后写）时，根据项目创作方案方向续写下一集或多集。参数 target：both（剧本+小说同步续写）/ script（只续剧本，纯剧本模式必用）/ novel（只续小说）；count：续写轮数 1~10 默认 1；hint：用户补充的创作方向（可空）。修改已有旧集正文不用本工具，仍走 handoff_to_script_doctor。", set()),
 ]
 PROJECT_HUB_TOOL_NAMES = {t[0] for t in PROJECT_HUB_TOOLS_META}
 
@@ -1691,7 +1691,10 @@ send_project_to_canvas 属于敏感需确认工具：你输出调用后系统会
 PROJECT_HUB_AGENT_SYS = PROJECT_HUB_AGENT_SYS + """
 
 【剧本续写与双向小说同步规则（新增职责）】
-- 你可以统筹「剧本续写」工作：当用户在「剧本续写」页对话，或提出「把剧本转成小说 / 把小说转成剧本 / 两边集数对齐 / 续写下一集或多集」需求时使用以下工具：
+- 【先看模式】用户上下文「续写对齐状态」里有「续写模式」字段：
+  · 若为 `script_only`（纯剧本模式，用户未绑定小说或主动选择只做短剧）：只能调用 `sequel_write_next` 且 `target` 固定传 `script`；绝不调用 `sequel_convert_missing`，绝不要求用户先关联小说，也不需要两边集数齐平。可直接按方案续写下一集或多集剧本。
+  · 若为 `both`（双向联动模式）：按下方小说↔剧本双向规则执行。
+- 你可以统筹「剧本续写」工作：当用户在「剧本续写」页对话，或提出「把剧本转成小说 / 把小说转成剧本 / 两边集数对齐 / 续写下一集或多集」需求时使用以下工具（仅双向联动模式适用）：
   1. 先用 get_sequel_status 查当前剧本与小说各写到第几集、差几集、缺哪些集号。
   2. 若剧本集数多于小说：必须调用 sequel_convert_missing（direction=script_to_novel）把超出的剧本扩写成小说，而不是自由另写。
   3. 若小说集数多于剧本：必须调用 sequel_convert_missing（direction=novel_to_script）把超出的章节改编成剧本。
