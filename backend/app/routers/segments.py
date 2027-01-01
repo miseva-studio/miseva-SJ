@@ -1029,14 +1029,65 @@ async def shot_prompt_generate(sid: str, req: Request):
                         ("定向修正提示词：" if instruction else "生成本段提示词：") + _pg_title[:30],
                         {"shot_id": sid})
     scope_label = {"EP": "跟随整集统一画风", "SCN": "跟随本场景画风", "PRJ": "跟随项目统一画风"}.get(style_scope, style_scope)
-    asset_txt = "\n".join(
-        ((a.get("_ref") + "｜") if a.get("_ref") else "- ") + "%s｜%s｜%s" % (
-            a.get("kind") or "素材",
-            a.get("name") or "",
-            (a.get("prompt") or "").replace("\n", " ")[:220],
-        ) + ("" if a.get("_ref") else ("（未生成文件，无参考标签，仅作设定参考）" if not str(a.get("path") or "").strip() else "（未放进本段槽位，不占参考编号）"))
-        for a in assets
-    ) or "（未选资产卡素材）"
+    # 当前本地工作流实际能接收的图片槽位数（如 LTX 图生首帧仅 1 张，多余图片不会进模型）
+    _img_cap = None
+    try:
+        _spg_p = json.loads(s.get("params") or "{}") or {}
+        if not isinstance(_spg_p, dict):
+            _spg_p = {}
+        _wid_pg = str(b.get("workflowId") or _spg_p.get("workflowId") or "").strip()
+        if _wid_pg and str(_spg_p.get("endpoint") or "local") == "local":
+            from .. import workflows as _wf_mod
+            _e_pg, _ = _wf_mod.load_entry(_wid_pg)
+            if _e_pg and (_e_pg.get("use") == "video"):
+                _mi_pg = (_e_pg.get("mapping") or {}).get("images")
+                if isinstance(_mi_pg, list):
+                    _img_cap = len(_mi_pg)
+    except Exception:
+        _img_cap = None
+    _img_ord = {"n": 0}
+
+    def _pg_asset_full_text(a):
+        try:
+            _m = db.jload(a.get("meta"), {}) or {}
+            if not isinstance(_m, dict):
+                _m = {}
+        except Exception:
+            _m = {}
+        _desc = " ".join(str(_m.get("desc") or "").split()).strip()[:500]
+        _pr = " ".join(str(a.get("prompt") or "").split()).strip()[:1100]
+        if _desc and _desc in _pr:
+            return "外观要点：" + _desc + "；完整描述：" + _pr
+        if _desc:
+            return "外观要点：" + _desc + ("；补充描述：" + _pr if _pr else "")
+        return _pr or "（无外观文字描述）"
+
+    _asset_lines = []
+    for a in assets:
+        _tag_s = a.get("_ref") or ""
+        _extra_note = ""
+        if _tag_s.startswith("<Picture ") and _img_cap is not None:
+            _img_ord["n"] += 1
+            _ord_n = _img_ord["n"]
+            if _img_cap == 0:
+                _extra_note = "（当前工作流不接收参考图片输入，必须把它的外观特征完整写进提示词文字）"
+            elif _ord_n > _img_cap:
+                _extra_note = "（重要：当前所选工作流只接收前 %d 张图片输入，这张图不会传给模型，必须把它的外观、材质或环境细节完整写进提示词文字）" % _img_cap
+            elif _img_cap == 1:
+                _extra_note = "（重要：本图将作为图生视频的首帧输入，开场第 0 帧画面以它的主体为准；不要把首帧写成与它冲突的景别或三视图排版，场景与道具细节需在动作中自然带出）"
+            else:
+                _extra_note = "（本图作为第 %d 张参考图输入模型）" % _ord_n
+        elif _tag_s.startswith("<Picture "):
+            _img_ord["n"] += 1
+        _suffix = ("" if a.get("_ref") else ("（未生成文件，无参考标签，仅作设定参考）" if not str(a.get("path") or "").strip() else "（未放进本段槽位，不占参考编号；仅作文字设定参考）"))
+        _asset_lines.append(
+            ((_tag_s + "｜") if _tag_s else "- ") + "%s｜%s｜%s" % (
+                a.get("kind") or "素材",
+                a.get("name") or "",
+                _pg_asset_full_text(a),
+            ) + _suffix + _extra_note
+        )
+    asset_txt = "\n".join(_asset_lines) or "（未选资产卡素材）"
     _mp = get_model_profile(_pg_model)
     _non_h3 = bool(_mp and _mp.get("id") != "h3")
     if _non_h3:
@@ -1046,6 +1097,7 @@ async def shot_prompt_generate(sid: str, req: Request):
             "你是短剧导演与 AI 提示词专家。请根据给定段落与镜头信息，为「%s」写一段可直接投喂的%s。" % (_mp.get("name") or _pg_model, _kind_txt)
             + ("用中文输出；" if _lang_zh else "用英文输出；")
             + "要求：写清主体与动作、景别与运镜、场景环境、光线氛围、对白或情绪、参考素材特征；细节具体、可执行；严格遵循下方【目标模型适配】的格式与写法；直接输出提示词正文，不要解释、不要 Markdown 代码块、不要标题。"
+            + "【素材忠实硬规则】下方用户消息会给出本段资产卡的真实外观设定。若目标模型不使用 <Picture N> 标签，正文严禁输出 <Picture N>/<Subject N> 标签，但必须把画面中出现的资产的真实外观、服装颜色与款式、材质纹理、关键道具细节、场景环境特征准确写进文字描述；严禁编造与素材设定冲突的颜色或服装（例如素材是黑色夹克配黑T恤，就写 black jacket over a black T-shirt，不得写成 grey jacket / white T-shirt）；对于不会作为图片输入模型的道具或场景素材，更要把其外观细节写足写准。"
         )
     elif _fmt_pg == "ref2va":
         sys = (
@@ -1095,7 +1147,7 @@ async def shot_prompt_generate(sid: str, req: Request):
         + (("生成格式：%s\n" % _fmt_pg) if not _non_h3 else "")
         + _plan_pref_txt
         + ((_sk_user_pg + "\n\n") if _sk_user_pg else "")
-        + f"已选资产卡素材（带 <Picture N>/<Audio N>/<Video N> 的是本段实际投喂的参考素材，编号必须原样引用）：\n{asset_txt}\n\n"
+        + (f"已选资产卡素材（目标模型不使用 <Picture N> 标签，禁止在正文输出这些标签；以下外观要点为唯一事实依据，必须据此写准人物服装、场景与道具细节）：\n{asset_txt}\n\n" if _non_h3 else f"已选资产卡素材（带 <Picture N>/<Audio N>/<Video N> 的是本段实际投喂的参考素材，编号必须原样引用）：\n{asset_txt}\n\n")
     )
     if (s.get("prompt") or "").strip():
         _old_pg = s.get("prompt") or ""

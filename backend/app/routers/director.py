@@ -147,6 +147,13 @@ def _issues(shot, prompt, params=None, catalog=None):
     wid = str(params.get("workflowId") or "")
     wf = _wf_entry(wid)
     if wf:
+        try:
+            _m_imgs = (wf.get("mapping") or {}).get("images")
+            _img_cap = len(_m_imgs) if isinstance(_m_imgs, list) else 0
+            if _img_cap and len(imgs) > _img_cap:
+                issues.append({"level": "warn", "code": "slot_overflow_images", "message": "当前工作流只接收前 %d 张图片输入，多绑的 %d 张不会作为图片传给模型（请把首帧放在图1，其余素材外观靠提示词写准，或换多参考工作流）" % (_img_cap, len(imgs) - _img_cap)})
+        except Exception:
+            pass
         req = wf.get("required") or {}
         try:
             need_img = int(req.get("images") or 0)

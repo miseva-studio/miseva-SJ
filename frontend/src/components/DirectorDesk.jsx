@@ -2175,7 +2175,8 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
               <div className="dd-prompt-foot">
                 <span>正文 {prompt.length} 字符</span>
                 <span>· 上次投喂稿 {(curShot?.prompt || '').length} 字符</span>
-                <span>· 引用素材 {refTags.length} 项</span>
+                <span>· 绑定素材 {refTags.length} 项{refTags.length ? `（正文标签引用 ${promptStats.usedRefs} 项）` : ''}</span>
+                {(() => { const w = wfCur; const needImg = w && w.required ? Number(w.required.images || 0) : 0; const nImgReady = refTags.filter(r => r.kind === 'img').length; const capImg = w && w.mapping && Array.isArray(w.mapping.images) ? w.mapping.images.length : 0; const effCap = capImg || needImg; return effCap > 0 && nImgReady > effCap ? <span style={{ color: '#f5a623' }} title="当前工作流的参考图输入槽位有限，多绑的图片不会传给模型，需靠提示词写准外观或换多参考工作流">· 工作流仅用前 {effCap} 张图</span> : null })()}
                 <span className={'dd-save-st ' + saveSt}>{saveSt === 'saving' ? '保存中…' : saveSt === 'error' ? '保存失败' : '已自动保存'}</span>
               </div>
             </>
@@ -2194,7 +2195,8 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
               <div className="dd-prompt-foot">
                 <span>正文 {prompt.length} 字符</span>
                 <span>· 上次投喂稿 {(curShot?.prompt || '').length} 字符</span>
-                <span>· 引用素材 {refTags.length} 项</span>
+                <span>· 绑定素材 {refTags.length} 项{refTags.length ? `（正文标签引用 ${promptStats.usedRefs} 项）` : ''}</span>
+                {(() => { const w = wfCur; const needImg = w && w.required ? Number(w.required.images || 0) : 0; const nImgReady = refTags.filter(r => r.kind === 'img').length; const capImg = w && w.mapping && Array.isArray(w.mapping.images) ? w.mapping.images.length : 0; const effCap = capImg || needImg; return effCap > 0 && nImgReady > effCap ? <span style={{ color: '#f5a623' }} title="当前工作流的参考图输入槽位有限，多绑的图片不会传给模型，需靠提示词写准外观或换多参考工作流">· 工作流仅用前 {effCap} 张图</span> : null })()}
                 {viewMode === 'visual' ? <span>· 彩色视图（点「原文」可编辑）</span> : null}
                 <span className={'dd-save-st ' + saveSt}>{saveSt === 'saving' ? '保存中…' : saveSt === 'error' ? '保存失败' : '已自动保存'}</span>
               </div>
