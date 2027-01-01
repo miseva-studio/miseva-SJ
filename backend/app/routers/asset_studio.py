@@ -12,7 +12,7 @@ from ..aspect_util import norm_aspect, plan_aspect_of, dims_for_aspect
 from ..common import _llm_done, _llm_fail, _llm_task, create_task, update_task
 from ..rules import _rules
 from ..preset_engine import asset_preset_hint, asset_detail_guide_block, compose_prompt_context, negative_prompts
-from .. import prop_image_lib
+from .. import prop_image_lib, preset_engine
 from . import images as images_router
 
 router = APIRouter()
@@ -347,6 +347,10 @@ async def optimize_assets(pid: str, req: Request):
     _opt_hay = (script_row.get("title") or "") + " " + " ".join(f"{a.get('name') or ''} {(db.jload(a.get('meta'), {}) or {}).get('desc') or ''}" for a in targets)
     _ctx_opt = compose_prompt_context("asset_optimize", rules=_r_opt, script=script_row, extra={"pid": pid, "script_id": script_id, "kinds": _opt_kinds, "text": _opt_hay[:2500]})
     _opt_ids = {p.get("id") for p in (_ctx_opt.get("trace", {}).get("presets") or [])}
+    try:
+        preset_engine.record_usage(_ctx_opt.get("trace") or {})
+    except Exception:
+        pass
     sys_prompt = sys_prompt + _ctx_opt["text"] + asset_preset_hint(_r_opt, exclude_ids=_opt_ids, kinds=_opt_kinds) + asset_detail_guide_block(_opt_kinds)
     _sk_opt = skill_engine.prepare("asset_optimize", pid, " ".join(((a.get("name") or "") + " " + ((db.jload(a.get("meta"), {}) or {}).get("desc") or "")) for a in targets)[:1500])
     if _sk_opt:
@@ -485,6 +489,36 @@ async def patch_asset(aid: str, req: Request):
     return row
 
 
+def _resolve_prop_card_template():
+    """解析道具出图主体模板：优先用户已启用且含 {{description}} 的道具模板预设，其次预设库内置 PRP 模板，最后回退模块常量。
+    返回 (template_text, used_preset_id, is_custom_enabled)。"""
+    r = _rules() or {}
+    all_p = preset_engine._all_presets(r)
+    def _is_prop_tpl(p):
+        if (p.get("cat") or "") != "资产卡模板":
+            return False
+        pr = str(p.get("prompt") or "")
+        if "{{description}}" not in pr:
+            return False
+        tags = p.get("tags") or []
+        nm = str(p.get("name") or "")
+        lbls = preset_engine._preset_scope_labels(p)
+        if "道具" in lbls:
+            return True
+        if any(t in ("道具", "PRP") for t in tags):
+            return True
+        return nm in ("PRP", "道具卡") or "道具" in nm
+    # 1) 已启用或设为默认的自定义/覆盖模板
+    for p in preset_engine.active_presets(r):
+        if _is_prop_tpl(p):
+            return str(p["prompt"]).strip(), p.get("id") or "", True
+    # 2) 默认读取内置 PRP 模板（预设库可见的那条原版模板）
+    for p in all_p:
+        if p.get("builtin") and (p.get("cat") or "") == "资产卡模板" and (p.get("name") or "") == "PRP" and "{{description}}" in str(p.get("prompt") or ""):
+            return str(p["prompt"]).strip(), p.get("id") or "", False
+    return prop_image_lib.PRP_CARD_TEMPLATE, "", False
+
+
 def _assemble_prop_card(a, meta, b=None):
     """道具出图前最终拼装：严格套用 propImageSpec 去尺寸/去佩戴/数量与排版规则 + cardSpec PRP 模板与负面词。
     只在出图前拼装，绝不修改素材卡原文 a['prompt'] 与 meta['desc']。"""
@@ -502,7 +536,11 @@ def _assemble_prop_card(a, meta, b=None):
     if isinstance(bp, dict):
         settings.update(bp)
     lookup_desc = str(meta.get("desc") or "").strip()
-    final_prompt, prop_info = prop_image_lib.build_prop_card_prompt(name, raw_prompt, settings=settings, lookup_desc=lookup_desc)
+    tpl_text, used_tpl_id, custom_tpl_on = _resolve_prop_card_template()
+    prop_info = prop_image_lib.prop_image_spec(name, raw_prompt, settings=settings, lookup_desc=lookup_desc)
+    final_prompt = tpl_text.replace("{{description}}", prop_info["content"]) + "；" + prop_info["prompt"]
+    prop_info["template_preset_id"] = used_tpl_id or ""
+    prop_info["template_custom"] = bool(custom_tpl_on)
     # 画幅优先级：请求显式 aspect > 用户手动画幅 > 道具规则自动判定（细长16:9/普通1:1/配方预置/手动设置）
     if b.get("aspect") and norm_aspect(b.get("aspect")):
         aspect = norm_aspect(b.get("aspect"))
@@ -538,6 +576,7 @@ async def preview_prop_card(aid: str):
     fp, fn, aspect, prop_info = _assemble_prop_card(a, meta)
     w, h = dims_for_aspect(aspect)
     return {"ok": True, "prompt": fp, "negative": fn, "aspect": aspect, "width": w, "height": h, "spec": prop_info,
+            "template_preset_id": prop_info.get("template_preset_id") or "", "template_custom": bool(prop_info.get("template_custom")),
             "manual_settings": meta.get("propImage") or {}}
 
 
@@ -746,8 +785,14 @@ async def generate_asset_image(pid: str, aid: str, req: Request):
         prompt, _prop_neg, aspect, _prop_info = _assemble_prop_card(a, meta, {**b, "negative": opts.get("negative") or b.get("negative") or ""})
         w, h = dims_for_aspect(aspect)
         opts.update({"width": w, "height": h, "size": f"{w}x{h}", "aspect": aspect, "negative": _prop_neg})
-        _prop_spec_log = {"mode": _prop_info["mode"], "view": _prop_info["view"], "ratio": _prop_info["ratio"], "aspect": aspect}
+        _prop_spec_log = {"mode": _prop_info["mode"], "view": _prop_info["view"], "ratio": _prop_info["ratio"], "aspect": aspect,
+                          "template_preset_id": _prop_info.get("template_preset_id") or "", "template_custom": bool(_prop_info.get("template_custom"))}
         meta["last_prop_spec"] = _prop_spec_log
+        if _prop_info.get("template_preset_id"):
+            try:
+                preset_engine.record_usage({"presets": [{"id": _prop_info["template_preset_id"]}]})
+            except Exception:
+                pass
     meta["status"] = "generating"
     meta["error"] = ""
     meta["aspect"] = aspect

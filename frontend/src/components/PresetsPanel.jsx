@@ -327,6 +327,12 @@ export default function PresetsPanel(P) {
                       <div className="psd-content">
                         {p.desc && <section><b>说明</b><pre>{p.desc}</pre></section>}
                         <section><b>预设提示词</b><pre>{p.prompt || '未设置'}</pre></section>
+                        {p.cat === '资产卡模板' && String(p.prompt || '').includes('{{description}}') && (
+                          <div className="psd-note" style={{ margin: '6px 0 2px', color: '#9fd0ff' }}>
+                            直接出图模板：系统默认已按对应类型调用同名内置模板（PRP 道具 / CHR 人物 / SCN 场景 / VFX 特效 / FRAME 首帧），无需点启用；点「生成图片」时自动累计本模板使用次数。
+                            要改模板：点下方「复制为自定义」修改（保留 {'{{description}}'} 占位符）→ 保存 → 点「启用」，出图将优先使用你启用的自定义模板。
+                          </div>
+                        )}
                         {(p.tags || []).length > 0 && <section><b>适用关键词</b><pre>{p.tags.join('、')}</pre></section>}
                         {p.negative && <section><b>负面词</b><pre>{p.negative}</pre></section>}
                       </div>

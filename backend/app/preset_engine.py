@@ -657,6 +657,9 @@ def compose_prompt_context(task, rules=None, shot=None, extra=None, include_chec
         cat = p.get("cat") or "自定义"
         if cat == "写法配方":
             continue
+        if cat == "资产卡模板" and "{{description}}" in str(p.get("prompt") or ""):
+            # 直接出图模板由资产生图函数读取并替换占位符，不混进 LLM 写作提示词
+            continue
         _pmodels = _preset_models(p)
         if _pmodels and _use_model and _model.lower() not in _pmodels:
             continue
@@ -1401,7 +1404,7 @@ def asset_preset_hint(rules=None, exclude_ids=None, kinds=None):
         if p.get("id") in ex:
             continue
         txt = str(p.get("prompt") or "").strip()
-        if not txt:
+        if not txt or "{{description}}" in txt:
             continue
         lbls = _preset_scope_labels(p)
         if lbls and want and not (set(lbls) & want):
