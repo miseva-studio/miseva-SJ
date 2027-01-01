@@ -251,6 +251,14 @@ def _upsert_doc(kb_id, folder_id, name, content, project_id="", script_id="", ki
         if ((doc.get("content") or "") == content and (doc.get("name") or "") == name
                 and (doc.get("folder_id") or "") == (folder_id or "")
                 and (doc.get("script_id") or "") == (script_id or "")):
+            if ((doc.get("source") or "") != source
+                    or ((doc.get("project_id") or "") != (project_id or "") and bool(project_id))
+                    or ((doc.get("kind") or "") != (kind or "") and bool(kind))):
+                db.execute(
+                    "UPDATE kb_docs SET source=?, project_id=?, script_id=?, kind=?, updated_at=? WHERE id=?",
+                    (source, project_id or doc.get("project_id") or "", script_id or doc.get("script_id") or "",
+                     kind or doc.get("kind") or "", _now(), doc["id"]),
+                )
             return doc["id"], False
         save_version(doc, source)
         db.execute(

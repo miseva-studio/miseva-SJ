@@ -18,6 +18,19 @@ const fmtTime = (ts) => {
   return `${d.getFullYear()}/${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
 }
 const extOf = (name) => ((name || '').split('.').pop() || '').toUpperCase()
+const KB_LOCKED_DIRS = new Set(['剧本', '小说', '分镜', '素材', '设定与大纲', '故事档案', '剧本档案', '故事圣经'])
+const KB_LOCKED_KINDS = new Set(['script', 'storyboard', 'bible', 'asset', 'novel', 'outline'])
+const kbDocLockedLocal = (d, folderName) => {
+  if (!d) return false
+  if (d.locked) return true
+  if ((d.project_id || '').trim() || (d.script_id || '').trim()) return true
+  const src = (d.source || '').trim()
+  if (src && src !== 'chat') return true
+  if (KB_LOCKED_KINDS.has((d.kind || '').trim())) return true
+  if (KB_LOCKED_DIRS.has((folderName || d.folder_name || '').trim())) return true
+  return false
+}
+
 const srcLabel = (s) => {
   if (s === 'project') return '项目同步'
   if (s === 'chat') return '来自对话'
@@ -308,16 +321,27 @@ export default function Knowledge() {
     const files = [...(e.dataTransfer.files || [])]
     if (files.length) onPickFiles({ target: { files, value: '' } })
   }
+  const isLockedDoc = (d) => {
+    if (!d) return false
+    if (kbDocLockedLocal(d, d.folder_name)) return true
+    let fname = d.folder_name || ''
+    if (!fname && d.folder_id) {
+      const f = (folders || []).find(x => x.id === d.folder_id)
+      if (f) fname = f.name || ''
+      else if ((crumbs || []).length && crumbs[crumbs.length - 1].id === d.folder_id) fname = crumbs[crumbs.length - 1].name || ''
+    }
+    return kbDocLockedLocal(d, fname)
+  }
   const openDoc = async (d, mode) => {
     try {
       const full = await get('/api/kb/docs/' + encodeURIComponent(d.id))
-      const locked = !!(full.locked || d.locked)
+      const locked = isLockedDoc(full) || isLockedDoc(d)
       if (mode === 'preview' || locked) setPreview({ ...full, content: full.content || '' })
       else setDrawer({ id: full.id, name: full.name, content: full.content || '', mode, kind: full.kind || '', locked })
     } catch (e) { toast('打开失败') }
   }
   const renameDoc = async (d) => {
-    if (d.locked) { toast('该文件已关联，名称已锁定，只可预览'); return }
+    if (isLockedDoc(d)) { toast('该文件已关联，名称已锁定，只可预览'); return }
     const oldName = d.name || ''
     const m = oldName.match(/^(.*?)(\.[a-z0-9]+)$/i)
     const extPart = m ? m[2] : ''
@@ -335,7 +359,7 @@ export default function Knowledge() {
   }
   const saveDoc = async () => {
     if (!drawer) return
-    if (drawer.locked) { toast('该文件已关联，只可预览不可编辑'); return }
+    if (isLockedDoc(drawer)) { toast('该文件已关联，只可预览不可编辑'); return }
     if (!String(drawer.content || '').trim()) return toast('内容为空，不能保存')   // fix-F7
     try {
       await patch('/api/kb/docs/' + encodeURIComponent(drawer.id), { content: drawer.content, name: drawer.name })
@@ -356,7 +380,7 @@ export default function Knowledge() {
     await loadItems(activeId, folderId)
     toast('已重新索引')
   }
-  const removeDoc = async (d) => { openDelItem('doc', d) }
+  const removeDoc = async (d) => { if (isLockedDoc(d)) { toast('该文件已关联，只可预览不可删除'); return } openDelItem('doc', d) }
   const downloadDoc = (d) => {
     const a = document.createElement('a')
     a.href = '/api/kb/docs/' + encodeURIComponent(d.id) + '/download'
@@ -510,7 +534,7 @@ export default function Knowledge() {
                       <div className="kb-kmenu kb-card-menu" onClick={e => e.stopPropagation()}>
                         <button onClick={() => { setDocMenuId(''); openDoc(d, 'preview') }}>预览</button>
                         <button onClick={() => { setDocMenuId(''); downloadDoc(d) }}>下载</button>
-                        {d.locked ? (
+                        {isLockedDoc(d) ? (
                           <div style={{ padding: '6px 10px', fontSize: 12, color: '#94a3b8', cursor: 'default' }}>🔒 已关联 · 仅可预览</div>
                         ) : (<>
                           <button onClick={() => { setDocMenuId(''); renameDoc(d) }}>重命名</button>
@@ -547,7 +571,7 @@ export default function Knowledge() {
                       <td className="kb-tops" onClick={e => e.stopPropagation()}>
                         <button title="预览" onClick={() => openDoc(d, 'preview')}><IcEye /></button>
                         <button title="下载" onClick={() => downloadDoc(d)}><IcDl /></button>
-                        {d.locked ? (
+                        {isLockedDoc(d) ? (
                           <span title="已关联文件 · 只可预览" style={{ fontSize: 12, padding: '0 4px', opacity: .8 }}>🔒</span>
                         ) : (<>
                           <button title="重命名" style={{ fontSize: 11, padding: '2px 5px' }} onClick={() => renameDoc(d)}>重命名</button>
@@ -805,7 +829,7 @@ function BibleCategoryPane({ doc, onReload }) {
       <div className="kb-pv-main">
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', marginBottom: 12, paddingBottom: 10, borderBottom: '1px solid rgba(128,140,170,.16)' }}>
           <div className="kb-pv-h lv2" style={{ margin: 0 }}>{sec}</div>
-          {doc.locked ? (
+          {kbDocLockedLocal(doc, doc.folder_name) ? (
             <span style={{ fontSize: 12, color: '#94a3b8' }}>🔒 已关联故事档案 · 只读预览（请到短剧工作室「故事档案」修改）</span>
           ) : editText === null ? (
             <button type="button" className="kb-btn" style={{ background: 'rgba(128,140,170,.14)', color: 'inherit', border: '1px solid rgba(128,140,170,.28)' }} onClick={() => setEditText(body)}>✎ 编辑本分类</button>
@@ -1049,7 +1073,7 @@ function PreviewModal({ doc, onClose, onDownload, onReload }) {
                       <div className="kb-hist-pv">{v.preview || '（空）'}</div>
                       <div className="kb-hist-ops">
                         <button onClick={() => viewVer(v)}>查看</button>
-                        {!doc.locked && <button className="pink" disabled={histBusy} onClick={() => rollbackTo(v)}>恢复此版本</button>}
+                        {!kbDocLockedLocal(doc, doc.folder_name) && <button className="pink" disabled={histBusy} onClick={() => rollbackTo(v)}>恢复此版本</button>}
                       </div>
                     </div>
                   ))}

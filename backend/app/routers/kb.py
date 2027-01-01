@@ -190,18 +190,54 @@ def delete_kb(kid: str, confirm_name: str = ""):
 # ---------------- 文档关联只读保护 ----------------
 # 已关联（由剧本/小说/故事档案等外部来源同步或镜像）的文件：只可预览/下载，不可编辑、重命名、删除或回滚
 # 未关联（项目库内手动新建/上传 source 为空，或对话普通写入 source='chat' 且无外部指针）的文件：可重命名、编辑、删除
-def _kb_doc_locked(d):
+_KB_LOCKED_DIRS = {"剧本", "小说", "分镜", "素材", "设定与大纲", "故事档案", "剧本档案", "故事圣经"}
+_KB_LOCKED_KINDS = {"script", "storyboard", "bible", "asset", "novel", "outline"}
+
+
+def _kb_folder_name(fid, ctx=None):
+    fid = str(fid or "").strip()
+    if not fid:
+        return ""
+    key = ("fn", fid)
+    if ctx is not None and key in ctx:
+        return ctx[key]
+    r = db.one("SELECT name FROM kb_folders WHERE id=?", (fid,))
+    val = (r.get("name") or "") if r else ""
+    if ctx is not None:
+        ctx[key] = val
+    return val
+
+
+def _kb_doc_locked(d, ctx=None):
     if not d or not isinstance(d, dict):
         return False
     if (str(d.get("project_id") or "").strip() or str(d.get("script_id") or "").strip()):
         return True
     src = str(d.get("source") or "").strip()
-    return src not in ("", "chat")
+    if src not in ("", "chat"):
+        return True
+    if str(d.get("kind") or "").strip() in _KB_LOCKED_KINDS:
+        return True
+    fname = _kb_folder_name(d.get("folder_id"), ctx).strip()
+    return fname in _KB_LOCKED_DIRS
 
 
-def _kb_doc_out(d):
+def _kb_doc_out(d, ctx=None):
     if isinstance(d, dict):
-        d["locked"] = _kb_doc_locked(d)
+        d["folder_name"] = _kb_folder_name(d.get("folder_id"), ctx)
+        d["locked"] = _kb_doc_locked(d, ctx)
+        if d.get("locked") and not (str(d.get("project_id") or "").strip()):
+            did = str(d.get("id") or "").strip()
+            fname = (d.get("folder_name") or "").strip()
+            if did and fname in _KB_LOCKED_DIRS:
+                kbrow = db.one("SELECT project_id FROM kb_bases WHERE id=?", (d.get("kb_id"),))
+                bpid = (kbrow or {}).get("project_id") or ""
+                if bpid:
+                    try:
+                        db.execute("UPDATE kb_docs SET project_id=? WHERE id=?", (bpid, did))
+                        d["project_id"] = bpid
+                    except Exception:
+                        pass
     return d
 
 
@@ -228,8 +264,9 @@ def kb_items(kid: str, folder_id: str = ""):
         "SELECT id,kb_id,folder_id,name,ext,size,chunks,status,project_id,script_id,kind,source,created_at,updated_at FROM kb_docs WHERE kb_id=? AND COALESCE(folder_id,'')=? ORDER BY created_at DESC",
         (kid, folder_id or ""),
     ) or []
+    ctx = {}
     for d in docs:
-        _kb_doc_out(d)
+        _kb_doc_out(d, ctx)
     return {"folders": folders, "docs": docs}
 
 
@@ -261,9 +298,10 @@ def kb_tree(kid: str):
 
     for f in folders:
         f["path"] = fpath(f["id"])
+    ctx = {}
     for d in docs:
         d["folder_path"] = fpath(d.get("folder_id") or "")
-        _kb_doc_out(d)
+        _kb_doc_out(d, ctx)
     return {"kb": kb, "folders": folders, "docs": docs}
 
 
@@ -337,7 +375,7 @@ async def upload_doc(kid: str, req: Request):
         (did, kid, b.get("folder_id") or "", name[:120], ext, size, _chunks(text), "就绪", text, t, t),
     )
     db.execute("UPDATE kb_bases SET updated_at=? WHERE id=?", (t, kid))
-    return db.one("SELECT id,kb_id,folder_id,name,ext,size,chunks,status,created_at,updated_at FROM kb_docs WHERE id=?", (did,))
+    return _kb_doc_out(db.one("SELECT * FROM kb_docs WHERE id=?", (did,)))
 
 
 @router.post("/api/kb/{kid}/docs")
@@ -460,7 +498,7 @@ def reindex_doc(did: str):
     t = int(db.now())
     content = old.get("content") or ""
     db.execute("UPDATE kb_docs SET size=?, chunks=?, status=?, updated_at=? WHERE id=?", (len(content.encode("utf-8")), _chunks(content), "就绪", t, did))
-    return db.one("SELECT id,kb_id,folder_id,name,ext,size,chunks,status,created_at,updated_at FROM kb_docs WHERE id=?", (did,))
+    return _kb_doc_out(db.one("SELECT * FROM kb_docs WHERE id=?", (did,)))
 
 
 @router.get("/api/kb/docs/{did}/download")
