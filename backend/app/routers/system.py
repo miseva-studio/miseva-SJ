@@ -57,6 +57,8 @@ async def _fetch_manifest(url, timeout=12):
 
 
 _UPDATE_TRUSTED_HOSTS = {"github.com", "api.github.com", "raw.githubusercontent.com", "objects.githubusercontent.com"}
+_UPDATE_CDN_MAP_URL = "https://api.github.com/repos/miseva-studio/miseva-SJ/contents/update-cdn.json?ref=main"
+_CDN_MAP_CACHE = {"ts": 0, "data": {}}
 _UPDATE_PUBLIC_DEFAULT = ""
 _UPDATE_DESIGN_DEFAULT_MANIFEST = "https://github.com/miseva-studio/miseva-SJ/releases/latest/download/update-manifest.json"
 
@@ -371,6 +373,52 @@ async def _probe_pkg(name, url, timeout=10.0, sample=524288):
         return {"name": name, "url": url, "ok": False, "ms": int((time.time() - t0) * 1000), "speed": 0, "error": (str(e)[:120] or e.__class__.__name__)}
 
 
+async def _fetch_cdn_urls_for_version(version, expect_sha):
+    """从设计仓库根目录 update-cdn.json 读取指定版本的国内 CDN 直链（经 api.github.com 拉取，带缓存）。
+    安全性：仅返回 doubaocdn 域名 https 链接，且必须与官方清单 sha256 一致；下载后仍强制校验 sha256。"""
+    v = str(version or "").lstrip("v").strip()
+    now = time.time()
+    data = None
+    if _CDN_MAP_CACHE["data"] and now - _CDN_MAP_CACHE["ts"] < 300:
+        data = _CDN_MAP_CACHE["data"]
+    else:
+        headers = {"Accept": "application/vnd.github.raw", "User-Agent": "Miseva-Updater"}
+        for u in (_CDN_MAP_URL, "https://gh-proxy.com/https://raw.githubusercontent.com/miseva-studio/miseva-SJ/main/update-cdn.json"):
+            try:
+                async with httpx.AsyncClient(timeout=10, follow_redirects=True) as cl:
+                    r = await cl.get(u, headers=headers)
+                    if r.status_code == 200:
+                        d = r.json()
+                        if isinstance(d, dict):
+                            data = d
+                            _CDN_MAP_CACHE["ts"] = now
+                            _CDN_MAP_CACHE["data"] = d
+                            break
+            except Exception:
+                continue
+    if not isinstance(data, dict):
+        return []
+    ent = data.get(v) or data.get("v" + v)
+    if not isinstance(ent, dict):
+        return []
+    esha = str(ent.get("sha256") or "").strip().lower()
+    if expect_sha and esha and esha != str(expect_sha).strip().lower():
+        return []
+    raw_urls = ent.get("urls") or ([ent.get("url")] if ent.get("url") else [])
+    out = []
+    for _u in raw_urls:
+        if not isinstance(_u, str):
+            continue
+        _u = _u.strip()
+        if not _u.startswith("https://"):
+            continue
+        _h = (urlparse(_u).hostname or "").lower()
+        if _h == "doubaocdn.com" or _h.endswith(".doubaocdn.com"):
+            if _u not in out:
+                out.append(_u)
+    return out
+
+
 async def _ordered_pkg_sources(pkg_url, ph):
     """升级包下载源：GitHub 包并行测速，按速度排序，后面补未成功探测的源作回退。"""
     cands = _mirror_candidates(pkg_url) if ph == "github.com" else [("direct", pkg_url)]
@@ -677,14 +725,25 @@ async def _update_apply_impl(force_run: bool = False):
         if pu.scheme != "https" or (ph not in _UPDATE_TRUSTED_HOSTS and ph != mh2):
             raise HTTPException(400, "清单中的升级包地址不受信任")
         order, pkg_sources, pkg_best = await _ordered_pkg_sources(pkg, ph)
-        _prog_write(active=True, phase="download", percent=4, downloaded=0, total=int(mm.get("size") or 0), msg="多源测速完成，启动并发分段下载…")
+        cdn_urls = []
         try:
-            await asyncio.to_thread(_download_parts_sync, order, pkg, int(mm.get("size") or 0), tmp)
-            used_src = "parallel-multi"
-        except Exception as _pe:
-            pass
-        last_err = ""
+            cdn_urls = await _fetch_cdn_urls_for_version(mm.get("version") or latest, sha_req)
+        except Exception:
+            cdn_urls = []
+        for _u in (mm.get("cdn_urls") or []):
+            if isinstance(_u, str) and _u.startswith("https://") and (urlparse(_u).hostname or "").lower().endswith(".doubaocdn.com") and _u not in cdn_urls:
+                cdn_urls.append(_u)
         used_src = ""
+        if not cdn_urls:
+            _prog_write(active=True, phase="download", percent=4, downloaded=0, total=int(mm.get("size") or 0), msg="多源测速完成，启动并发分段下载…")
+            try:
+                await asyncio.to_thread(_download_parts_sync, order, pkg, int(mm.get("size") or 0), tmp)
+                used_src = "parallel-multi"
+            except Exception as _pe:
+                used_src = ""
+        else:
+            order = [("国内高速%d" % (i + 1), u) for i, u in enumerate(cdn_urls)] + order
+        last_err = ""
         dl_ms = 0
         if not used_src:
             for nm, u in order:
@@ -714,8 +773,9 @@ async def _update_apply_impl(force_run: bool = False):
                                         _prog_write(active=True, phase="download", percent=_cp, downloaded=total, total=exp_sz, source=nm, msg="单流续速下载升级包中（%s）" % nm)
                                     if total > 200 * 1024 * 1024:
                                         raise RuntimeError("升级包过大")
-                                    if time.time() - t0 > 150 and total < 27 * 1024 * 1024:
-                                        raise RuntimeError("当前源下载过慢（150秒未完成），自动切换其他源")
+                                    _el = max(time.time() - t0, 0.1)
+                                    if (_el > 10 and total / _el < 600 * 1024) or (_el > 90 and total < exp_sz):
+                                        raise RuntimeError("当前源下载过慢（速度过低），自动切换其他源")
                                     f.write(chunk)
                     h = await asyncio.to_thread(_sha256_file, tmp)
                     if h.lower() != sha_req:
