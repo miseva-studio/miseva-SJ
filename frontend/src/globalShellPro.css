@@ -290,7 +290,7 @@ main.main > .ac-page {
   flex-direction: row !important;
   align-items: flex-start !important;
   gap: 16px !important;
-  overflow-y: auto !important;
+  overflow: hidden !important;
   overflow-x: hidden !important;
 }
 
@@ -301,6 +301,7 @@ main.main > .ac-page > .ac-nav {
   position: sticky !important;
   top: 0 !important;
   align-self: flex-start !important;
+  height: calc(100vh - 146px) !important;
   max-height: calc(100vh - 146px) !important;
   overflow-y: auto !important;
   margin-bottom: 0 !important;
@@ -310,18 +311,45 @@ main.main > .ac-page > .ac-main {
   flex: 1 1 auto !important;
   width: auto !important;
   min-width: 0 !important;
+  height: calc(100vh - 146px) !important;
   margin-top: 0 !important;
   margin-bottom: 0 !important;
-  padding-bottom: 0 !important;
+  padding: 14px 16px 14px !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  display: flex !important;
+  flex-direction: column !important;
+  background: linear-gradient(170deg, rgba(18, 23, 40, .92), rgba(13, 17, 30, .96));
+  border: 1px solid rgba(var(--ac-rgb), .18);
+  border-radius: 18px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .24), inset 0 1px 0 rgba(255, 255, 255, .03);
+  scrollbar-width: thin;
+  scrollbar-color: rgba(var(--ac-rgb), .3) transparent;
+}
+
+main.main > .ac-page > .ac-main > * {
+  flex-shrink: 0 !important;
 }
 
 main.main > .ac-page > .ac-main > :last-child {
   margin-bottom: 0 !important;
 }
 
+main.main > .ac-page > .ac-main > .ac-head {
+  margin-bottom: 14px !important;
+  min-height: 72px !important;
+  padding: 13px 18px !important;
+}
+
 @media (max-width: 1000px) {
   main.main > .ac-page {
     flex-direction: column !important;
+    overflow-y: auto !important;
+  }
+  main.main > .ac-page > .ac-main {
+    height: auto !important;
+    overflow: visible !important;
+    display: block !important;
   }
 
   main.main > .ac-page > .ac-nav {

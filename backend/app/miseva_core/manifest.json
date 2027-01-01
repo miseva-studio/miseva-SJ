@@ -2,8 +2,8 @@
   "name": "Miseva Core",
   "version": "1.0.0",
   "abi": 1,
-  "build": "miseva-core-d4647691760a",
-  "generatedAt": "2026-12-27T15:40:00Z",
+  "build": "miseva-core-5a8b23fed9f8",
+  "generatedAt": "2027-01-01T05:24:19Z",
   "surface": [
     "rules.py",
     "writing_spec.py",
@@ -53,8 +53,8 @@
     },
     {
       "path": "preset_pack.py",
-      "bytes": 48963,
-      "sha256": "45ec418f7367d397c702d88876795f4274af6d393392bf67910646c64e05c0bf"
+      "bytes": 51547,
+      "sha256": "2a28d4ec56a0e568178f5da512a9c7ef1147afb06bf9089c485fd9a3d1d1b306"
     },
     {
       "path": "recipe_data/recipe-aesthetic-compat.json",

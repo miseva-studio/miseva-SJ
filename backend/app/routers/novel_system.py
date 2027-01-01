@@ -1846,20 +1846,24 @@ async def sync_script_from_chapter(bid: str, req: Request):
         provider, model = llm.resolve_llm()
     if not provider or not model:
         raise HTTPException(400, "尚未设置可用的写作或 AGENT 模型接口，请先到「服务与接口」配置后再转换")
+    from .. import plan_store as _ps
+    _wl = _ps.word_limit(_ps.load(spid) or {})
+    _mt_ch = min(24000, max(6000, int(max(_wl["min"], _wl["max"]) * 2.6) + 1800))
     sub_title = re.sub(r"^第\s*\d+\s*[集话回章]\s*", "", ch.get("title") or "").strip(" ·・-—:：")
     sysp = (
         "你是资深短剧编剧，擅长把小说章节改编成可直接拍摄的高节奏竖屏短剧剧本。格式要求：\n"
         f"第一行写：第{ep}集" + (f" {sub_title}" if sub_title else "") + "\n"
         "正文按场次组织，每场以「场景N｜地点｜日/夜」或「【场次 N】场景地点 · 日/夜 · 内景/外景」开头，"
         "随后写画面动作描写（以「△ 」开头）与人物对白（格式「角色名（情绪/动作）：台词」）。"
-        "严格依据提供的小说原文改编，保留核心剧情、冲突与高光对白，不虚构偏离原作的剧情，结尾留钩子。"
+        "严格依据提供的小说原文改编，保留核心剧情、冲突与高光对白，不虚构偏离原作的剧情，结尾留钩子。\n"
+        + (_wl["text"] if _wl["text"] else "本集剧本正文篇幅建议 1200～1800 字，紧凑饱满。") + "\n"
         "只输出剧本正文，不要解释、寒暄或 Markdown 代码块围栏。"
     )
     msgs = [
         {"role": "system", "content": sysp},
         {"role": "user", "content": f"作品：《{b.get('title')}》\n\n【小说第{ep}集原文】\n{ch['content'][:16000]}"},
     ]
-    txt = (await llm.chat_once(provider, model, msgs, temperature=0.5, max_tokens=6000) or "").strip()
+    txt = (await llm.chat_once(provider, model, msgs, temperature=0.5, max_tokens=_mt_ch) or "").strip()
     txt = re.sub(r"^```(?:markdown|md|text)?\s*", "", txt, flags=re.I)
     txt = re.sub(r"\s*```$", "", txt).strip()
     if not txt:
@@ -1891,12 +1895,22 @@ async def sync_chapter_from_script(bid: str, req: Request):
     title_c = _drama_title(ep, sr.get("title") or f"第{ep}集")
     via = "ai"
     prose = ""
+    provider, model = None, None
     try:
         pp = db.get_setting("purposes", {}) or {}
-        ag = pp.get("agent") or {}
-        provider, model = llm.resolve_agent_llm(ag.get("provider_id"), ag.get("model"))
+        wr = pp.get("writing") or {}
+        if wr.get("provider_id") and wr.get("model"):
+            provider, model = llm.resolve_llm(wr.get("provider_id"), wr.get("model"))
+        if (not provider or not model) and (pp.get("agent") or {}).get("provider_id"):
+            ag = pp.get("agent") or {}
+            provider, model = llm.resolve_agent_llm(ag.get("provider_id"), ag.get("model"))
     except Exception:
         provider, model = None, None
+    if not provider or not model:
+        try:
+            provider, model = llm.resolve_llm()
+        except Exception:
+            provider, model = None, None
     if provider and model:
         sysp = (
             "你是资深网文作家，请把用户提供的短剧剧本第N集改编整理为对应的小说章节正文。"

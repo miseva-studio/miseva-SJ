@@ -30,7 +30,7 @@ EP_KEYS = (
     "action", "seam", "promptStyle", "promptNote", "output", "expertMap", "recipe",
 )
 # 会进入版本快照的字段（结构化方案）
-VERSIONED_KEYS = EP_KEYS + ("seasonCount", "episodesPerSeason")
+VERSIONED_KEYS = EP_KEYS + ("seasonCount", "episodesPerSeason", "epWordMin", "epWordMax")
 
 OUTPUT_KEYS = ("workflowId", "resolution", "duration", "steps", "seedMode", "seed", "note")
 
@@ -82,6 +82,16 @@ def clean(body, keys=None):
         if keys is not None and k not in keys:
             continue
         if k in INTERNAL_KEYS:
+            continue
+        if k in ("epWordMin", "epWordMax"):
+            if v is None or v == "":
+                out[k] = 0
+                continue
+            try:
+                n = int(float(v))
+            except Exception:
+                continue
+            out[k] = max(0, min(100000, n))
             continue
         if k in ("seasonCount", "episodesPerSeason"):
             if v is None or v == "":
@@ -230,6 +240,33 @@ def restore(pid, version):
     return {"ok": True, "version": version_now, "plan": raw}
 
 
+def word_limit(plan):
+    """剧本单集字数区间硬约束（0 表示该端不限）：供 AGENT 续写、剧本医生、小说改编剧本共用。"""
+    def _i(v):
+        try:
+            return max(0, min(100000, int(float(v or 0))))
+        except Exception:
+            return 0
+    plan = plan or {}
+    lo = _i(plan.get("epWordMin"))
+    hi = _i(plan.get("epWordMax"))
+    if lo and hi and lo > hi:
+        lo, hi = hi, lo
+    if lo and hi:
+        s = (
+            f"【每集剧本字数硬约束】本集剧本正文总字数必须严格控制在 {lo}～{hi} 字之间"
+            f"（统计含场次画面动作描写与人物台词，不含首行集数标题行；严禁少于 {lo} 字、严禁超过 {hi} 字；"
+            f"输出前自行核对字数，不足则补充有效冲突细节与张力台词，超出则精炼压缩，不得以省略号或空话凑数）。"
+        )
+    elif lo:
+        s = f"【每集剧本字数硬约束】本集剧本正文不得少于 {lo} 字（含场次动作与台词，严禁低于 {lo} 字，输出前自行核对补足）。"
+    elif hi:
+        s = f"【每集剧本字数硬约束】本集剧本正文不得超过 {hi} 字（含场次动作与台词，严禁超过 {hi} 字，输出前自行精简核对）。"
+    else:
+        s = ""
+    return {"min": lo, "max": hi, "text": s}
+
+
 def scale_info(pid):
     """全剧季数×每季集数规模规格：供创作方案、剧本医生与觅映助手规划下一集/下一季大纲使用。"""
     pid = str(pid or "")
@@ -265,9 +302,11 @@ def scale_info(pid):
         + ("（注意：上集恰好是本季末集，规划下一集时应开启新一季第 1 集，需承接上季末悬念并抛出本季开篇钩子）。" if boundary else "。")
         + " 当用户要求规划「下一集大纲」「下一季大纲」「分集大纲」时，必须严格按上述每季集数划分季与集：每满每季集数即进入下一季第 1 集，标题与集号清晰标注「第X季第Y集（全剧第Z集）」，不得混淆季集边界或擅自改变季数集数；若用户明确要求调整季集规格，先提示可到「创作方案 → 基础规格 → 季数与集数」修改。"
     )
+    wl = word_limit(raw)
     return {
         "seasonCount": sc, "episodesPerSeason": eps, "totalPlanned": total,
         "existingEpisodes": existing, "nextNo": next_no, "nextSeason": next_season,
         "nextInSeason": next_in_season, "seasonEndBoundary": boundary,
-        "seasonRanges": ranges, "text": text,
+        "seasonRanges": ranges, "text": text + (("\n" + wl["text"]) if wl["text"] else ""),
+        "epWordMin": wl["min"], "epWordMax": wl["max"], "wordLimitText": wl["text"],
     }

@@ -11,7 +11,7 @@ import '../recipeFive.css'
 /* 创作方案 · 结构化方案页：七节结构化方案（项目默认 / 本集覆盖）+ 版本历史 + 写法 SKILL + 注入预览。 */
 const enc = encodeURIComponent
 const TABS = [['wizard', '向导'], ['sections', '结构化方案'], ['skills', '写法 SKILL'], ['versions', '版本历史']]
-const STRUCT_KEYS = ['workType', 'aspect', 'aspects', 'language', 'region', 'videoModel', 'promptModel', 'format', 'aesthetic', 'styleNote', 'visualBrief', 'promptBrief', 'episodeGuide', 'action', 'seam', 'promptStyle', 'promptNote', 'output', 'expertMap', 'recipe', 'seasonCount', 'episodesPerSeason']
+const STRUCT_KEYS = ['workType', 'aspect', 'aspects', 'language', 'region', 'videoModel', 'promptModel', 'format', 'aesthetic', 'styleNote', 'visualBrief', 'promptBrief', 'episodeGuide', 'action', 'seam', 'promptStyle', 'promptNote', 'output', 'expertMap', 'recipe', 'seasonCount', 'episodesPerSeason', 'epWordMin', 'epWordMax']
 const EP_KEYS = ['workType', 'aspect', 'aspects', 'language', 'region', 'videoModel', 'promptModel', 'format', 'aesthetic', 'styleNote', 'visualBrief', 'promptBrief', 'episodeGuide', 'action', 'seam', 'promptStyle', 'promptNote', 'output', 'expertMap', 'recipe']
 const RECIPE_DIMS = [
   ['camera', '运镜', '镜头运动与景别'],
@@ -47,7 +47,7 @@ const EXPERT_ROLE_ROWS = [
 const RES_OPTIONS = [['', '未设（跟随导演台）'], ['480p', '480p（约 0.4 百万像素）'], ['720p', '720p（约 0.9 百万像素）'], ['1080p', '1080p（约 2 百万像素）']]
 const SEED_MODES = [['', '未设'], ['固定', '固定'], ['随机', '随机']]
 const SEASON_PRESETS = [[1, 40], [1, 60], [1, 80], [1, 100], [2, 40], [2, 60], [3, 40], [3, 60]]
-const EMPTY_DRAFT = { workType: '', seasonCount: 1, episodesPerSeason: 40, aspect: '9:16', aspects: ['9:16'], language: 'inherit', region: '', videoModel: '', promptModel: '', format: 'ref2va', aesthetic: 'free', styleNote: '', visualBrief: '', promptBrief: '', episodeGuide: '', action: 'none', seam: 'auto', promptStyle: 'auto', promptNote: '', output: {}, expertMap: {}, recipe: { routing: 'auto', dims: {} } }
+const EMPTY_DRAFT = { workType: '', seasonCount: 1, episodesPerSeason: 40, epWordMin: 0, epWordMax: 0, aspect: '9:16', aspects: ['9:16'], language: 'inherit', region: '', videoModel: '', promptModel: '', format: 'ref2va', aesthetic: 'free', styleNote: '', visualBrief: '', promptBrief: '', episodeGuide: '', action: 'none', seam: 'auto', promptStyle: 'auto', promptNote: '', output: {}, expertMap: {}, recipe: { routing: 'auto', dims: {} } }
 
 const pick = (obj, keys) => {
   const out = {}
@@ -316,6 +316,31 @@ export default function PlanHub(props) {
                   apply({ episodesPerSeason: v })
                 }} />
               <span style={{ fontSize: 12, opacity: .75 }}>集 ＝ 全剧共 <b>{Number(draft.seasonCount || 1) * Number(draft.episodesPerSeason || 40)}</b> 集</span>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+              <span style={{ fontSize: 12, opacity: .75 }}>剧本每集字数</span>
+              <input type="number" className="pst-input" style={{ width: 86 }} min={0} max={100000} placeholder="下限(不限)"
+                value={draft.epWordMin || ''}
+                onChange={e => {
+                  const raw = e.target.value
+                  apply({ epWordMin: raw === '' ? 0 : Math.max(0, Math.min(100000, parseInt(raw, 10) || 0)) })
+                }} />
+              <span style={{ fontSize: 12, opacity: .75 }}>～</span>
+              <input type="number" className="pst-input" style={{ width: 86 }} min={0} max={100000} placeholder="上限(不限)"
+                value={draft.epWordMax || ''}
+                onChange={e => {
+                  const raw = e.target.value
+                  apply({ epWordMax: raw === '' ? 0 : Math.max(0, Math.min(100000, parseInt(raw, 10) || 0)) })
+                }} />
+              <span style={{ fontSize: 12, opacity: .75 }}>字</span>
+              <span className="pst-chips" style={{ display: 'inline-flex', gap: 6, flexWrap: 'nowrap' }}>
+                {[[800, 1200], [1200, 1800], [1500, 2200], [2000, 3000]].map(([lo, hi]) => {
+                  const on = Number(draft.epWordMin || 0) === lo && Number(draft.epWordMax || 0) === hi
+                  return <button key={lo} type="button" className={'pst-chipbtn' + (on ? ' on' : '')} style={{ padding: '3px 9px', fontSize: 11.5 }}
+                    onClick={() => apply({ epWordMin: lo, epWordMax: hi })}>{lo}~{hi}</button>
+                })}
+              </span>
+              <span style={{ fontSize: 11.5, opacity: .62 }}>留空该端不限 · AGENT 续写与剧本创作严格按此字数区间执行</span>
             </div>
           </div>
           <div className="pst-grid2">

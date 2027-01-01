@@ -1272,9 +1272,9 @@ async def shot_image(sid: str, req: Request):
         b = await req.json()
     except Exception:
         pass
-    prompt = b.get("prompt") or s.get("prompt") or s.get("description") or ""
+    prompt = str(b.get("prompt") if b.get("prompt") is not None else (s.get("prompt") or "")).strip()
     if not prompt:
-        raise HTTPException(400, "该镜头没有生图提示词")
+        raise HTTPException(400, "画面提示词为空，请先生成或填写提示词后再生成画面")
     tid = create_task(s["project_id"], "image", {"prompt": prompt, "shot_id": sid, **b})
     db.execute("UPDATE shots SET status=? WHERE id=?", ("generating", sid))
 

@@ -33,6 +33,7 @@ TOOL_GUIDE = """【工具箱（Function Calling）】
 - 改写剧本正文 → apply_script_content（mode=replace 给出完整新正文；mode=append 追加到末尾，旧版自动归档）。只给建议时不要调用，等用户要求写回再调用。
 - 改段落正文/标题 → update_segment；改分镜画面/台词/运镜/景别/时长 → update_shot_fields；改写/生成提示词 → update_shot_prompt（锁稿的段会被拒绝，此时只给改写稿并提醒用户先解锁）；调出片参数（画幅/分辨率/时长/步数/种子/动作/衔接）→ update_shot_params；审核通过/退回返修/撤回 → set_review（通过前必须有采用成片和提示词，缺什么就如实告诉用户）。
 - 定位 → open_segment（跳到导演台该段）；goto_step（切页签）。看素材 → list_assets；看创作方案 → get_plan。
+- 剧本创作/续写/改写纪律：动笔写或改剧本正文前先调用 get_plan，严格遵守返回的 word_limit（创作方案设定的每集字数区间）与 season_scale，严禁超出上限或不足下限。
 - 外部/最新资料：仅当用户开启「联网」时可用 web_search；引用时标注来源，并说明可能不是最新。
 工具执行成功后界面会自动刷新/写回，不要说「我没有权限改数据」。回答简洁直接：改了什么、结果如何、还缺什么说清楚；若本轮已通过工具直接写回保存，不要输出 <!--draft-->；若诊断后需要用户选择先深入处理的问题或方案，可在回复末尾用 <!--options--> 与 <!--/options--> 给出 2-4 条完整自包含指令供用户点选。"""
 
@@ -134,7 +135,7 @@ def tool_defs(web_search=False, whole_project=False, step=''):
              "length": {"type": "integer", "description": "读取字数，默认 4000，最大 8000"}}, []),
         _fn("list_assets", "只读查看项目素材（角色/场景/道具/音频/视频等，id、类型、名称、是否有文件），可按关键词过滤；素材为项目共享，不能通过本工具绑定资产卡。",
             {"keyword": {"type": "string", "description": "可选关键词，匹配素材名称/类型"}}, []),
-        _fn("get_plan", "只读读取当前集生效的创作方案（项目默认 + 本集覆盖）：题材/画风/统一画面要求/本集创作要求/画幅/出片设置，以及全剧季数×每季集数规模规格（season_scale，规划下一集/下一季大纲必读）。", {}, []),
+        _fn("get_plan", "只读读取当前集生效的创作方案（项目默认 + 本集覆盖）：题材/画风/统一画面要求/本集创作要求/画幅/出片设置，以及全剧季数×每季集数规模规格（season_scale）与每集字数区间硬约束（word_limit，写剧本正文必读必守）。", {}, []),
         _fn("apply_script_content", "把剧本正文写回当前选中集（走界面同款保存逻辑，旧版自动归档到历史版本）。mode=replace 用 content 替换整集正文；mode=append 把 content 追加到正文末尾。只能写当前集。",
             {"mode": {"type": "string", "enum": ["replace", "append"], "description": "replace=替换整集正文；append=追加到末尾"},
              "content": {"type": "string", "description": "要写回的剧本正文/新增内容（完整、可直接保存）"}}, ["mode", "content"]),
@@ -577,13 +578,13 @@ def _tool_plan(ctx, args):
     from . import plan_store
     eff = plan_store.effective(ctx.get("pid") or "", _resolve_target_sid(ctx, args))
     keys = ("workType", "aspect", "aspects", "format", "aesthetic", "styleNote", "visualBrief", "promptBrief",
-            "episodeGuide", "language", "region", "output", "seasonCount", "episodesPerSeason")
+            "episodeGuide", "language", "region", "output", "seasonCount", "episodesPerSeason", "epWordMin", "epWordMax")
     data = {k: eff.get(k) for k in keys if eff.get(k) not in (None, "", [], {})}
     for k in ("visualBrief", "episodeGuide", "styleNote", "promptBrief"):
         if isinstance(data.get(k), str):
             data[k] = data[k][:2500]
     sc_info = plan_store.scale_info(ctx.get("pid") or "")
-    return {"ok": True, "summary": "读取创作方案（当前集有效值，含季集规模规格）", "for_model": {"plan": data, "season_scale": sc_info}}
+    return {"ok": True, "summary": "读取创作方案（当前集有效值，含季集规模规格与每集字数区间）", "for_model": {"plan": data, "season_scale": sc_info, "word_limit": plan_store.word_limit(eff)}}
 
 
 # ---------------- 写操作（只限当前集） ----------------

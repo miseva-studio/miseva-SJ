@@ -644,7 +644,7 @@ def _project_brief(pid):
         try:
             from .. import plan_store as _ps
             _sc = _ps.scale_info(pid)
-            lines.append(f"季集规模：规划 {_sc['seasonCount']} 季 × 每季 {_sc['episodesPerSeason']} 集（共 {_sc['totalPlanned']} 集），当前已有 {_sc['existingEpisodes']} 集，下一集为全剧第 {_sc['nextNo']} 集（第 {_sc['nextSeason']} 季第 {_sc['nextInSeason']} 集）；规划下一集/下一季大纲须严格按此切分季集。")
+            lines.append(f"季集规模：规划 {_sc['seasonCount']} 季 × 每季 {_sc['episodesPerSeason']} 集（共 {_sc['totalPlanned']} 集），当前已有 {_sc['existingEpisodes']} 集，下一集为全剧第 {_sc['nextNo']} 集（第 {_sc['nextSeason']} 季第 {_sc['nextInSeason']} 集）；规划下一集/下一季大纲须严格按此切分季集。" + ((" " + _sc["wordLimitText"]) if _sc.get("wordLimitText") else ""))
         except Exception:
             pass
         if kb.get("id"):

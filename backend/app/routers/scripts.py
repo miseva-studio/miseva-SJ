@@ -9,7 +9,7 @@ from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Request
 
-from .. import db, kb_sync, llm, seg_archive, skill_engine, stale
+from .. import db, kb_sync, llm, plan_store, seg_archive, skill_engine, stale
 from ..ep_split import split_episodes_by_headings
 from ..common import _chk_cancel, _llm_done, _llm_fail, _llm_task, create_task, extract_json
 from ..rules import _preset_prompt, _rules
@@ -1001,6 +1001,7 @@ async def sequel_write_one(pid: str, req: Request):
         raise HTTPException(400, "尚未配置可用的写作/对话模型接口，请到「服务与接口」配置写作或默认接口后再续写")
 
     plan_sum = _seq_plan_summary(pid)
+    wl = plan_store.word_limit(plan_store.effective(pid, "") or {})
     bp_out, bp_hook = "", ""
 
     if target == "script":
@@ -1023,7 +1024,8 @@ async def sequel_write_one(pid: str, req: Request):
             "你是资深短剧编剧，擅长写高节奏、强冲突、适合拍摄的短剧剧本。严格遵守以下格式：\n"
             f"第一行写：第{ep}集" + " 本集小标题（四字左右，精炼抓人）\n"
             "正文按场次组织，每场以「场景N｜地点｜日/夜」开头，随后写动作画面描写（每行以「△ 」开头）与人物对白（格式「角色名（情绪/动作）：台词」）。\n"
-            "要求：承接上一集剧情自然推进，不重复已有剧情；严格遵循创作方案方向与文风；节奏紧凑、冲突密集、台词口语化有张力；结尾必须留一个强悬念钩子；总长度约 700~1500 字。"
+            "要求：承接上一集剧情自然推进，不重复已有剧情；严格遵循创作方案方向与文风；节奏紧凑、冲突密集、台词口语化有张力；结尾必须留一个强悬念钩子。\n"
+            + (wl["text"] if wl["text"] else "本集剧本正文篇幅建议 1200～1800 字，内容充实、冲突饱满。") + "\n"
             "只输出剧本正文，不要写任何解释、前言或 Markdown 代码块围栏。"
         )
         user_msg = f"短剧项目：《{proj_name}》\n即将创作：第 {ep} 集\n"
@@ -1038,7 +1040,8 @@ async def sequel_write_one(pid: str, req: Request):
         if hint:
             user_msg += f"\n【用户本次指定方向】\n{hint}\n"
 
-        txt = (await llm.chat_once(provider, model, [{"role": "system", "content": sysp}, {"role": "user", "content": user_msg}], temperature=0.75, max_tokens=5000) or "").strip()
+        mt_cap = min(24000, max(6000, int(max(wl["min"], wl["max"]) * 2.6) + 1800))
+        txt = (await llm.chat_once(provider, model, [{"role": "system", "content": sysp}, {"role": "user", "content": user_msg}], temperature=0.75, max_tokens=mt_cap) or "").strip()
         txt = re.sub(r"^```(?:markdown|md|text)?\s*", "", txt, flags=re.I)
         txt = re.sub(r"\s*```$", "", txt).strip()
         if not txt:
@@ -1069,7 +1072,8 @@ async def sequel_write_one(pid: str, req: Request):
                 db.set_setting(bpk, bp)
         except Exception:
             pass
-        return {"ok": True, "target": "script", "ep_num": ep, "script_id": new_sid, "title": title, "chars": len(txt), "content": txt}
+        wt = (f"{wl['min']}~{wl['max']}" if (wl["min"] and wl["max"]) else (f"≥{wl['min']}" if wl["min"] else (f"≤{wl['max']}" if wl["max"] else "")))
+        return {"ok": True, "target": "script", "ep_num": ep, "script_id": new_sid, "title": title, "chars": len(txt), "word_target": wt, "content": txt}
 
     else:
         # target == novel：需要一本小说

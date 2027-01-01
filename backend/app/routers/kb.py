@@ -114,6 +114,8 @@ async def update_kb(kid: str, req: Request):
     if not old:
         raise HTTPException(404, "项目库不存在")
     name = (b.get("name", old.get("name")) or old.get("name")).strip()[:80]
+    if old.get("project_id") and name != (old.get("name") or ""):
+        raise HTTPException(400, "该项目库已关联剧本项目，名称已锁定不可修改（请先解除项目关联）")
     desc = b.get("description", old.get("description") or "")
     enabled = int(b.get("enabled", old.get("enabled") or 0) or 0)
     db.execute("UPDATE kb_bases SET name=?, description=?, enabled=?, updated_at=? WHERE id=?", (name, desc or "", 1 if enabled else 0, int(db.now()), kid))
