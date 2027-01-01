@@ -45,14 +45,8 @@ export default function ScriptsHeader(P) {
             {list.map((s, i) => <option key={s.id} value={s.id}>{epLabel(i, s)}</option>)}
           </select>
         ) : tab === 'bible' ? (
-          <select className="scr-select" value={bibleAll ? '__all__' : (cur ? cur.id : '__all__')} disabled={!list.length} title="故事档案默认面向全部剧集；选具体某一集可定位当前集上下文" onChange={e => {
-            const v = e.target.value
-            if (v === '__all__') { if (setBibleAll) setBibleAll(true); return }
-            const s = list.find(x => x.id === v)
-            if (s) { open(s); if (setBibleAll) setBibleAll(false) }
-          }}>
+          <select className="scr-select" value="__all__" title="故事档案为全剧级设定，已固定锁定面向全部剧集" onChange={() => { if (setBibleAll) setBibleAll(true) }}>
             <option value="__all__">全部集 · 共 {list.length} 集</option>
-            {list.map((s, i) => <option key={s.id} value={s.id}>{epLabel(i, s)}</option>)}
           </select>
         ) : (
         <select className="scr-select" value={cur ? cur.id : ''} disabled={!list.length} title={!list.length ? '当前项目还没有剧本，请在「剧本」页上传或新建' : '切换当前集'} onChange={e => { const s = list.find(x => x.id === e.target.value); if (s) open(s) }}>

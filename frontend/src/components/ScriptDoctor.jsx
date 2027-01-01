@@ -16,7 +16,7 @@ const STEP_SCOPE_DESC = {
   overview: '项目整体模式 · 对话可统筹并直接修改全项目任意一集或多集剧本',
   script: '仅处理当前集剧本 · 本集独立会话，不跨集改写、不改其它模块',
   plan: '仅讨论创作方案与视觉参数 · 本菜单独立会话，不改写剧本正文',
-  bible: '仅围绕故事档案与设定 · 本菜单独立会话，不改写剧本正文',
+  bible: '全剧故事档案整体模式 · 面向全部剧集梳理设定与伏笔，可跨集核对连续性并按需联动修改',
   links: '仅处理当前集镜头衔接 · 本集独立会话，不跨集、不改剧本正文',
   assets: '仅围绕素材缺口与出图提示词 · 本菜单独立会话，不改剧本正文',
   director: '仅处理当前集镜头与分镜 · 本集独立会话，不跨集、不改剧本正文',
@@ -28,7 +28,7 @@ const STEP_WELCOME = {
   overview: '统筹全项目：可跨集诊断、跨集改写并直接落稿到对应剧集。',
   script: '专注本集剧本：诊断问题、给优化方案、出可预览确认的成稿并写回本集。',
   plan: '专注创作方案：题材卖点、画风视听、画幅与提示词模型搭配建议。',
-  bible: '专注故事档案：世界观、人物关系、伏笔设定与设定一致性梳理。',
+  bible: '专注全剧故事档案：统筹全部剧集的世界观、人物关系、伏笔回收与设定一致性。',
   links: '专注镜头衔接：检查本集前后段落/镜头的动作、视线与情绪连贯。',
   assets: '专注素材准备：梳理本集角色/场景/道具缺口与出图提示词。',
   director: '专注导演台分镜：景别、机位、运镜、画面描述与镜头提示词。',
@@ -199,7 +199,7 @@ export default function ScriptDoctor({ pid, script, scriptTitle, scriptContent, 
   sidRef.current = script?.id || ''
 
   const stepLabel = STEP_LABEL[tab] || '剧本'
-  const whole = tab === 'overview'
+  const whole = tab === 'overview' || tab === 'bible'
   const curIdx = useMemo(() => Math.max(0, (list || []).findIndex(x => x.id === (script?.id || ''))), [list, script?.id])
   const curEpNo = useMemo(() => epNoOf(script, curIdx), [script, curIdx])
   const curEpNoRef = useRef(curEpNo)
@@ -442,7 +442,7 @@ export default function ScriptDoctor({ pid, script, scriptTitle, scriptContent, 
           <div className="sdp-avatar">✦</div>
           <div className="sdp-head-txt">
             <b>剧本医生 <em className="scr-agent-tool-tag sdp-tool-tag">AI 工具箱</em></b>
-            <span>{whole ? <>正在辅助：<b>概览</b> · 项目整体（全部 {list.length} 集）</> : <>正在辅助：<b>{stepLabel}</b> · 第 {curEpNo} 集</>}</span>
+            <span>{whole ? <>正在辅助：<b>{stepLabel}</b> · 项目整体（全部 {list.length} 集）</> : <>正在辅助：<b>{stepLabel}</b> · 第 {curEpNo} 集</>}</span>
           </div>
         </div>
         {(msgs.length > 0 || histLoading) && <button type="button" className="sdp-new-btn" disabled={sending} onClick={() => {
@@ -562,7 +562,7 @@ export default function ScriptDoctor({ pid, script, scriptTitle, scriptContent, 
             rows={3}
             onChange={e => setInput(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }}
-            placeholder={whole ? '当前：概览 · 项目整体（可跨集修改）\n例如：把第 2、5 集冲突写得更强并直接改入剧本，或统一润色全剧台词…' : ('当前：' + stepLabel + ' · 第' + curEpNo + '集（独立会话）\n' + (STEP_PLACEHOLDER_EXAMPLE[tab] || STEP_PLACEHOLDER_EXAMPLE.script))}
+            placeholder={whole ? ('当前：' + stepLabel + ' · 项目整体（全部 ' + list.length + ' 集，已锁定全集）\n' + (tab === 'bible' ? '例如：统一全剧人物称谓与设定；第 3 集和第 18 集伏笔互相矛盾，帮我核对并给出修补方案…' : '例如：把第 2、5 集冲突写得更强并直接改入剧本，或统一润色全剧台词…')) : ('当前：' + stepLabel + ' · 第' + curEpNo + '集（独立会话）\n' + (STEP_PLACEHOLDER_EXAMPLE[tab] || STEP_PLACEHOLDER_EXAMPLE.script))}
           />
           <div className="sdp-composer-bar">
             <div className="sdp-composer-left">

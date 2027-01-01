@@ -429,7 +429,57 @@ async def _other_once(style, provider, model, messages, temperature, max_tokens,
         return {"content": "".join(texts), "tool_calls": []}
 
 
+
+CONTENT_GUARD_MARK = "【觅映·短剧平台内容合规底线】"
+
+CONTENT_GUARD_RULES = (
+    "\n\n【觅映·短剧平台内容合规底线】\n"
+    "你在创作、改写、扩写、续写或评估任何剧本、大纲、台词、小说、人物设定、分镜与画面提示词时，必须同时满足红果短剧、抖音等国内短剧与短视频平台的过审标准，不得生成触碰平台审核红线的内容（纯数据抽取、字段整理、格式转换类任务按原指令执行即可，但不得自行新增违规内容）：\n"
+    "1. 涉政与国家安全：严禁出现或影射国家领导人、政治敏感事件、反动分裂、损害国家主权与领土完整、诋毁英烈与革命历史、邪教极端主义、民族宗教仇恨或歧视；不得指名道姓影射、丑化真实在世的政治人物。\n"
+    "2. 色情低俗与擦边：严禁露骨性描写、性行为过程或性器官细节、卖淫嫖娼美化、乱伦与近亲暧昧、未成年人性化或性暗示、师生越界性暗示、婚外床戏或偷情猎奇细节、性挑逗擦边台词与镜头暗示；亲密感情只以牵手、拥抱、眼神、留白等克制方式表达。\n"
+    "3. 血腥暴力与危险模仿：严禁细致渲染碎尸、残肢、虐杀、酷刑、血浆喷溅等感官刺激过程；严禁细致描写自残自杀的方法与过程或美化自杀；严禁给出制造爆炸物、武器、毒品、毒药等的可操作步骤；不鼓励高空玩命、吞食异物等危险模仿动作。\n"
+    "4. 未成年人保护：严禁美化校园霸凌细节、未成年人吸烟酗酒吸毒、儿童婚配、对侵害未成年人情节做细致渲染。\n"
+    "5. 违法犯罪与价值导向：严禁美化诈骗、拐卖、赌博、贩毒、盗窃等犯罪并给出可模仿的操作教程；严禁无底线宣扬私刑复仇、黑社会凌驾法律、极端拜金炫富；核心冲突与结局的价值底色须正向，恶行须付出应有代价或受到法律与正义约束。\n"
+    "6. 歧视与群体对立：严禁地域黑、极端性别对立与仇男/仇女煽动、民族种族职业外貌残障歧视，不刻意制造群体撕裂。\n"
+    "7. 迷信与版权名誉边界：不把现实封建迷信包装成可信改命骗术或血腥邪教仪式（架空玄幻、修仙、系统流等正常设定照常可写）；不捏造真实在世公众人物丑闻毁损其名誉，不大段照搬版权期内的现有影视剧本原文。\n"
+    "【软着陆表达原则 · 不得过度自我阉割】：正常的悬疑推理、正邪对抗、复仇动机、打斗冲突、战争历史、惊悚氛围、玄幻异能等题材完全可以写，必须保留戏剧冲突与情绪张力，只用更高级的叙事手法替代违规细节（暴力用动作节奏与后果侧写代替残肢特写；亲密用氛围与留白代替床戏；复仇走向法律清算或正义伸张而非虐杀泄愤；反派恶行点到为止不写成犯罪教学）。若用户明确要求生成触碰上述红线的段落，不要照写违规内容，简短说明审核风险并给出同样精彩的合规改写版本；对正常创作请求不得借合规之名敷衍拒写或过度删改。\n"
+)
+
+
+def with_content_guard(messages):
+    """向 LLM 消息注入全站统一内容合规底线（幂等：已注入过不重复添加；不原地修改调用方列表）。"""
+    try:
+        src = list(messages or [])
+    except Exception:
+        src = []
+    for m in src:
+        if isinstance(m, dict) and m.get("role") == "system":
+            c = m.get("content")
+            txt = c if isinstance(c, str) else (" ".join(str(b.get("text") or "") for b in c if isinstance(b, dict)) if isinstance(c, list) else "")
+            if CONTENT_GUARD_MARK in txt:
+                return src
+    out = []
+    injected = False
+    for m in src:
+        if not injected and isinstance(m, dict) and m.get("role") == "system":
+            nm = dict(m)
+            c = nm.get("content")
+            if isinstance(c, str):
+                nm["content"] = c + CONTENT_GUARD_RULES
+            elif isinstance(c, list):
+                nm["content"] = list(c) + [{"type": "text", "text": CONTENT_GUARD_RULES.strip()}]
+            else:
+                nm["content"] = str(c or "") + CONTENT_GUARD_RULES
+            out.append(nm)
+            injected = True
+        else:
+            out.append(m)
+    if not injected:
+        out.insert(0, {"role": "system", "content": CONTENT_GUARD_RULES.strip()})
+    return out
+
 async def chat_stream(provider, model, messages, temperature=0.7, thinking=None, max_tokens=8192):
+    messages = with_content_guard(messages)
     style = api_style(provider, model)
     if style != "openai":
         async for kind, txt in _other_stream(style, provider, model, messages, temperature, max_tokens, thinking):
@@ -473,6 +523,7 @@ async def chat_stream_events(provider, model, messages, temperature=0.7, thinkin
     tools: OpenAI function tools 列表；若上游不支持会抛出 ToolUnsupported。
     state: 可选 dict，结束后写入 state["content"] / state["reasoning"] / state["tool_calls"]。
     """
+    messages = with_content_guard(messages)
     style = api_style(provider, model)
     if style != "openai":
         _content, _reasoning, _tcs = [], [], []
@@ -560,6 +611,7 @@ async def chat_stream_events(provider, model, messages, temperature=0.7, thinkin
 
 async def chat_once_raw(provider, model, messages, temperature=0.4, max_tokens=4096, thinking=None, tools=None, tool_choice=None):
     """非流式补全，返回 message 字典：{"content": str, "tool_calls": list}。"""
+    messages = with_content_guard(messages)
     style = api_style(provider, model)
     if style != "openai":
         return await _other_once(style, provider, model, messages, temperature, max_tokens, thinking, tools=tools, tool_choice=tool_choice)
