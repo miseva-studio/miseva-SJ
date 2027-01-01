@@ -500,6 +500,7 @@ export default function StudioAssets({ pid, cur, shots, assets, reload, setTab }
                     {isChr ? <button onClick={() => { setMenuId(''); setViewer({ kind: 'profile', asset: a }) }}>角色档案</button> : null}
                     {isChr ? <button onClick={() => { setMenuId(''); setLayoutFor(a) }}>角色卡版式{layoutChosen ? ` · ${layoutChosen}` : ''}</button> : null}
                     {GEN_KINDS.includes(c) ? <button onClick={() => pickReplace(a)}>替换素材</button> : null}
+                    {GEN_KINDS.includes(c) && (ready || isLocked) ? <button onClick={() => { setMenuId(''); toggleLock(a) }}>{isLocked ? '解除锁定（恢复可重新生成）' : '锁定当前图（防误重新生成）'}</button> : null}
                     <button onClick={() => { setMenuId(''); setVersionFor(a) }}>选择资产版本{(Array.isArray(m.versions) && m.versions.length) ? `（${m.versions.length} 个历史）` : ''}</button>
                     {isChr ? <button onClick={() => makeVariant(a)}>叙事变体（复制为新变体）</button> : null}
                     <button className="danger" onClick={() => removeAsset(a)}>移出清单</button>
@@ -515,12 +516,9 @@ export default function StudioAssets({ pid, cur, shots, assets, reload, setTab }
                       {isAud && st !== 'generating' && st !== 'failed' ? (
                         <span className={'sta-tag ' + (ready ? 'ok' : 'warn')} title={ready ? '已绑定声音文件，可直接试听或供角色选用' : '这张音色卡尚未绑定声音文件（可点下方生成或上传），与接口是否已配置无关'}>{ready ? '声音就绪' : '未绑定声音'}</span>
                       ) : st === 'generating' ? <span className="sta-tag warn">生成中…</span>
-                        : (st === 'failed' ? <span className="sta-tag err">生成失败</span>
-                          : <span className={'sta-tag ' + (ready ? 'ok' : 'warn')}>{ready ? '就绪' : (GEN_KINDS.includes(c) ? '缺卡' : (c === 'AUD' ? '待配置' : '其它素材'))}</span>)}
-                      {m.optimized ? <span className="sta-tag warn">{ready && GEN_KINDS.includes(c) ? '描述可能与图不一致' : '描述已优化'}</span> : null}
-                      {GEN_KINDS.includes(c) ? <span className={'sta-tag aspect' + (m.manual_aspect ? ' warn' : '')} title={m.manual_aspect ? '本卡手动指定画幅（不随创作方案自动变化），可在编辑资产里改回跟随方案' : '跟随创作方案当前画幅，可在编辑资产里单独调整'}>{m.manual_aspect ? `画幅 ${m.aspect} · 手动` : `画幅 ${planAspect || m.aspect || '16:9'} · 跟随`}</span> : null}
-                      {c === 'CHR' && layoutChosen ? <span className="sta-tag aspect">{layoutChosen}</span> : null}
-                      {voiceName ? <span className="sta-tag ok">♪ {voiceName}</span> : null}
+                        : st === 'failed' ? <span className="sta-tag err">生成失败</span>
+                        : (!ready && GEN_KINDS.includes(c)) ? <span className="sta-tag warn">缺卡</span> : null}
+                      {GEN_KINDS.includes(c) && m.manual_aspect ? <span className="sta-tag aspect warn" title="本卡手动指定画幅（不随创作方案自动变化），可在编辑资产里改回跟随方案">画幅 {m.aspect} · 手动</span> : null}
                     </div>
                     <div className="sta-thumb">
                       {isAud ? (
@@ -558,7 +556,7 @@ export default function StudioAssets({ pid, cur, shots, assets, reload, setTab }
                             </button>
                             <button className="sta-fbtn more" onClick={() => setMenuId(menuId === a.id ? '' : a.id)}>更多</button>
                           </div>
-                          {isChr ? <button className="sta-fbtn sta-aud-up" onClick={() => setVoiceFor(a)} title={voiceName ? `已选音色：${voiceName}，点击更换` : '为角色选择音色素材'}>{voiceName ? '♪ 换音色' : '♪ 选音色'}</button> : null}
+                          {isChr ? <button className={'sta-fbtn sta-aud-up' + (voiceName ? ' has-voice' : '')} onClick={() => setVoiceFor(a)} title={voiceName ? `当前音色：${voiceName}（点击更换或清除）` : '为角色选择音色素材'}>{voiceName ? `♪ ${voiceName}` : '♪ 选音色'}</button> : null}
                           {menuId === a.id && <div className="sta-menu sta-aud-menu">{moreItems}</div>}
                         </div>
                       ) : (
