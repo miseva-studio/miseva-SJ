@@ -486,7 +486,13 @@ def _asset_sub_detail_block(rules, task, extra, shot):
                     best, best_sc = r0, sc
             if best is not None and best_sc >= 2:
                 _body_txt = str(best.get("desc") or best.get("zh") or "").strip()
-                _img_sp = str(best.get("imageSpec") or "").strip()
+                _raw_sp = best.get("imageSpec")
+                if isinstance(_raw_sp, dict) and _raw_sp:
+                    _ml = {"single": "单件", "pair": "成对", "set": "成套"}.get(_raw_sp.get("mode"), "")
+                    _vl = {"four": "四视图排版", "main-detail": "主视图加关键细节", "single": "单主视图"}.get(_raw_sp.get("view"), "")
+                    _img_sp = " / ".join(x for x in [_ml, _raw_sp.get("ratio") or "", _vl] if x)
+                else:
+                    _img_sp = str(_raw_sp or "").strip()
                 if _img_sp and _img_sp not in _body_txt:
                     _body_txt = _body_txt + "\n【出图规格参考】" + _img_sp
                 out_lines.append("【同类%s配方参考·%s（仅作材质/细节颗粒参考，严禁照搬替换当前资产身份特征与既定外观）】\n%s" % (cat_label[:2], best.get("name") or "", _body_txt))

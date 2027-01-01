@@ -12,6 +12,7 @@ from ..aspect_util import norm_aspect, plan_aspect_of, dims_for_aspect
 from ..common import _llm_done, _llm_fail, _llm_task, create_task, update_task
 from ..rules import _rules
 from ..preset_engine import asset_preset_hint, asset_detail_guide_block, compose_prompt_context, negative_prompts
+from .. import prop_image_lib
 from . import images as images_router
 
 router = APIRouter()
@@ -451,6 +452,22 @@ async def patch_asset(aid: str, req: Request):
         meta["layout"] = str(b.get("layout") or "")[:20]
     if "negative" in b:
         meta["negative"] = str(b.get("negative") or "")[:600]
+    if "prop_image" in b:
+        _pi = b.get("prop_image")
+        _clean_pi = {}
+        if isinstance(_pi, dict):
+            if _pi.get("mode") in prop_image_lib.MODES:
+                _clean_pi["mode"] = _pi["mode"]
+            if _pi.get("ratio") in prop_image_lib.RATIOS:
+                _clean_pi["ratio"] = _pi["ratio"]
+            if _pi.get("view") in prop_image_lib.VIEWS:
+                _clean_pi["view"] = _pi["view"]
+        if _clean_pi:
+            meta["propImage"] = _clean_pi
+        else:
+            meta.pop("propImage", None)
+    if b.get("prop_follow_aspect"):
+        meta.pop("manual_aspect", None)
     db.execute("UPDATE assets SET name=?, prompt=?, meta=? WHERE id=?", (name, prompt or "", json.dumps(meta, ensure_ascii=False), aid))
     try:
         _changed_card = (a.get("name") != name) or ((a.get("prompt") or "") != (prompt or "")) or ("desc" in b)
@@ -466,6 +483,62 @@ async def patch_asset(aid: str, req: Request):
     except Exception:
         pass
     return row
+
+
+def _assemble_prop_card(a, meta, b=None):
+    """道具出图前最终拼装：严格套用 propImageSpec 去尺寸/去佩戴/数量与排版规则 + cardSpec PRP 模板与负面词。
+    只在出图前拼装，绝不修改素材卡原文 a['prompt'] 与 meta['desc']。"""
+    b = b or {}
+    name = str(a.get("name") or "").strip()
+    raw_prompt = " ".join(str(a.get("prompt") or "").split()).strip()
+    if not raw_prompt:
+        desc0 = " ".join(str(meta.get("desc") or "").split()).strip()
+        raw_prompt = f"{name}，{desc0}" if desc0 else name
+    settings = {}
+    mp = meta.get("propImage")
+    if isinstance(mp, dict):
+        settings.update(mp)
+    bp = b.get("propImage")
+    if isinstance(bp, dict):
+        settings.update(bp)
+    lookup_desc = str(meta.get("desc") or "").strip()
+    final_prompt, prop_info = prop_image_lib.build_prop_card_prompt(name, raw_prompt, settings=settings, lookup_desc=lookup_desc)
+    # 画幅优先级：请求显式 aspect > 用户手动画幅 > 道具规则自动判定（细长16:9/普通1:1/配方预置/手动设置）
+    if b.get("aspect") and norm_aspect(b.get("aspect")):
+        aspect = norm_aspect(b.get("aspect"))
+    elif meta.get("manual_aspect") and meta.get("aspect") and norm_aspect(meta.get("aspect")):
+        aspect = norm_aspect(meta.get("aspect"))
+    else:
+        aspect = prop_info["ratio"]
+    base_neg = str(b.get("negative") or meta.get("negative") or "").strip()
+    if not base_neg:
+        try:
+            base_neg = negative_prompts(kind="PRP") or ""
+        except Exception:
+            base_neg = ""
+    final_neg = prop_image_lib.build_prop_card_negative(prop_info["mode"], base_neg)
+    # 按逗号分句去重保序，避免与全局负面预设重复堆叠
+    seen, parts = set(), []
+    for seg in final_neg.replace(",", "，").split("，"):
+        t = seg.strip()
+        if t and t not in seen:
+            seen.add(t)
+            parts.append(t)
+    final_neg = "，".join(parts)
+    return final_prompt, final_neg, aspect, prop_info
+
+
+@router.get("/api/assets/{aid}/prop-card-preview")
+async def preview_prop_card(aid: str):
+    """只读预览道具实际出图提示词与自动判定的模式/视图/画幅，不触发图片生成。"""
+    a = db.one("SELECT * FROM assets WHERE id=?", (aid,))
+    if not a:
+        raise HTTPException(404, "资产不存在")
+    meta = db.jload(a.get("meta"), {}) or {}
+    fp, fn, aspect, prop_info = _assemble_prop_card(a, meta)
+    w, h = dims_for_aspect(aspect)
+    return {"ok": True, "prompt": fp, "negative": fn, "aspect": aspect, "width": w, "height": h, "spec": prop_info,
+            "manual_settings": meta.get("propImage") or {}}
 
 
 @router.post("/api/assets/{aid}/clear-image")
@@ -667,11 +740,22 @@ async def generate_asset_image(pid: str, aid: str, req: Request):
             opts["negative"] = negative_prompts(kind=kind_u)
         except Exception:
             pass
+    _prop_spec_log = None
+    if kind_u == "PRP" and not b.get("disable_prop_card"):
+        # 道具出图执行参考机 propImageSpec + cardSpec PRP 规则：去尺寸防比例尺、去佩戴/人体防画人、套数量与四视图/主视图白底模板
+        prompt, _prop_neg, aspect, _prop_info = _assemble_prop_card(a, meta, {**b, "negative": opts.get("negative") or b.get("negative") or ""})
+        w, h = dims_for_aspect(aspect)
+        opts.update({"width": w, "height": h, "size": f"{w}x{h}", "aspect": aspect, "negative": _prop_neg})
+        _prop_spec_log = {"mode": _prop_info["mode"], "view": _prop_info["view"], "ratio": _prop_info["ratio"], "aspect": aspect}
+        meta["last_prop_spec"] = _prop_spec_log
     meta["status"] = "generating"
     meta["error"] = ""
     meta["aspect"] = aspect
     _save_meta(aid, meta)
-    tid = create_task(pid, "image", {"asset_id": aid, "name": a.get("name") or "", "prompt": prompt[:80]})
+    _task_payload = {"asset_id": aid, "name": a.get("name") or "", "prompt": prompt[:80]}
+    if _prop_spec_log is not None:
+        _task_payload.update({"final_prompt": prompt, "prop_spec": _prop_spec_log})
+    tid = create_task(pid, "image", _task_payload)
     asyncio.create_task(_run_asset_image(tid, aid, pid, prompt, opts))
     row = db.one("SELECT * FROM assets WHERE id=?", (aid,))
     assets_lib.enrich_asset(row)

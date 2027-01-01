@@ -10,6 +10,7 @@
 - 画风兼容表：默认读 recipe_data/recipe-aesthetic-compat.json，用户在 settings `recipes_compat` 里覆盖规则启用状态与关键词。
 路由时 recipe_engine.library() 会合并这里的启停 / 覆盖 / 自建配方（停用的不参与挑选）。
 """
+import ast
 import json
 import os
 import re
@@ -102,6 +103,32 @@ def _builtin_ids(kind):
 
 
 # ---------------- 校验 ----------------
+def _clean_image_spec(v):
+    """道具出图规格保持结构化 dict（mode/ratio/view），兼容 JSON 字符串与历史 Python dict 字符串。"""
+    if isinstance(v, str):
+        s = v.strip()
+        if not s:
+            return {}
+        for parser in (json.loads, ast.literal_eval):
+            try:
+                parsed = parser(s)
+                if isinstance(parsed, dict):
+                    v = parsed
+                    break
+            except Exception:
+                pass
+    if not isinstance(v, dict):
+        return {}
+    out = {}
+    if v.get("mode") in ("single", "pair", "set"):
+        out["mode"] = v["mode"]
+    if v.get("ratio") in ("1:1", "16:9", "9:16", "4:3", "3:4"):
+        out["ratio"] = v["ratio"]
+    if v.get("view") in ("four", "main-detail", "single"):
+        out["view"] = v["view"]
+    return out
+
+
 def validate_recipe(kind, raw):
     raw = raw if isinstance(raw, dict) else {}
     errors = []
@@ -157,7 +184,7 @@ def validate_recipe(kind, raw):
         if kind == "character":
             clean.update({"gender": _clean_text(raw.get("gender"), 20), "age": _clean_text(raw.get("age"), 20)})
         if kind == "prop":
-            clean["imageSpec"] = _clean_text(raw.get("imageSpec"), 500)
+            clean["imageSpec"] = _clean_image_spec(raw.get("imageSpec"))
     return (len(errors) == 0), clean, errors
 
 
@@ -188,7 +215,7 @@ def _norm_override(kind, raw):
         if kind == "character":
             out.update({"gender": _clean_text(raw.get("gender"), 20), "age": _clean_text(raw.get("age"), 20)})
         if kind == "prop":
-            out["imageSpec"] = _clean_text(raw.get("imageSpec"), 500)
+            out["imageSpec"] = _clean_image_spec(raw.get("imageSpec"))
         return out
     item = re_._norm(raw, kind)
     if not item:
@@ -263,6 +290,10 @@ def apply_overlay(base):
             norm = _norm_override(kind, {**raw, "id": rid})
             if norm:
                 out.append(norm)
+        if kind == "prop":
+            for _it in out:
+                if isinstance(_it, dict):
+                    _it["imageSpec"] = _clean_image_spec(_it.get("imageSpec"))
         lib[key] = out
     return lib
 
@@ -430,7 +461,7 @@ def raw_recipe(kind, rid):
     if kind in ASSET_KINDS:
         return {"id": rid, "name": item.get("name"), "cues": item.get("cues") or [], "cat": item.get("cat") or item.get("group") or "",
                 "desc": item.get("desc") or item.get("zh") or "", "gender": item.get("gender") or "",
-                "age": item.get("age") or "", "imageSpec": item.get("imageSpec") or ""}
+                "age": item.get("age") or "", "imageSpec": _clean_image_spec(item.get("imageSpec")) if kind == "prop" else (item.get("imageSpec") or "")}
     raw = {"id": rid, "name": item.get("name"), "cues": item.get("cues") or [], "avoid": item.get("avoid") or [],
            "zh": item.get("zh") or "", "en": item.get("en") or ""}
     if kind == "camera":

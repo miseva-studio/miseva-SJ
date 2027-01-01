@@ -24,6 +24,10 @@ const rawToForm = (kind, raw) => {
     const t = (raw && raw.tone4) || {}
     out.tone4 = { restrained: t.restrained || '', medium: t.medium || '', expressive: t.expressive || '' }
   }
+  if (kind === 'prop') {
+    const sp = raw && raw.imageSpec
+    out.imageSpec = sp && typeof sp === 'object' ? JSON.stringify(sp) : String(sp || '')
+  }
   return out
 }
 const formToRaw = (kind, f) => {
@@ -371,7 +375,7 @@ export default function RecipeManageModal({ open, onClose, onChanged }) {
                     )}
                     <label><span>详细外观描述 desc *（完整保留材质/结构/比例细节，生成资产提示词时全文参考）</span><textarea rows={7} value={editing.form.desc || ''} onChange={e => setF('desc', e.target.value)} /></label>
                     {editing.kind === 'prop' && (
-                      <label><span>道具出图规格 imageSpec</span><textarea rows={3} value={editing.form.imageSpec || ''} onChange={e => setF('imageSpec', e.target.value)} /></label>
+                      <label><span>道具出图规格 imageSpec（JSON 对象，可只填部分字段，其余由系统自动判定。mode: single/pair/set；ratio: 1:1/16:9/9:16/4:3/3:4；view: four/main-detail/single。示例见下方输入框占位提示）</span><textarea rows={3} value={editing.form.imageSpec || ''} placeholder='如 {"mode":"pair","ratio":"1:1","view":"four"}' onChange={e => setF('imageSpec', e.target.value)} /></label>
                     )}
                   </>
                 )}

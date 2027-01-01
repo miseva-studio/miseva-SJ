@@ -81,6 +81,8 @@ export default function StudioAssets({ pid, cur, shots, assets, reload, setTab }
   const [edDesc, setEdDesc] = useState('')
   const [edNeg, setEdNeg] = useState('')
   const [edAspect, setEdAspect] = useState('follow')
+  const [edPropSpec, setEdPropSpec] = useState({ mode: '', ratio: '', view: '' })
+  const [propPreviews, setPropPreviews] = useState({})
   const [planAspect, setPlanAspect] = useState('')
   const [preview, setPreview] = useState(null)
   const [viewer, setViewer] = useState(null)      // { kind: 'prompt' | 'intro' | 'profile', asset }
@@ -310,6 +312,18 @@ export default function StudioAssets({ pid, cur, shots, assets, reload, setTab }
     setEdDesc((a.meta && a.meta.desc) || '')
     setEdNeg((a.meta && a.meta.negative) || '')
     setEdAspect((a.meta && a.meta.manual_aspect && a.meta.aspect) ? a.meta.aspect : 'follow')
+    const _pi = (a.meta && a.meta.propImage) || {}
+    setEdPropSpec({ mode: _pi.mode || '', ratio: _pi.ratio || '', view: _pi.view || '' })
+  }
+  const openPromptView = async (a) => {
+    setMenuId('')
+    setViewer({ kind: 'prompt', asset: a })
+    if (catOf(a) === 'PRP') {
+      try {
+        const r = await get('/api/assets/' + encodeURIComponent(a.id) + '/prop-card-preview')
+        setPropPreviews(m => ({ ...m, [a.id]: r }))
+      } catch (e) { /* 预览失败不影响查看卡片原提示词 */ }
+    }
   }
   const saveEdit = async () => {
     if (!edit) return
@@ -318,6 +332,10 @@ export default function StudioAssets({ pid, cur, shots, assets, reload, setTab }
       if (GEN_KINDS.includes(catOf(edit))) {
         if (edAspect === 'follow') body.follow_plan = true
         else body.aspect = edAspect
+      }
+      if (catOf(edit) === 'PRP') {
+        body.prop_image = edPropSpec
+        if (edAspect === 'follow') body.prop_follow_aspect = true
       }
       await patch('/api/assets/' + edit.id, body)
       toast('已保存')
@@ -529,7 +547,7 @@ export default function StudioAssets({ pid, cur, shots, assets, reload, setTab }
                     {isAud && ready ? <button onClick={() => { setMenuId(''); togglePlayVoice(a) }}>{playingId === a.id ? '⏸ 暂停试听' : '▶ 试听当前声音'}</button> : null}
                     {isAud ? <button onClick={() => openEdit(a)}>编辑声线描述与名称</button> : null}
                     {isAud && a.path ? <button onClick={() => unbindVoice(a)}>解除绑定声音文件</button> : null}
-                    <button onClick={() => { setMenuId(''); setViewer({ kind: 'prompt', asset: a }) }}>查看提示词</button>
+                    <button onClick={() => openPromptView(a)}>查看提示词</button>
                     <button onClick={() => { setMenuId(''); setViewer({ kind: 'intro', asset: a }) }}>素材介绍</button>
                     {GEN_KINDS.includes(c) ? <button disabled={!!busy} onClick={() => optOne(a)}>{busy === 'opt:' + a.id ? '正在优化…' : (busy === 'optimize' ? '批量优化中…' : '优化描述')}</button> : null}
                     {isChr ? <button onClick={() => { setMenuId(''); setViewer({ kind: 'profile', asset: a }) }}>角色档案</button> : null}
@@ -640,7 +658,24 @@ export default function StudioAssets({ pid, cur, shots, assets, reload, setTab }
               {viewer.kind === 'prompt' ? '查看提示词' : viewer.kind === 'intro' ? '素材介绍' : '角色档案'} · {CAT_LABEL[catOf(viewer.asset)]}｜{viewer.asset.name || ''}
             </div>
             {viewer.kind === 'prompt' ? (
+              <>
               <div className="sta-view-pre">{(viewer.asset.prompt || '').trim() || '（暂无提示词，可先点「优化描述」或在「编辑提示词」里生成）'}</div>
+              {catOf(viewer.asset) === 'PRP' ? (
+                <div style={{ marginTop: 12 }}>
+                  <div style={{ fontSize: 12, opacity: 0.75, marginBottom: 6 }}>实际出图提示词（出图前自动去尺寸/比例尺、去人物佩戴分句，并套用道具设定卡版式；上方素材卡原文保持不变）</div>
+                  {propPreviews[viewer.asset.id] ? (
+                    <>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 6 }}>
+                        <span className="sta-tag">模式：{{ single: '单件', pair: '成对', set: '成套' }[propPreviews[viewer.asset.id].spec.mode] || propPreviews[viewer.asset.id].spec.mode}</span>
+                        <span className="sta-tag">视图：{{ four: '四视图2×2', 'main-detail': '主视图+细节', single: '单主视图' }[propPreviews[viewer.asset.id].spec.view] || propPreviews[viewer.asset.id].spec.view}</span>
+                        <span className="sta-tag">画幅：{propPreviews[viewer.asset.id].aspect}（{propPreviews[viewer.asset.id].width}×{propPreviews[viewer.asset.id].height}）</span>
+                      </div>
+                      <div className="sta-view-pre" data-testid="prop-final-prompt">{propPreviews[viewer.asset.id].prompt}</div>
+                    </>
+                  ) : <div className="sta-view-pre">正在按道具出图规则计算…</div>}
+                </div>
+              ) : null}
+              </>
             ) : viewer.kind === 'intro' ? (
               <div className="sta-view-pre">{((viewer.asset.meta || {}).desc || '').trim() || '（暂无素材介绍/描述）'}</div>
             ) : (
@@ -655,6 +690,7 @@ export default function StudioAssets({ pid, cur, shots, assets, reload, setTab }
             )}
             <div className="sta-modal-foot">
               {viewer.kind === 'prompt' ? <button className="sta-btn" onClick={() => { try { navigator.clipboard.writeText(viewer.asset.prompt || ''); toast('已复制提示词') } catch (e) { toast('复制失败') } }}>复制提示词</button> : null}
+              {viewer.kind === 'prompt' && catOf(viewer.asset) === 'PRP' && propPreviews[viewer.asset.id] ? <button className="sta-btn" onClick={() => { try { navigator.clipboard.writeText(propPreviews[viewer.asset.id].prompt || ''); toast('已复制实际出图提示词') } catch (e) { toast('复制失败') } }}>复制出图提示词</button> : null}
               <button className="sta-btn accent" onClick={() => setViewer(null)}>关闭</button>
             </div>
           </div>
@@ -850,9 +886,9 @@ export default function StudioAssets({ pid, cur, shots, assets, reload, setTab }
             <div className="sta-fld"><label>名称</label><input className="sta-in" value={edName} onChange={e => setEdName(e.target.value)} /></div>
             <div className="sta-fld"><label>描述</label><input className="sta-in" value={edDesc} onChange={e => setEdDesc(e.target.value)} /></div>
             {GEN_KINDS.includes(catOf(edit)) ? (
-              <div className="sta-fld"><label>生成画幅（默认严格跟随创作方案）</label>
+              <div className="sta-fld"><label>{catOf(edit) === 'PRP' ? '生成画幅（选跟随时按道具规格自动判定：细长横放16:9 / 普通1:1）' : '生成画幅（默认严格跟随创作方案）'}</label>
                 <select className="sta-in" value={edAspect} onChange={e => setEdAspect(e.target.value)}>
-                  <option value="follow">跟随创作方案（当前 {planAspect || '未设'}）</option>
+                  <option value="follow">{catOf(edit) === 'PRP' ? '跟随道具规格自动判定（推荐）' : `跟随创作方案（当前 ${planAspect || '未设'}）`}</option>
                   <option value="16:9">16:9 横屏</option>
                   <option value="9:16">9:16 竖屏</option>
                   <option value="3:4">3:4 竖图</option>
@@ -860,6 +896,21 @@ export default function StudioAssets({ pid, cur, shots, assets, reload, setTab }
                   <option value="1:1">1:1 方图</option>
                   <option value="21:9">21:9 宽银幕</option>
                 </select>
+              </div>
+            ) : null}
+            {catOf(edit) === 'PRP' ? (
+              <div className="sta-fld"><label>道具出图规格（默认自动按描述与官方预置判定，手动选择优先）</label>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
+                  <select className="sta-in" value={edPropSpec.mode} onChange={e => setEdPropSpec(s => ({ ...s, mode: e.target.value }))}>
+                    <option value="">模式：自动</option><option value="single">单件 single</option><option value="pair">成对 pair</option><option value="set">成套 set</option>
+                  </select>
+                  <select className="sta-in" value={edPropSpec.ratio} onChange={e => setEdPropSpec(s => ({ ...s, ratio: e.target.value }))}>
+                    <option value="">规格比例：自动</option><option value="1:1">1:1</option><option value="16:9">16:9</option><option value="9:16">9:16</option><option value="4:3">4:3</option><option value="3:4">3:4</option>
+                  </select>
+                  <select className="sta-in" value={edPropSpec.view} onChange={e => setEdPropSpec(s => ({ ...s, view: e.target.value }))}>
+                    <option value="">视图：自动</option><option value="four">四视图 2×2</option><option value="main-detail">主视图+细节</option><option value="single">单主视图</option>
+                  </select>
+                </div>
               </div>
             ) : null}
             <div className="sta-fld"><label>{catOf(edit) === 'AUD' ? '声线提示词 / 补充描述' : '出图提示词'}</label><textarea className="sta-ta" rows={5} value={edPrompt} onChange={e => setEdPrompt(e.target.value)} placeholder={catOf(edit) === 'AUD' ? '声线年龄感、音色冷暖、语速、口音、情绪基线等' : ''} /></div>
