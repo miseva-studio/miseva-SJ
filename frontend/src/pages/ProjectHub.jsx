@@ -2,8 +2,10 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { get, post, patch, del, req } from '../api.js'
 import { uiTypeConfirm } from '../ui.js'
 import { sendProjectToCanvas } from '../projectCanvas.js'
-import { cvEnsure, cvOpen } from '../canvasStore.js'
+import { cvEnsure, cvOpen, cvList as cvListApi } from '../canvasStore.js'
 import DeliveryCenter from '../components/DeliveryCenter.jsx'
+import HubBlueprint from '../components/HubBlueprint.jsx'
+import HubCanvasCenter from '../components/HubCanvasCenter.jsx'
 import '../projectHub.css'
 
 const EP_PREFIX_RE = /^第\s*[0-9一二三四五六七八九十百千]+\s*[集话章]\s*[·\-—_.:：、\s]*/
@@ -11,39 +13,37 @@ const stripEpPrefix = (t) => String(t || '').replace(EP_PREFIX_RE, '').trim()
 const formatEpNoTitle = (n, t) => `第${n}集` + (stripEpPrefix(t) ? ' ' + stripEpPrefix(t) : '')
 
 const TABS = [
-  { key: 'overview', icon: '◈', label: '项目总览', sub: '一眼看清当前项目的剧集、分镜出图、素材和画布进度，告诉你下一步该做什么。' },
-  { key: 'episodes', icon: '✎', label: '剧集与剧本', sub: '按集管理剧本档案（集数编号固定，可改副标题与正文并自动保留历史版本）；精细打磨可一键去短剧工作室。' },
-  { key: 'shots', icon: '▦', label: '分镜镜头', sub: '片段卡片 + 大预览播放器 + 底部胶片条一体工作台：改提示词、出画面、批量生成、预排连播（带台词字幕）。' },
-  { key: 'assets', icon: '▧', label: '素材总库', sub: '汇总当前项目所有角色、场景、道具和图片视频素材，方便查找、重命名和整理提示词。' },
-  { key: 'canvas', icon: '❖', label: '画布与发送', sub: '全站唯一「发送到画布」入口就在这里：把项目剧本与分镜同步成画布，或新建独立自由画布。' },
-  { key: 'history', icon: '↺', label: '历史与交付', sub: '查看剧本历史版本（可安全恢复）与方案版本，打开发行交付中心导出成片工程。' },
+  { key: 'overview', icon: '◈', label: '制片总览', sub: '项目全链路驾驶舱：企划、蓝图、小说、项目库与画布联动状态及卡点待办。' },
+  { key: 'blueprint', icon: '✎', label: '季集蓝图与大纲', sub: '只管季集规划与每集梗概钩子，不占集数、不写正文；一键落初稿去短剧工作室扩写。' },
+  { key: 'canvas', icon: '❖', label: '画布中心', sub: '把项目按四层结构发送到画布并增量同步；管理项目画布家族与自由草稿画布。' },
+  { key: 'links', icon: '🔗', label: '项目联动', sub: '小说关联、项目库绑定同步、素材与故事档案齐套检查、历史与交付入口总控。' },
 ]
 
 const MOD_MAP = {
-  outline: 'episodes', script: 'episodes', links: 'episodes', segments: 'episodes',
-  storyboard: 'shots', assets: 'assets', edit: 'history', deliver: 'history', history: 'history',
-  canvas: 'canvas', overview: 'overview', episodes: 'episodes', shots: 'shots',
+  overview: 'overview', home: 'overview',
+  script: 'blueprint', episodes: 'blueprint', segments: 'blueprint', links: 'blueprint', outline: 'blueprint', blueprint: 'blueprint',
+  canvas: 'canvas', send: 'canvas',
+  assets: 'links', deliver: 'links', history: 'links', bible: 'links', plan: 'links',
+  storyboard: 'overview', director: 'overview', shots: 'overview',
 }
 
-const SENSITIVE_TOOLS = new Set(['delete_episodes', 'delete_shots', 'batch_generate_shots', 'send_project_to_canvas'])
+const SENSITIVE_TOOLS = new Set(['send_project_to_canvas'])
 
 const TOOL_LABELS = {
-  get_project_stats: '统计项目数据',
-  list_episodes: '列出剧集',
-  read_episode: '读取剧集正文',
-  list_shots: '读取分镜列表',
-  create_episode: '新建剧集',
-  update_episode: '修改剧集',
-  create_shots: '追加分镜镜头',
-  update_shots: '修改分镜提示词/参数',
-  rename_asset: '素材重命名',
-  update_asset_prompt: '修改素材提示词',
+  get_project_stats: '获取项目进度统计',
+  list_episodes: '列出正式剧集',
+  read_episode: '读取剧集正文（只读）',
+  list_shots: '查看分镜摘要（只读）',
+  get_blueprint: '读取季集蓝图',
+  create_blueprint_items: '新增分集大纲条目',
+  save_episode_outline: '修改分集大纲',
+  materialize_outline: '大纲落为正式剧集初稿',
+  sync_project_kb: '同步内容到项目库',
   create_free_canvas: '新建自由画布',
-  delete_episodes: '删除剧集（敏感）',
-  delete_shots: '删除分镜（敏感）',
-  batch_generate_shots: '批量生成画面（敏感）',
-  send_project_to_canvas: '发送到画布（敏感）',
+  send_project_to_canvas: '发送到画布（需确认）',
+  handoff_to_script_doctor: '生成剧本医生转交卡',
 }
+
 
 function fmtTime(ts) {
   const n = Number(ts || 0)
@@ -67,11 +67,12 @@ function shotStatus(s, assetsMap) {
 }
 
 const AI_SKILLS = [
-  { icon: '◈', title: '分析项目进度', desc: '看看哪些剧集没分镜、哪些还没出图', prompt: '帮我分析一下当前项目整体进度：多少集了、每集分镜数和出图情况、哪些地方最需要先补，给我一个简洁清单。' },
-  { icon: '✎', title: '写一集并拆镜头', desc: '新建剧集正文并追加多个分镜', prompt: '帮我在当前项目写一集新剧情的完整剧本（题材你来定一个精彩的悬念片段，300字左右），存好后再拆成 4 个分镜镜头并写好画面提示词。' },
-  { icon: '▦', title: '优化分镜提示词', desc: '润色当前项目的分镜画面描述', prompt: '请先列出当前项目分镜，挑前 3 个分镜把它们的画面提示词润色得更有电影镜头感（写光影、景别、构图细节），然后直接修改保存到分镜里。' },
-  { icon: '❖', title: '发送画布并建草稿画', desc: '同步项目画布并新建自由草稿画布', prompt: '帮我把当前项目发送到画布（先不用打开跳转，只同步保存），然后新建一张叫「分镜灵感草稿」的自由画布。' },
+  { icon: '✎', title: '规划本季分集大纲', desc: '按季集规划生成分集梗概与钩子（只写大纲）', prompt: '请作为制片统筹助理，为当前项目第 1 季规划 8 集分集大纲：先调 get_project_stats 和 get_blueprint 了解已有剧集，再按悬疑/逆袭节奏写每集梗概和结尾钩子，调用 create_blueprint_items 写入蓝图（不要直接创建正式剧本正文）。' },
+  { icon: '◈', title: '盘点进度与联动卡点', desc: '检查剧本、项目库、画布同步哪里掉队了', prompt: '帮我盘点当前项目的整体进度：正式剧集与分集大纲各有多少、项目库绑定与同步情况、画布是否已发送。列出最值得马上处理的 3 个卡点与建议动作。' },
+  { icon: '❖', title: '发送到画布并建草稿', desc: '同步四层项目画布，新建一张灵感自由画布', prompt: '帮我把当前项目按增量合并方式发送到画布（先不同步跳转页面，open_canvas 填 false），完成后告诉我画布同步结果，再新建一张叫「制片灵感草稿」的自由画布。' },
+  { icon: '🩺', title: '剧情问题转交剧本医生', desc: '把修改需求整理成一键转交卡片', prompt: '用户需要修改剧本正文：请先调 list_episodes 看看当前剧集结构，然后告诉我你建议先改哪一集、为什么，并通过 handoff_to_script_doctor 工具生成一张转交卡片，让我一键去短剧工作室找剧本医生处理。' },
 ]
+
 
 export default function ProjectHub({ pid, project, projects, setProject, query }) {
   const [tab, setTab] = useState(() => {
@@ -125,10 +126,20 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
       setScripts(scList)
       setShots(Array.isArray(sh) ? sh.filter(x => !x.project_id || x.project_id === pid) : [])
       setAssets(Array.isArray(as) ? as.filter(a => !a.project_id || a.project_id === pid) : [])
-      const cvList = Array.isArray(cv) ? cv : []
-      setCanvases(cvList.filter(c =>
-        c.project_id === pid || c.id === `cv_root_${pid}` || c.id === `cv_tree_${pid}` ||
-        (c.id || '').startsWith('cv_ep_') && sids.has(c.id.slice(6))
+      const serverCvs = Array.isArray(cv) ? cv : []
+      let localCvs = []
+      try {
+        localCvs = (cvListApi() || []).filter(x => x && (
+          x.project_id === pid || x.id === `cv_root_${pid}` || x.id === `cv_tree_${pid}` ||
+          ((x.id || '').startsWith('cv_ep_') && sids.has(x.id.slice(6)))
+        ))
+      } catch (e) {}
+      const mergedMap = {}
+      serverCvs.forEach(x => { if (x && x.id) mergedMap[x.id] = x })
+      localCvs.forEach(x => { mergedMap[x.id] = { ...(mergedMap[x.id] || {}), ...x } })
+      setCanvases(Object.values(mergedMap).filter(x =>
+        x.project_id === pid || x.id === `cv_root_${pid}` || x.id === `cv_tree_${pid}` ||
+        ((x.id || '').startsWith('cv_ep_') && sids.has(x.id.slice(6)))
       ))
     } finally {
       if (!silent) setLoading(false)
@@ -154,7 +165,7 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
   const switchTab = (t) => {
     setTab(t)
     try {
-      const modParam = { episodes: 'script', shots: 'storyboard', assets: 'assets', history: 'history', canvas: 'canvas', overview: 'overview' }[t] || 'overview'
+      const modParam = { blueprint: 'blueprint', canvas: 'canvas', links: 'links', overview: 'overview' }[t] || 'overview'
       if ((location.hash || '').includes('#/project')) {
         const next = `#/project?mod=${modParam}`
         if (location.hash !== next) window.history.replaceState(null, '', next)
@@ -163,6 +174,62 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
   }
 
   const goScripts = () => { location.hash = '#/scripts' }
+
+  /* ---------------- 制片总控台：蓝图 / 联动状态 ---------------- */
+  const [blueprint, setBlueprint] = useState({})
+  const [kbInfo, setKbInfo] = useState(null)
+  const [novelLink, setNovelLink] = useState(null)
+  const [segmentsAll, setSegmentsAll] = useState([])
+  const [bibleInfo, setBibleInfo] = useState(null)
+  const [kbSyncBusy, setKbSyncBusy] = useState(false)
+
+  useEffect(() => {
+    if (!pid) return
+    let alive = true
+    get(`/api/projects/${encodeURIComponent(pid)}/blueprint`).then(r => { if (alive) setBlueprint(r && typeof r === 'object' ? r : {}) }).catch(() => { if (alive) setBlueprint({}) })
+    get('/api/kb').then(r => { if (alive) { const arr = Array.isArray(r) ? r : []; setKbInfo(arr.find(k => k.project_id === pid) || null) } }).catch(() => {})
+    get('/api/novel/books').then(r => {
+      if (!alive) return
+      const arr = Array.isArray(r) ? r : ((r && (r.items || r.books)) || [])
+      setNovelLink(arr.find(b => b && (b.link_spid === pid || b.drama_pid === pid)) || null)
+    }).catch(() => {})
+    get(`/api/projects/${encodeURIComponent(pid)}/segments`).then(r => { if (alive) setSegmentsAll(Array.isArray(r) ? r : ((r && r.segments) || [])) }).catch(() => {})
+    get(`/api/projects/${encodeURIComponent(pid)}/bible`).then(r => { if (alive) setBibleInfo(r && typeof r === 'object' ? (r.bible || r) : null) }).catch(() => {})
+    return () => { alive = false }
+  }, [pid])
+
+  const saveBlueprint = async (nextBp) => {
+    const saved = await post(`/api/projects/${encodeURIComponent(pid)}/blueprint`, nextBp)
+    setBlueprint(saved || nextBp)
+    return saved || nextBp
+  }
+
+  const reloadScriptsOnly = useCallback(async () => {
+    if (!pid) return
+    const sc = await get(`/api/projects/${encodeURIComponent(pid)}/scripts?light=1`).catch(() => [])
+    if (Array.isArray(sc)) setScripts(sc)
+    loadAll(true)
+  }, [pid, loadAll])
+
+  /* 跳短剧工作室剧本页：切到指定集（可选预填剧本医生输入框，不自动发送） */
+  const goStudioWithHandoff = (scriptId, text, menu = 'script') => {
+    try {
+      sessionStorage.setItem('miseva_doctor_handoff', JSON.stringify({ scriptId: scriptId || '', text: text || '', ts: Date.now() }))
+      window.dispatchEvent(new CustomEvent('miseva-doctor-handoff'))
+    } catch (e) {}
+    location.hash = '#/scripts?tab=' + encodeURIComponent(menu || 'script')
+  }
+
+  const syncProjectKbUI = async () => {
+    if (!kbInfo) { toast('当前项目还没绑定项目库'); return }
+    setKbSyncBusy(true)
+    try {
+      await post(`/api/projects/${encodeURIComponent(pid)}/kb-sync`, {})
+      toast('已同步项目最新内容到项目库')
+      const r = await get('/api/kb').catch(() => [])
+      if (Array.isArray(r)) setKbInfo(r.find(k => k.project_id === pid) || null)
+    } catch (e) { toast('同步失败：' + (e?.message || e)) } finally { setKbSyncBusy(false) }
+  }
 
   /* ---------------- 发送到画布 ---------------- */
   const [sendOpen, setSendOpen] = useState(false)
@@ -532,7 +599,10 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
   const execHubTool = async (name, rawArgs) => {
     const args = rawArgs && typeof rawArgs === 'object' ? rawArgs : {}
     if (!pid) return { ok: false, error: '当前未选择项目' }
+      const HUB_ALLOWED = new Set(['get_project_stats', 'list_episodes', 'read_episode', 'list_shots', 'get_blueprint', 'create_blueprint_items', 'save_episode_outline', 'materialize_outline', 'sync_project_kb', 'create_free_canvas', 'send_project_to_canvas', 'handoff_to_script_doctor'])
+      if (!HUB_ALLOWED.has(name)) return { ok: false, error: `工具 ${name} 已收归短剧工作室（制片统筹助理不直接改正文/分镜/素材）。如需改剧本正文或分镜，请调用 handoff_to_script_doctor 生成转交卡。` }
     switch (name) {
+
       case 'get_project_stats': {
         const per = scripts.map(s => {
           const ss = shots.filter(x => x.script_id === s.id)
@@ -541,6 +611,87 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
         const kinds = {}
         assets.forEach(a => { const k = a.kind || a.category || '其他'; kinds[k] = (kinds[k] || 0) + 1 })
         return { ok: true, project: project?.name, episodes: scripts.length, shots_total: shots.length, shots_done: shots.filter(s => shotStatus(s, assetsMap).key === 'done').length, asset_kinds: kinds, per_episode: per }
+      }
+      case 'get_blueprint': {
+        const bp = await get(`/api/projects/${encodeURIComponent(pid)}/blueprint`).catch(() => ({})) || {}
+        return { ok: true, seasons: bp.seasons || {}, items: (Array.isArray(bp.items) ? bp.items : []).map(it => ({ id: it.id, season: it.season, title: it.title, outline: it.outline, hook: it.hook, script_id: it.script_id })) }
+      }
+      case 'create_blueprint_items': {
+        const cur = await get(`/api/projects/${encodeURIComponent(pid)}/blueprint`).catch(() => ({})) || {}
+        const items0 = Array.isArray(cur.items) ? cur.items : []
+        const sn = Math.max(1, Number(args.season) || 1)
+        const raw = Array.isArray(args.items) ? args.items.slice(0, 20) : []
+        const added = []
+        raw.forEach((x, i) => {
+          if (!x || typeof x !== 'object') return
+          const ol = String(x.outline || x.summary || '').trim()
+          if (!ol) return
+          added.push({
+            id: 'bp_' + Date.now().toString(36) + '_' + i + '_' + Math.random().toString(36).slice(2, 5),
+            season: sn, title: String(x.title || '').trim().slice(0, 40), outline: ol.slice(0, 2000), hook: String(x.hook || '').trim().slice(0, 500), script_id: '',
+          })
+        })
+        if (!added.length) return { ok: false, error: 'items 里没有有效的 outline（剧情梗概）内容' }
+        const nextBp = { ...cur, inited: true, seasons: { ...(cur.seasons || {}), [sn]: (cur.seasons && cur.seasons[sn]) || { theme: '' } }, items: [...items0, ...added] }
+        await saveBlueprint(nextBp)
+        return { ok: true, season: sn, added: added.length, items: added.map(a => ({ id: a.id, title: a.title, outline: a.outline, hook: a.hook })), message: '已写入分集蓝图（纯规划，尚未占用正式集数编号）' }
+      }
+      case 'save_episode_outline': {
+        const cur = await get(`/api/projects/${encodeURIComponent(pid)}/blueprint`).catch(() => ({})) || {}
+        const items0 = Array.isArray(cur.items) ? cur.items : []
+        const iid = String(args.item_id || '').trim()
+        const target = items0.find(x => x.id === iid) || items0.find(x => x.script_id && x.script_id === iid)
+        if (!target) return { ok: false, error: '找不到大纲条目 ' + iid + '，请先调 get_blueprint 获取真实 item_id' }
+        const nextItems = items0.map(x => x.id === target.id ? {
+          ...x,
+          title: args.title !== undefined ? String(args.title).trim().slice(0, 40) : x.title,
+          outline: args.outline !== undefined ? String(args.outline).trim().slice(0, 2000) : x.outline,
+          hook: args.hook !== undefined ? String(args.hook).trim().slice(0, 500) : x.hook,
+        } : x)
+        await saveBlueprint({ ...cur, inited: true, items: nextItems })
+        return { ok: true, item_id: target.id, message: '大纲已更新' }
+      }
+      case 'materialize_outline': {
+        const cur = await get(`/api/projects/${encodeURIComponent(pid)}/blueprint`).catch(() => ({})) || {}
+        const items0 = Array.isArray(cur.items) ? cur.items : []
+        const iid = String(args.item_id || '').trim()
+        const target = items0.find(x => x.id === iid)
+        if (!target) return { ok: false, error: '找不到大纲条目 ' + iid }
+        if (target.script_id && scripts.some(sc => sc.id === target.script_id)) {
+          return { ok: true, script_id: target.script_id, already: true, message: '该大纲已关联正式剧本，无需重复落稿' }
+        }
+        if (!String(target.outline || '').trim()) return { ok: false, error: '该大纲还没有填写剧情梗概，请先 save_episode_outline 补充后再落稿' }
+        const sn = Number(target.season) || 1
+        const snList = items0.filter(x => (Number(x.season) || 1) === sn)
+        const noInS = Math.max(1, snList.findIndex(x => x.id === target.id) + 1)
+        const title = `第${noInS}集` + (target.title ? ' ' + target.title : '')
+        const row = await post(`/api/projects/${encodeURIComponent(pid)}/scripts`, { title, content: String(target.outline).trim() })
+        if (!row?.id) return { ok: false, error: '创建剧集未成功' }
+        const nextItems = items0.map(x => x.id === target.id ? { ...x, script_id: row.id } : x)
+        await saveBlueprint({ ...cur, inited: true, items: nextItems })
+        await loadAll(true)
+        return { ok: true, script_id: row.id, title, message: '已落为正式剧集初稿（正文为梗概底稿），如需精修正文请调用 handoff_to_script_doctor 转交剧本医生扩写' }
+      }
+      case 'sync_project_kb': {
+        const list = await get('/api/kb').catch(() => [])
+        const kb = (Array.isArray(list) ? list : []).find(k => k.project_id === pid)
+        if (!kb) return { ok: false, error: '当前项目尚未绑定项目库，可先到「项目联动」页关联项目库' }
+        await post(`/api/projects/${encodeURIComponent(pid)}/kb-sync`, {})
+        const refreshed = await get('/api/kb').catch(() => [])
+        if (Array.isArray(refreshed)) setKbInfo(refreshed.find(k => k.project_id === pid) || kb)
+        return { ok: true, kb_name: kb.name, message: '已把项目最新剧本与故事档案同步到项目库「' + kb.name + '」' }
+      }
+      case 'handoff_to_script_doctor': {
+        const msg = String(args.message || '').trim()
+        if (!msg) return { ok: false, error: 'message（交给剧本医生的修改要求）不能为空' }
+        const sid = args.script_id ? resolveScriptIdLocal(args.script_id) : ''
+        const sc = sid ? scripts.find(x => x.id === sid) : null
+        const menu = ['script', 'bible', 'plan', 'director'].includes(args.menu) ? args.menu : 'script'
+        return {
+          ok: true, queued_handoff_card: true,
+          handoff: { scriptId: sid || '', scriptTitle: sc ? sc.title : '', menu, text: msg },
+          message: '已为用户生成「一键转交剧本医生」卡片（本工具未修改任何剧本内容）。请提醒用户点击下方卡片按钮去短剧工作室确认处理。',
+        }
       }
       case 'list_episodes':
         return { ok: true, episodes: scripts.map(s => ({ id: s.id, title: s.title, chars: s.chars || 0, shots: shots.filter(x => x.script_id === s.id).length })) }
@@ -662,9 +813,19 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
         return { ok: true, submitted: ok, failed: fail, message: '出图任务后台进行中，画面完成后会自动显示在分镜大预览里' }
       }
       case 'send_project_to_canvas': {
-        const openAfter = args.open_canvas !== false
-        const cid = await doSendToCanvas(args.scope === 'episode' ? 'episode' : 'project', args.script_id ? resolveScriptIdLocal(args.script_id) : '', openAfter)
-        return { ok: true, canvas_id: cid, opened: openAfter, message: '项目已同步到画布' + (openAfter ? '并跳转打开' : '') }
+        const scopeArg = String(args.scope || 'project')
+        const sid = scopeArg === 'episode' && args.script_id ? resolveScriptIdLocal(args.script_id) : ''
+        const realScope = scopeArg === 'root' ? 'root' : (scopeArg === 'episode' ? 'episode' : 'project')
+        if (realScope === 'episode' && !sid) return { ok: false, error: '按单集发送时需提供有效的 script_id' }
+        const rootId = await sendProjectToCanvas(pid, {
+          projectName: project?.name || '', scope: realScope, scriptIds: sid ? [sid] : undefined,
+          syncMode: args.sync_mode === 'fill' ? 'fill' : 'merge',
+        })
+        const openAfter = args.open_canvas === true || args.open_canvas === 'true'
+        const targetId = (realScope === 'episode' && sid) ? `cv_ep_${sid}` : (rootId || `cv_root_${pid}`)
+        if (openAfter) setTimeout(() => cvOpen(targetId), 350)
+        loadAll(true)
+        return { ok: true, canvas_id: targetId, scope: realScope, sync_mode: args.sync_mode === 'fill' ? 'fill' : 'merge', opened: openAfter, message: openAfter ? '画布已同步并打开' : '画布已同步保存（未跳转页面）' }
       }
       default:
         return { ok: false, error: '工具不在项目系统白名单内，已拒绝执行' }
@@ -686,7 +847,7 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
       case 'batch_generate_shots':
         return `批量提交分镜出图任务（消耗生成额度），范围：${a.script_id ? '指定剧集' : '整个项目'}，规则：${a.scope === 'all' ? '全部重新生成' : '只生成未出图/失败的'}，最多 ${Math.min(15, Number(a.limit) || 8)} 个`
       case 'send_project_to_canvas':
-        return `把当前项目同步发送到画布（${a.scope === 'episode' ? '指定某一集' : '整个项目'}），${a.open_canvas === false ? '只同步保存不跳转' : '同步后自动打开画布'}`
+        return `把项目发送到画布（${a.scope === 'root' ? '仅根画布与目录' : a.scope === 'episode' ? '指定某一集' : '整个项目四层'}），同步方式：${a.sync_mode === 'fill' ? '只补缺不覆盖' : '增量合并保留手动位置'}，${a.open_canvas ? '同步后自动打开画布' : '只同步保存不跳转'}`
       default: return call.tool
     }
   }
@@ -695,17 +856,18 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
     const per = scripts.map(s => ({
       id: s.id, title: s.title, chars: s.chars || 0,
       shots: shots.filter(x => x.script_id === s.id).length,
-      done: shots.filter(x => x.script_id === s.id && shotStatus(x, assetsMap).key === 'done').length,
     }))
-    const shotBrief = shots.slice(0, 60).map(s => ({ id: s.id, ep: scriptsMap[s.script_id]?.title || '', idx: s.idx, dur: s.duration, status: shotStatus(s, assetsMap).key, prompt: String(s.prompt || '').slice(0, 90) }))
+    const bpItems = (blueprint && Array.isArray(blueprint.items)) ? blueprint.items.slice(0, 80) : []
+    const rootCv = (canvases || []).find(c => c.id === `cv_root_${pid}`)
     return JSON.stringify({
-      当前项目: { id: pid, 名称: project?.name || '' },
+      当前项目: { id: pid, 名称: project?.name || '', 规划方案: plan ? { seasonCount: plan.seasonCount, episodesPerSeason: plan.episodesPerSeason, aspect: plan.aspect } : null },
       当前所在页签: TABS.find(t => t.key === tab)?.label || tab,
-      剧集列表: per,
-      分镜摘要_前60个: shotBrief,
-      素材总数: assets.length,
-      项目关联画布数: canvases.length,
-      当前工作台选中: { 剧集筛选: shotEpFilter === 'all' ? '全部' : (scriptsMap[shotEpFilter]?.title || ''), 选中分镜id: curShot?.id || '' },
+      正式剧集列表: per,
+      分集大纲蓝图摘要: { 季主题: (blueprint && blueprint.seasons) || {}, 大纲条数: bpItems.length, 条目: bpItems.slice(0, 40) },
+      项目库绑定: kbInfo ? { 名称: kbInfo.name, 文档数: kbInfo.docs } : null,
+      关联小说: novelLink ? { 书名: novelLink.title || novelLink.name } : null,
+      画布状态: { 已生成总画布: !!rootCv, 关联画布总数: canvases.length },
+      只读素材统计: { 总数: assets.length, 类型数: Object.keys(assets.reduce((m, a) => { const k = a.kind || '其他'; m[k] = 1; return m }, {})).length },
     })
   }
 
@@ -748,7 +910,7 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
         const txt = (r.content || r.say || '已完成处理。').trim()
         if (!autoFixRetried && (txt.includes('请提供') || txt.includes('无法') || txt.includes('缺少')) && lastCreatedScriptIdRef.current && (txt.includes('id') || txt.includes('剧集'))) {
           autoFixRetried = true
-          history = [...history, { role: 'assistant', content: txt }, { role: 'user', content: `[系统提示] 无需向用户索要参数。刚建好的剧集 script_id 是 ${lastCreatedScriptIdRef.current}（也可填 last_created），请立即继续用 create_shots 把剩余分镜镜头追加完成。` }]
+          history = [...history, { role: 'assistant', content: txt }, { role: 'user', content: `[系统提示] 无需向用户索要参数。刚建好的剧集 script_id 是 ${lastCreatedScriptIdRef.current}（也可填 last_created），请立即继续完成用户要求的下一步统筹操作。` }]
           continue
         }
         setLastTraceRunning(false)
@@ -772,6 +934,9 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
           }
           const res = await execHubTool(c.tool, adjArgs)
           if (res?.ok === false) hadFail = true
+          if (res && res.handoff) {
+            pushStep({ kind: 'handoff', scriptId: res.handoff.scriptId || '', scriptTitle: res.handoff.scriptTitle || '', menu: res.handoff.menu || 'script', text: res.handoff.text || '' })
+          }
           const dt = ((performance.now() - t0) / 1000).toFixed(1)
           appendTraceItem(c.tool, res?.ok === false ? 'err' : 'ok', `${TOOL_LABELS[c.tool] || c.tool} · ${dt}s${res?.error ? ' · ' + res.error : ''}`)
           receipts.push(`工具 ${c.tool} 执行结果：${JSON.stringify(res).slice(0, 6000)}`)
@@ -849,7 +1014,7 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
           <div className="phub-hero-l">
             <div className="phub-hero-kicker">PROJECT COMMAND CENTER</div>
             <h2 className="phub-hero-t">选择一个项目进入项目总控台</h2>
-            <div className="phub-hero-sub">项目系统是项目级的档案库、分镜镜头工作台与画布发送中心；你的短剧工作室完全独立不受影响。</div>
+            <div className="phub-hero-sub">项目是整部剧的制片总控台：管季集蓝图、跨库联动与四层画布发送；具体剧本与镜头生产在短剧工作室完成，互不重复。</div>
           </div>
         </div>
         <div className="phub-grid3">
@@ -878,13 +1043,13 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
           {(projects || []).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
         <div className="phub-spacer" />
-        <button className="phub-btn primary sm" onClick={() => setSendOpen(true)}>📤 发送到画布</button>
+        <button className="phub-btn primary sm" onClick={() => switchTab('canvas')}>📤 发送到画布</button>
         <button className="phub-btn sm" onClick={goScripts}>短剧工作室 →</button>
         <button className={'phub-btn sm' + (aiOpen ? ' primary' : '')} onClick={() => {
           const next = !aiOpen
           setAiOpen(next)
-          if (next && !aiSteps.length) pushStep({ kind: 'msg', role: 'ai', text: '你好，我是项目专属 Agent。可以帮你写剧集、拆分镜、润色提示词、整理素材和发送画布。' })
-        }}>✦ 项目 AGENT</button>
+          if (next && !aiSteps.length) pushStep({ kind: 'msg', role: 'ai', text: '你好，我是本项目的制片统筹助理。我可以帮你规划季集大纲、盘点进度卡点、发送到画布、同步项目库；需要修改剧本正文或分镜时，我会给你一键转交「剧本医生」的卡片。' })
+        }}>✦ 制片助理</button>
       </div>
 
       <div className="phub-shell">
@@ -901,442 +1066,192 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
 
         {/* 右侧主内容区（AGENT 打开时自动让位，不被遮挡） */}
         <div className="phub-main">
-      {/* 1. 项目总览 */}
-      {tab === 'overview' && (
-        <div className="phub-tab-page">
-          <div className="phub-stats">
-            <div className="phub-stat" onClick={() => switchTab('episodes')}>
-              <div className="phub-stat-v">{scripts.length}</div>
-              <div className="phub-stat-l">剧集总数 · 共 {scripts.reduce((n, s) => n + (s.chars || 0), 0).toLocaleString()} 字</div>
-            </div>
-            <div className="phub-stat" onClick={() => switchTab('shots')}>
-              <div className="phub-stat-v">{doneShots} <span style={{ fontSize: 16, color: 'rgba(232,234,242,.5)' }}>/ {shots.length}</span></div>
-              <div className="phub-stat-l">分镜已出画面 · {shots.length ? Math.round(doneShots / shots.length * 100) : 0}%</div>
-            </div>
-            <div className="phub-stat" onClick={() => switchTab('assets')}>
-              <div className="phub-stat-v">{assets.length}</div>
-              <div className="phub-stat-l">项目素材数</div>
-            </div>
-            <div className="phub-stat" onClick={() => switchTab('canvas')}>
-              <div className="phub-stat-v">{canvases.length}</div>
-              <div className="phub-stat-l">项目关联画布</div>
-            </div>
-          </div>
-          <div className="phub-grid2">
+      {/* 1. 制片总览：全链路驾驶舱与卡点待办 */}
+      {tab === 'overview' && (() => {
+        const bpItems = (blueprint && Array.isArray(blueprint.items)) ? blueprint.items : []
+        const bpWithOutline = bpItems.filter(x => String(x.outline || '').trim()).length
+        const bpPendingMat = bpItems.filter(x => x.outline && (!x.script_id || !scripts.some(s => s.id === x.script_id))).length
+        const writtenN = scripts.filter(s => (Number(s.chars) || 0) > 0).length
+        const doneShotN = shots.filter(s => shotStatus(s, assetsMap).key === 'done').length
+        const rootCv = (canvases || []).find(c => c.id === `cv_root_${pid}`)
+        const epCvCnt = scripts.filter(sc => (canvases || []).some(c => c.id === `cv_ep_${sc.id}`)).length
+        const bibleKeys = ['people', 'relations', 'locations', 'props', 'worldRules', 'threads', 'knows', 'events']
+        const bibleCnt = bibleInfo ? bibleKeys.reduce((n, k) => n + (Array.isArray(bibleInfo[k]) ? bibleInfo[k].length : 0), 0) : 0
+        const planReady = !!(plan && (plan.aspect || plan.workType || plan.aesthetic))
+        const todos = []
+        if (!bpItems.length && !scripts.length) todos.push({ t: '项目还没有剧集与分集大纲，先去「季集蓝图与大纲」规划本剧集数与主线', btn: '去蓝图规划', act: () => switchTab('blueprint') })
+        if (bpPendingMat > 0) todos.push({ t: `蓝图里有 ${bpPendingMat} 条大纲已写好梗概但还没落成正式剧集`, btn: '去落初稿', act: () => switchTab('blueprint') })
+        if (scripts.length > writtenN) todos.push({ t: `有 ${scripts.length - writtenN} 集正式剧本还是空/待补内容，需去短剧工作室完成正文`, btn: '去写正文', act: () => goStudioWithHandoff('', '') })
+        if (!rootCv && scripts.length > 0) todos.push({ t: '项目尚未发送到画布（项目总画布为空），可一键按四层结构生成', btn: '去画布中心', act: () => switchTab('canvas') })
+        if (rootCv && epCvCnt < scripts.length) todos.push({ t: `画布中只同步了 ${epCvCnt}/${scripts.length} 集的单集画布，可能有新增剧集未同步`, btn: '增量补齐画布', act: () => switchTab('canvas') })
+        if (!kbInfo) todos.push({ t: '项目尚未绑定项目库，故事档案与剧本文档还不会自动汇入项目库', btn: '查看项目联动', act: () => switchTab('links') })
+        if (!bibleCnt) todos.push({ t: '故事档案目前为空（世界规则/人物/伏笔未整理），建议到短剧工作室「故事档案」完善', btn: '去故事档案', act: () => { location.hash = '#/scripts?tab=bible' } })
+
+        return (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div className="phub-card">
-              <div className="phub-card-t">下一步该做什么</div>
-              <div className="phub-list">
-                {!scripts.length && <div className="phub-row"><span>还没有剧集，先写第一集剧本</span><button className="phub-btn sm primary" onClick={() => switchTab('episodes')}>去写剧集</button></div>}
-                {scripts.some(s => !shots.some(x => x.script_id === s.id)) && (
-                  <div className="phub-row"><span>{scripts.filter(s => !shots.some(x => x.script_id === s.id)).length} 集还没分镜</span><button className="phub-btn sm" onClick={() => { setAiOpen(true); sendAi('请查看当前还没分镜的剧集，帮我为其中一集拆 4 个分镜镜头并写好提示词（先告诉我拆哪集再执行）') }}>让 AGENT 帮拆</button></div>
-                )}
-                {shots.length - doneShots > 0 && (
-                  <div className="phub-row"><span>还有 {shots.length - doneShots} 个镜头未出画面</span><button className="phub-btn sm primary" onClick={() => switchTab('shots')}>去镜头工作台</button></div>
-                )}
-                <div className="phub-row"><span>把整项目剧本分镜发送到画布编排</span><button className="phub-btn sm" onClick={() => setSendOpen(true)}>发送到画布</button></div>
-                <div className="phub-row"><span>交付前体检、导出剪辑工程</span><button className="phub-btn sm" onClick={() => setDcOpen(true)}>打开交付中心</button></div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                <div>
+                  <div style={{ fontSize: 18, fontWeight: 700 }}>{project?.name || '未命名项目'} <span className="phub-pill" style={{ fontSize: 11, marginLeft: 6 }}>制片总控台</span></div>
+                  <div className="phub-card-p" style={{ marginTop: 4 }}>这里管「立项蓝图、外部联动与画布总控」；写剧本正文、拆镜头出画面请去「短剧工作室」，两边不重复。</div>
+                </div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <button className="phub-btn sm" onClick={() => { location.hash = '#/scripts?tab=plan' }}>去创作方案 →</button>
+                  <button className="phub-btn primary sm" onClick={() => switchTab('blueprint')}>季集蓝图与大纲 →</button>
+                </div>
               </div>
             </div>
+
+            <div className="phub-grid3">
+              <div className="phub-card phub-flex-col">
+                <div className="phub-card-t">✎ 季集大纲蓝图 <span className={'phub-pill ' + (bpItems.length ? 'ok' : 'warn')}>{bpItems.length ? '已建蓝图' : '未建'}</span></div>
+                <div className="phub-kv-mini"><span>蓝图大纲条目：<b>{bpItems.length}</b> 条（已填梗概 {bpWithOutline} 条）</span></div>
+                <div className="phub-kv-mini"><span>正式剧本剧集：<b>{scripts.length}</b> 集 · 已写正文 {writtenN} 集</span></div>
+                <div className="phub-kv-mini"><span>方案规划：{plan?.seasonCount ? `${plan.seasonCount} 季` : '未设季数'} / {plan?.episodesPerSeason ? `每季 ${plan.episodesPerSeason} 集` : '未设集数'} · 画幅 {plan?.aspect || '未定'}</span></div>
+                <div style={{ marginTop: 'auto' }}><button className="phub-btn sm" onClick={() => switchTab('blueprint')}>打开蓝图 →</button></div>
+              </div>
+
+              <div className="phub-card phub-flex-col">
+                <div className="phub-card-t">❖ 画布发送与同步 <span className={'phub-pill ' + (rootCv ? 'ok' : 'mut')}>{rootCv ? '已发送' : '未发送'}</span></div>
+                <div className="phub-kv-mini"><span>项目总画布：{rootCv ? '已生成' : '未生成'} · 单集画布已覆盖 <b>{epCvCnt}</b>/{scripts.length} 集</span></div>
+                <div className="phub-kv-mini"><span>项目关联画布总数：<b>{(canvases || []).length}</b> 张（含分段与自由画布）</span></div>
+                <div className="phub-kv-mini"><span>四层结构自动同步，保留你在画布手动摆放的位置</span></div>
+                <div style={{ marginTop: 'auto' }}><button className="phub-btn primary sm" onClick={() => switchTab('canvas')}>去画布中心 →</button></div>
+              </div>
+
+              <div className="phub-card phub-flex-col">
+                <div className="phub-card-t">📚 项目库与故事档案 <span className={'phub-pill ' + (kbInfo ? 'ok' : 'mut')}>{kbInfo ? '已绑定' : '未绑定'}</span></div>
+                <div className="phub-kv-mini"><span>绑定项目库：{kbInfo ? `${kbInfo.name}（${kbInfo.docs || 0} 篇文档）` : '未绑定（名称与联动可在项目联动页查看）'}</span></div>
+                <div className="phub-kv-mini"><span>故事档案已收录条目：<b>{bibleCnt}</b> 条</span></div>
+                <div className="phub-kv-mini"><span>关联剧本期间项目库名称自动锁定，防同步错乱</span></div>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 'auto' }}>
+                  {kbInfo && <button className="phub-btn sm primary" disabled={kbSyncBusy} onClick={syncProjectKbUI}>{kbSyncBusy ? '同步中…' : '同步到项目库'}</button>}
+                  <button className="phub-btn sm" onClick={() => switchTab('links')}>项目联动详情 →</button>
+                </div>
+              </div>
+
+              <div className="phub-card phub-flex-col">
+                <div className="phub-card-t">📖 小说与剧本关联 <span className={'phub-pill ' + (novelLink ? 'ok' : 'mut')}>{novelLink ? '已关联' : '未关联'}</span></div>
+                <div className="phub-kv-mini"><span>{novelLink ? `关联小说：《${novelLink.title || novelLink.name || '未命名'}》` : '当前项目未关联小说系统的书籍'}</span></div>
+                <div className="phub-kv-mini"><span>小说与剧本正文相互独立保护，不会因同名互删</span></div>
+                <div style={{ marginTop: 'auto' }}><button className="phub-btn sm" onClick={() => { location.hash = '#/novel' }}>去小说系统 →</button></div>
+              </div>
+
+              <div className="phub-card phub-flex-col">
+                <div className="phub-card-t">▦ 剧本与镜头生产进度 <span className="phub-pill mut">生产车间</span></div>
+                <div className="phub-kv-mini"><span>正式剧本：<b>{writtenN}</b> / {scripts.length} 集已写正文 · 分镜 <b>{shots.length}</b> 镜</span></div>
+                <div className="phub-kv-mini"><span>已出画面分镜：<b>{doneShotN}</b> / {shots.length} 镜</span></div>
+                <div className="phub-kv-mini"><span>创作方案：{planReady ? '已配置基础视听参数' : '尚未完整配置'}</span></div>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 'auto' }}>
+                  <button className="phub-btn sm" onClick={() => goScripts()}>去短剧工作室 →</button>
+                  <button className="phub-btn sm" onClick={() => { location.hash = '#/scripts?tab=overview' }}>看全剧概览</button>
+                </div>
+              </div>
+
+              <div className="phub-card phub-flex-col">
+                <div className="phub-card-t">🩺 剧情与分镜修改去向</div>
+                <div className="phub-card-p">改剧本台词、润色正文、拆分镜提示词请交给短剧工作室的「剧本医生」，权限隔离且改动前需你确认。</div>
+                <div className="phub-card-p" style={{ fontSize: 11.5 }}>右侧「制片统筹助理」可帮你排大纲、发画布、同步项目库；对它提改剧情它会自动给你转交卡片。</div>
+                <div style={{ marginTop: 'auto' }}><button className="phub-btn sm primary" onClick={() => { location.hash = '#/scripts?tab=overview' }}>去剧本医生统筹全剧 →</button></div>
+              </div>
+            </div>
+
             <div className="phub-card">
-              <div className="phub-card-t">项目创作方案 {plan && <span className="phub-pill mut">版本 v{plan.version || 1}</span>}</div>
-              {plan ? (
-                <div style={{ fontSize: 12.5, color: 'rgba(232,234,242,.78)', lineHeight: 1.8 }}>
-                  {['genre', 'aspect', 'style', 'tone', 'logline', 'visual_style', 'art_style'].some(k => plan[k]) ? (
-                    Object.entries(plan).filter(([k, v]) => typeof v === 'string' && v && ['genre', 'aspect', 'style', 'tone', 'logline', 'visual_style', 'art_style', 'ratio'].includes(k)).slice(0, 5).map(([k, v]) => (
-                      <div key={k}><span className="phub-pill mut" style={{ marginRight: 8 }}>{({ genre: '类型', aspect: '画幅', ratio: '画幅', style: '风格', tone: '基调', logline: '一句话故事', visual_style: '画风', art_style: '美术风格' })[k] || k}</span>{v}</div>
-                    ))
-                  ) : (
-                    <div style={{ color: 'rgba(232,234,242,.55)' }}>方案已记录 {Object.keys(plan).filter(k => plan[k] && typeof plan[k] === 'string').length} 项字段，完整方案可在短剧工作室查看编辑。</div>
-                  )}
-                </div>
-              ) : (
-                <p className="phub-card-p">暂未填写创作方案或正在读取中。短剧工作室与本项目系统共用同一份项目数据。</p>
-              )}
-              <button className="phub-btn sm" onClick={goScripts}>去短剧工作室编辑方案 →</button>
-            </div>
-          </div>
-          <div className="phub-card phub-grow-card">
-            <div className="phub-card-t">剧集进度速览 <button className="phub-btn sm" onClick={() => switchTab('episodes')}>全部剧集 →</button></div>
-            {scripts.length ? (
-              <div className="phub-list">
-                {scripts.map((s, i) => {
-                  const ss = shots.filter(x => x.script_id === s.id)
-                  const dn = ss.filter(x => shotStatus(x, assetsMap).key === 'done').length
-                  return (
-                    <div key={s.id} className="phub-row">
-                      <span><b>{s.title || `第${i + 1}集`}</b> <span style={{ color: 'rgba(232,234,242,.5)', marginLeft: 8 }}>{s.chars || 0} 字</span></span>
-                      <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                        <span className="phub-pill mut">分镜 {ss.length}</span>
-                        <span className={'phub-pill ' + (ss.length && dn === ss.length ? 'ok' : 'mut')}>出图 {dn}/{ss.length}</span>
-                        <button className="phub-btn sm" onClick={() => { setShotEpFilter(s.id); switchTab('shots') }}>镜头</button>
-                      </span>
+              <div className="phub-card-t">🧭 当前卡点与待办清单 <em style={{ fontStyle: 'normal', fontSize: 12, color: 'var(--muted)', fontWeight: 400 }}>点击按钮直达对应处理位置</em></div>
+              {todos.length ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 6 }}>
+                  {todos.map((t, i) => (
+                    <div key={i} className="phub-todo-row">
+                      <span style={{ flex: 1, fontSize: 13 }}>• {t.t}</span>
+                      <button className="phub-btn sm" onClick={t.act}>{t.btn} →</button>
                     </div>
-                  )
-                })}
-              </div>
-            ) : <p className="phub-card-p">{loading ? '加载中…' : '暂无剧集'}</p>}
-          </div>
-        </div>
-      )}
-      {/* 2. 剧集与剧本 */}
-      {tab === 'episodes' && (
-        <div className="phub-ep-layout phub-fill-h">
-          <div className="phub-card phub-flex-col">
-            <div className="phub-card-t">剧集列表 <button className="phub-btn sm primary" onClick={() => setEpCreateOpen(true)}>＋ 新建剧集</button></div>
-            <div className="phub-ep-items">
-              {scripts.map(s => (
-                <div key={s.id} className={'phub-ep-item' + (s.id === epId ? ' on' : '')} onClick={() => setEpId(s.id)}>
-                  <div className="phub-ep-item-t">{s.title || '未命名剧集'}</div>
-                  <div className="phub-ep-item-m"><span>{s.chars || 0} 字</span><span>分镜 {shots.filter(x => x.script_id === s.id).length}</span></div>
+                  ))}
                 </div>
-              ))}
-              {!scripts.length && (
-                <div className="phub-empty-fill">
-                  <div style={{ fontSize: 30, marginBottom: 8 }}>✎</div>
-                  <div style={{ fontWeight: 600, marginBottom: 4 }}>还没有剧集</div>
-                  <p className="phub-card-p">新建第一集剧本，开始你的项目创作</p>
-                  <button className="phub-btn primary sm" onClick={() => setEpCreateOpen(true)}>＋ 新建第一集</button>
-                </div>
-              )}
+              ) : <div className="phub-card-p" style={{ marginTop: 6, color: '#3ee0a0' }}>✓ 项目各环节联动状态良好，暂未发现明显卡点。</div>}
             </div>
           </div>
-          <div className="phub-card phub-flex-col">
-            {epFull ? (
-              <>
-                <div className="phub-toolbar" style={{ marginBottom: 10, flexWrap: 'wrap' }}>
-                  <span className="phub-pill" title="集数按当前剧集顺序自动编号，不可修改" style={{ fontSize: 13, padding: '5px 11px', whiteSpace: 'nowrap' }}>第{epNoCur}集</span>
-                  <input className="phub-input" title="仅可修改本集副标题，集数编号固定不可改" style={{ fontWeight: 700, fontSize: 14, flex: 1, minWidth: 140 }} value={stripEpPrefix(epTitle)} onChange={e => { setEpTitle(formatEpNoTitle(epNoCur, e.target.value)); setEpDirty(true) }} placeholder="本集副标题（可选）" />
-                  <span className="phub-pill mut">{epBody.length} 字</span>
-                  {epDirty && <span className="phub-pill warn">未保存</span>}
-                  <button className="phub-btn primary sm" disabled={epSaving || !epDirty} onClick={saveEpisode}>{epSaving ? '保存中…' : '保存修改'}</button>
-                  <button className="phub-btn danger sm" onClick={() => deleteEpisodeUI({ id: epId, title: epTitle })}>删除</button>
-                  <button className="phub-btn sm" onClick={goScripts}>去短剧工作室 →</button>
-                </div>
-                <textarea className="phub-textarea phub-ep-body-input" value={epBody} onChange={e => { setEpBody(e.target.value); setEpDirty(true) }} />
-              </>
-            ) : (
-              <div className="phub-empty-fill">
-                <div style={{ fontSize: 30, marginBottom: 8 }}>✎</div>
-                <div style={{ fontWeight: 600, marginBottom: 4 }}>选择左侧剧集查看与编辑</div>
-                <p className="phub-card-p">修改保存后会自动写入历史版本，随时可以恢复</p>
-                {!scripts.length && <button className="phub-btn primary" onClick={() => setEpCreateOpen(true)}>＋ 新建第一集剧集</button>}
-              </div>
-            )}
-          </div>
-        </div>
+        )
+      })()}
+
+      {/* 2. 季集蓝图与大纲 */}
+      {tab === 'blueprint' && (
+        <HubBlueprint pid={pid} scripts={scripts} plan={plan} blueprint={blueprint}
+          onSaveBlueprint={saveBlueprint} onReloadScripts={reloadScriptsOnly}
+          onGoWrite={(sid) => goStudioWithHandoff(sid, '', 'script')}
+          onExpandWithDoctor={(sid, text) => goStudioWithHandoff(sid, text, 'script')}
+          onAskAgent={(p) => { setAiOpen(true); sendAi(p) }} onToast={toast} />
       )}
 
-      {/* 3. 分镜镜头工作台（图一参考并升级） */}
-      {tab === 'shots' && (
-        <div className="phub-studio">
-          {/* 单行紧凑工具条 */}
-          <div className="phub-studio-bar">
-            <span className="phub-pill">片段 {curShot ? String(filteredShots.findIndex(s => s.id === curShot.id) + 1).padStart(2, '0') : '01'} / {filteredShots.length}</span>
-            <select className="phub-select" style={{ width: 168, flexShrink: 0 }} value={shotEpFilter} onChange={e => { setShotEpFilter(e.target.value); setPlaying(false) }}>
-              <option value="all">全部剧集（{shots.length} 镜）</option>
-              {scripts.map(s => <option key={s.id} value={s.id}>{s.title}</option>)}
-            </select>
-            <input className="phub-input" style={{ flex: 1, minWidth: 100 }} placeholder="搜索镜头标题 / 提示词…" value={shotSearch} onChange={e => setShotSearch(e.target.value)} />
-            <button className="phub-btn primary sm" onClick={startBatchGenerate}>▦ 批量生成画面</button>
-            <button className="phub-btn sm" onClick={open3DPreview}>◈ 3D 预演</button>
-            <button className="phub-btn sm" onClick={() => setShotCreateOpen(true)}>＋ 新增镜头</button>
-          </div>
-
-          {!filteredShots.length ? (
-            <div className="phub-card" style={{ textAlign: 'center', padding: 30, flex: 1 }}>
-              <p className="phub-card-p" style={{ fontSize: 13 }}>{scripts.length ? '当前筛选条件下没有分镜镜头，可手动新增或让项目 AGENT 帮你拆分。' : '还没有剧集和分镜，先让项目 AGENT 帮你写并拆镜头吧。'}</p>
-              <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
-                <button className="phub-btn primary sm" onClick={() => setShotCreateOpen(true)} disabled={!scripts.length}>＋ 新增一个镜头</button>
-                <button className="phub-btn sm" onClick={() => { setAiOpen(true); sendAi('帮我查看当前项目剧集，选第一集按剧情节奏追加 6 个分镜镜头（每个 3-5 秒，写好电影感画面提示词）') }}>✦ 让 AGENT 帮我拆分镜</button>
-              </div>
-            </div>
-          ) : (
-            <>
-              <div className="phub-studio-body">
-                {/* 左侧片段卡片列表（内部滚动） */}
-                <div className="phub-shot-list">
-                  {filteredShots.map((s, i) => {
-                    const st = shotStatus(s, assetsMap)
-                    const d = shotDraft[s.id] || {}
-                    const isOn = curShot?.id === s.id
-                    return (
-                      <div key={s.id} className={'phub-shot-item' + (isOn ? ' on' : '')} onClick={() => { if (!isOn) { setPlaying(false); setPlayProgress(0) } setSelShotId(s.id) }}>
-                        <div className="phub-shot-head" style={{ marginBottom: 5 }}>
-                          <input type="checkbox" checked={!!checked[s.id]} onClick={e => e.stopPropagation()} onChange={e => setChecked(p => ({ ...p, [s.id]: e.target.checked }))} title="勾选用于批量生成" />
-                          <span className="phub-shot-title">{s.title || `镜头 ${i + 1}`}</span>
-                          <span className={'phub-pill ' + st.cls} style={{ fontSize: 10.5, padding: '2px 7px' }}>{st.label}</span>
-                        </div>
-                        <div style={{ display: 'flex', gap: 5, alignItems: 'center', marginBottom: 5 }}>
-                          {s.shot_size && <span className="phub-pill mut" style={{ fontSize: 10.5, padding: '1px 7px' }}>{s.shot_size}</span>}
-                          {shotEpFilter === 'all' && scriptsMap[s.script_id] && <span className="phub-pill mut" style={{ fontSize: 10.5, padding: '1px 7px' }}>{scriptsMap[s.script_id].title}</span>}
-                          <label style={{ fontSize: 11, color: 'rgba(160,168,195,.8)', marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                            ⏱ <input className="phub-input" style={{ width: 42, padding: '2px 5px', fontSize: 11.5 }} value={d.duration !== undefined ? d.duration : (s.duration || '')} onClick={e => e.stopPropagation()} onChange={e => setShotDraft(p => ({ ...p, [s.id]: { ...p[s.id], duration: e.target.value } }))} onBlur={() => saveShotDraft(s)} /> s
-                          </label>
-                        </div>
-                        <textarea className="phub-textarea" style={{ fontSize: 12, minHeight: 46, padding: '6px 8px', background: 'rgba(0,0,0,.2)' }} rows={2}
-                          placeholder="画面提示词…"
-                          value={d.prompt !== undefined ? d.prompt : (s.prompt || '')}
-                          onClick={e => e.stopPropagation()}
-                          onChange={e => setShotDraft(p => ({ ...p, [s.id]: { ...p[s.id], prompt: e.target.value } }))}
-                          onBlur={() => saveShotDraft(s)} />
-                        <div style={{ display: 'flex', gap: 6, marginTop: 6, alignItems: 'center' }} onClick={e => e.stopPropagation()}>
-                          <button className="phub-btn sm" style={{ padding: '3px 8px', fontSize: 11 }} disabled={!!genBusy[s.id] || st.key === 'generating' || !(String(d.prompt !== undefined ? d.prompt : (s.prompt || '')).trim())} title="需先填写或生成画面提示词（提示词为空不可生成）" onClick={() => genOneShot(s)}>{st.key === 'generating' ? '生成中…' : '生成画面'}</button>
-                          {s.dialogue && <span title={s.dialogue} style={{ fontSize: 11, color: 'rgba(160,168,195,.75)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }}>台词：{s.dialogue}</span>}
-                          <div className="phub-spacer" />
-                          <button className="phub-btn sm" style={{ padding: '3px 7px' }} onClick={() => moveShot(s, -1)} title="镜头前移">↑</button>
-                          <button className="phub-btn sm" style={{ padding: '3px 7px' }} onClick={() => moveShot(s, 1)} title="镜头后移">↓</button>
-                        </div>
-                      </div>
-                    )
-                  })}
-                </div>
-
-                {/* 右侧大预览播放器（弹性舞台撑满剩余空间） */}
-                <div className="phub-preview-panel">
-                  <div className="phub-preview-bar">
-                    <span className={'phub-pill ' + curInfo.cls}>{curInfo.label}</span>
-                    <span className="phub-preview-title">{curShot.title || '当前镜头'}</span>
-                    <div className="phub-spacer" />
-                    <button className="phub-btn sm" onClick={() => setStageFull(true)}>⛶ 放大预览</button>
-                    <button className="phub-btn primary sm" disabled={!!genBusy[curShot.id] || curInfo.key === 'generating' || !(String(shotDraft[curShot.id]?.prompt ?? curShot.prompt ?? '').trim())} title="需先填写或生成画面提示词（提示词为空不可生成）" onClick={() => genOneShot(curShot)}>
-                      {curInfo.key === 'generating' ? '生成中…' : (curInfo.key === 'done' ? '重新生成画面' : '生成画面')}
-                    </button>
-                  </div>
-                  <div className="phub-stage phub-stage-flex">
-                    {curInfo.url ? (
-                      curInfo.isVideo ? (
-                        <video ref={videoRef} src={curInfo.url} controls={!playing} autoPlay={playing} onEnded={advanceShot} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
-                      ) : (
-                        <img src={curInfo.url} className={playing ? 'phub-stage-ken' : ''} alt={curShot.title || ''} />
-                      )
-                    ) : curInfo.key === 'generating' ? (
-                      <div className="phub-stage-ctr" style={{ color: '#fff' }}>
-                        <div style={{ fontSize: 24, marginBottom: 8 }}>◌</div>
-                        <div>画面生成中，完成后自动显示…</div>
-                      </div>
-                    ) : (
-                      <div className="phub-stage-ctr">
-                        <div style={{ color: curInfo.key === 'failed' ? '#ff8d9d' : 'rgba(255,255,255,.6)', marginBottom: 12, fontSize: 12.5 }}>
-                          {curInfo.key === 'failed' ? '上次生成失败' : (!(String(shotDraft[curShot.id]?.prompt ?? curShot.prompt ?? '').trim()) ? '画面提示词为空，请先填写或生成提示词' : '当前镜头还没有画面，可直接出图')}
-                        </div>
-                        <button className="wbtn" disabled={!(String(shotDraft[curShot.id]?.prompt ?? curShot.prompt ?? '').trim())} title="画面提示词为空不可生成" onClick={() => genOneShot(curShot)}>生成画面</button>
-                      </div>
-                    )}
-                    {showCap && curShot.dialogue && <div className="phub-stage-cap">{curShot.dialogue}</div>}
-                    <div className="phub-stage-badge">{curShot.shot_size || '分镜镜头'} · {curDur}s</div>
-                  </div>
-                  <div className="phub-playbar">
-                    <button className="phub-btn sm" title="按每个镜头秒数自动顺序预排连播" onClick={() => { if (!playing && curInfo.isVideo && videoRef.current) { videoRef.current.play().catch(() => {}) } setPlaying(p => !p) }}>{playing ? '⏸ 暂停' : '▶ 播放'}</button>
-                    <button className="phub-btn sm" onClick={() => { setPlaying(false); setPlayProgress(0); advanceShot() }} title="下一镜头">⏭</button>
-                    <input type="range" min="0" max="1000" value={Math.round(playProgress * 1000)} onChange={e => {
-                      const v = Number(e.target.value) / 1000
-                      setPlayProgress(v)
-                      if (curInfo.isVideo && videoRef.current && videoRef.current.duration) videoRef.current.currentTime = v * videoRef.current.duration
-                    }} />
-                    <span>{fmtClock(playProgress * curDur)} / {fmtClock(curDur)}</span>
-                    <button className={'phub-btn sm' + (showCap ? ' primary' : '')} onClick={() => setShowCap(v => !v)}>字幕 {showCap ? '开' : '关'}</button>
-                  </div>
-                </div>
-              </div>
-
-              {/* 底部胶片片段条（固定在首屏内） */}
-              <div className="phub-filmstrip">
-                <div className="phub-film-tools">
-                  <span>已选 {checkedIdsCount(checked)} 项</span>
-                  {checkedIdsCount(checked) > 0 && <button className="phub-btn sm" style={{ padding: '2px 8px', fontSize: 11 }} onClick={() => setChecked({})}>取消勾选</button>}
-                  <div className="phub-spacer" />
-                  <button className="phub-btn sm" style={{ padding: '3px 9px', fontSize: 11.5 }} onClick={() => { if (filteredShots[0]) setSelShotId(filteredShots[0].id); setPlayProgress(0); setPlaying(true) }}>✦ 从头预排连播</button>
-                  <button className="phub-btn sm" style={{ padding: '3px 9px', fontSize: 11.5 }} onClick={() => switchTab('canvas')}>画布与发送 →</button>
-                </div>
-                <div className="phub-film-strip">
-                  {filteredShots.map((s, i) => {
-                    const st = shotStatus(s, assetsMap)
-                    return (
-                      <div key={s.id} className={'phub-film-card' + (curShot?.id === s.id ? ' on' : '')} onClick={() => { setPlaying(false); setPlayProgress(0); setSelShotId(s.id) }}>
-                        <div className="phub-film-thumb" style={st.url && !st.isVideo ? { backgroundImage: `url(${st.url})` } : {}}>{st.isVideo ? '▶' : (!st.url ? '▷' : '')}</div>
-                        <div className="phub-film-meta">
-                          <span style={{ fontWeight: 600 }}>片段 {String(i + 1).padStart(2, '0')} · {s.duration || 3}s</span>
-                          <span className={st.cls === 'ok' ? 'phub-fm-ok' : st.cls === 'bad' ? 'phub-fm-bad' : st.cls === 'warn' ? 'phub-fm-warn' : 'phub-fm-mut'} style={{ float: 'right' }}>{st.label.replace('上次生成', '')}</span>
-                        </div>
-                      </div>
-                    )
-                  })}
-                  <div className="phub-film-add" onClick={() => { setNewShotForm(f => ({ ...f, script_id: shotEpFilter !== 'all' ? shotEpFilter : (curShot?.script_id || '') })); setShotCreateOpen(true) }}>＋</div>
-                </div>
-              </div>
-            </>
-          )}
-        </div>
-      )}
-
-      {/* 4. 素材总库 */}
-      {tab === 'assets' && (
-        <div className="phub-card phub-fill-card">
-          <div className="phub-toolbar">
-            {[['all', '全部'], ['character', '角色'], ['scene', '场景'], ['prop', '道具'], ['other', '其他']].map(([k, l]) => (
-              <button key={k} className={'phub-btn sm' + (assetKind === k ? ' primary' : '')} onClick={() => setAssetKind(k)}>{l}</button>
-            ))}
-            <input className="phub-input" placeholder="搜索素材名称 / 提示词" value={assetSearch} onChange={e => setAssetSearch(e.target.value)} />
-            <div className="phub-spacer" />
-            <span className="phub-pill mut">共 {filteredAssets.length} 项</span>
-            <button className="phub-btn sm" onClick={() => location.hash = '#/assets'}>去全局素材库上传 →</button>
-          </div>
-          {filteredAssets.length ? (
-            <div className="phub-assets-grid">
-              {filteredAssets.map(a => {
-                const u = a.url && a.exists !== false ? a.url : ''
-                return (
-                  <div key={a.id} className="phub-asset-card">
-                    <div className="phub-asset-thumb" style={u && !/\.(mp4|webm|mp3|wav)(\?|$)/i.test(u) ? { backgroundImage: `url(${u})` } : {}}>
-                      {!u && '▧'}
-                    </div>
-                    <div className="phub-asset-body">
-                      <div className="phub-asset-name" title={a.name}>{a.name || '未命名素材'}</div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <span className="phub-pill mut" style={{ fontSize: 10.5 }}>{a.kind || a.category || '素材'}</span>
-                        <div style={{ display: 'flex', gap: 4 }}>
-                          <button className="phub-btn sm" style={{ padding: '2px 7px', fontSize: 11 }} onClick={() => renameAssetUI(a)}>改名</button>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          ) : (
-            <div className="phub-empty-fill">
-              <div style={{ fontSize: 34, marginBottom: 10 }}>▧</div>
-              <div style={{ fontSize: 14, fontWeight: 700, color: '#fff', marginBottom: 6 }}>{assets.length ? '没有符合筛选条件的素材' : '当前项目还没有素材'}</div>
-              <p className="phub-card-p" style={{ maxWidth: 420, textAlign: 'center' }}>去短剧工作室生成角色/场景/分镜画面，或去全局素材库上传图片视频，素材会自动汇总到这里。</p>
-              <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
-                <button className="phub-btn sm primary" onClick={() => switchTab('shots')}>去分镜镜头出图</button>
-                <button className="phub-btn sm" onClick={() => location.hash = '#/assets'}>去全局素材库上传</button>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-
-      {/* 5. 画布与发送 */}
+      {/* 3. 画布中心 */}
       {tab === 'canvas' && (
-        <div className="phub-tab-page">
-          <div className="phub-grid2">
-            <div className="phub-card">
-              <div className="phub-card-t">📤 发送到画布 <span className="phub-pill ok">项目系统专属</span></div>
-              <p className="phub-card-p">「发送到画布」已统一收归项目系统：会把项目目录、各集剧本、分段与分镜自动排成项目联动画布。画布上你自己手动添加的节点不会被删除。</p>
-              <div className="phub-list">
-                <div className="phub-row">
-                  <span>同步整个项目（项目目录画布 + 各集画布）</span>
-                  <button className="phub-btn sm primary" disabled={sendingCv} onClick={async () => { await doSendToCanvas('project', '', false); toast('已同步！') }}>仅同步</button>
-                </div>
-                <div className="phub-row">
-                  <span>同步后立即打开项目画布</span>
-                  <button className="phub-btn sm primary" disabled={sendingCv} onClick={async () => { await doSendToCanvas('project', '', true) }}>发送并打开</button>
-                </div>
-                <div className="phub-row" style={{ flexWrap: 'wrap' }}>
-                  <select className="phub-select" style={{ flex: 1, minWidth: 150 }} value={sendSid || scripts[0]?.id || ''} onChange={e => setSendSid(e.target.value)}>
-                    {scripts.map(s => <option key={s.id} value={s.id}>{s.title}</option>)}
-                  </select>
-                  <button className="phub-btn sm" disabled={sendingCv || !scripts.length} onClick={() => doSendToCanvas('episode', sendSid || scripts[0]?.id, true)}>同步并打开某一集画布</button>
-                </div>
-              </div>
-            </div>
-            <div className="phub-card">
-              <div className="phub-card-t">❖ 新建自由画布</div>
-              <p className="phub-card-p">自由画布不属于自动同步结构，适合随手排灵感、拼参考图、拉情绪板。里面同样可以用「画布专属 AI 对话」帮你生成和排布节点。</p>
-              <div style={{ display: 'flex', gap: 8 }}>
-                <input id="phub-newcv-input" className="phub-input" style={{ flex: 1 }} placeholder="输入自由画布名称，如：第二集分镜草稿" />
-                <button className="phub-btn primary" onClick={async () => {
-                  const inp = document.getElementById('phub-newcv-input')
-                  try {
-                    const cid = await createFreeCanvas(inp.value)
-                    toast('自由画布已创建，正在打开…')
-                    setTimeout(() => cvOpen(cid), 300)
-                  } catch (e) { toast('创建失败：' + (e?.message || e)) }
-                }}>创建并打开</button>
-              </div>
-            </div>
-          </div>
-          <div className="phub-card phub-grow-card" style={{ marginBottom: 0 }}>
-            <div className="phub-card-t">当前项目关联的画布（{canvases.length}） <button className="phub-btn sm" onClick={() => loadAll(true)}>刷新</button></div>
-            {canvases.length ? (
-              <div className="phub-list">
-                {canvases.map(c => {
-                  const isRoot = c.id === `cv_root_${pid}`
-                  const isEp = (c.id || '').startsWith('cv_ep_')
-                  return (
-                    <div key={c.id} className="phub-row">
-                      <div>
-                        <div style={{ fontWeight: 600 }}>{c.title || '未命名画布'}</div>
-                        <div style={{ fontSize: 11.5, color: 'rgba(232,234,242,.5)', marginTop: 3 }}>{c.nodes_count != null ? `${c.nodes_count} 个节点` : ''} · 更新于 {fmtTime(c.updated_at)}</div>
-                      </div>
-                      <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                        <span className="phub-pill mut">{isRoot ? '项目总画布' : isEp ? '单集画布' : (c.source_type === 'hub_free' ? '自由画布' : '项目画布')}</span>
-                        <button className="phub-btn sm" onClick={() => { cvEnsure(c.id, c.title, c.source_type || '', c.source_id || '', pid); cvOpen(c.id) }}>打开画布</button>
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-            ) : (
-              <div className="phub-empty-fill">
-                <div style={{ fontSize: 32, marginBottom: 8 }}>❖</div>
-                <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 6, color: '#fff' }}>还没有关联画布</div>
-                <p className="phub-card-p">点上方「发送并打开」把项目同步到画布，或「创建并打开」一张自由草稿画布；画布页里的已有画布不会被动删除。</p>
-                <button className="phub-btn primary sm" disabled={sendingCv} onClick={() => doSendToCanvas('project', '', true)}>一键发送并打开项目画布</button>
-              </div>
-            )}
-          </div>
-        </div>
+        <HubCanvasCenter pid={pid} project={project} scripts={scripts} segments={segmentsAll} canvases={canvases}
+          onReloadCanvases={() => loadAll(true)} onCreateFree={createFreeCanvas} onToast={toast} />
       )}
 
+      {/* 4. 项目联动：小说 / 项目库 / 故事档案与素材 / 历史交付入口 */}
+      {tab === 'links' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div className="phub-grid3">
+            <div className="phub-card phub-flex-col">
+              <div className="phub-card-t">📖 小说关联</div>
+              <div className="phub-kv-mini"><span>当前关联状态：{novelLink ? '已关联小说系统书籍' : '未关联小说'}</span></div>
+              {novelLink && (
+                <>
+                  <div className="phub-kv-mini"><span>书籍名称：<b>{novelLink.title || novelLink.name || '未命名'}</b></span></div>
+                  <div className="phub-kv-mini"><span>联动模式：{novelLink.mode || '默认'} · 删除保护已开启</span></div>
+                </>
+              )}
+              <div className="phub-card-p">小说与剧本的关联、导入、解除关联统一在小说系统进行，避免两边重复操作。</div>
+              <div style={{ display: 'flex', gap: 8, marginTop: 'auto' }}>
+                <button className="phub-btn primary sm" onClick={() => { location.hash = '#/novel' }}>打开小说系统 →</button>
+              </div>
+            </div>
 
-      {/* 6. 历史与交付 */}
-      {tab === 'history' && (
-        <div className="phub-grid2 phub-fill-h" style={{ marginBottom: 0 }}>
-          <div className="phub-card phub-flex-col">
-            <div className="phub-card-t">历史时间轴</div>
-            <p className="phub-card-p">包含剧本每次保存的历史版本和创作方案版本。恢复剧本时当前正文也会先自动备份。</p>
-            {historyRows.length ? (
-              <div className="phub-list" style={{ flex: 1, overflowY: 'auto' }}>
-                {historyRows.map(h => (
-                  <div key={h.id} className="phub-row">
-                    <div>
-                      <div style={{ fontWeight: 600 }}>{h.title || '未命名剧集'} <span className="phub-pill mut" style={{ marginLeft: 6 }}>正文 {(h.content || '').length} 字</span></div>
-                      <div style={{ fontSize: 11.5, color: 'rgba(232,234,242,.5)', marginTop: 3 }}>{fmtTime(h.created_at)} · {scriptsMap[h.script_id]?.title || '历史剧集'}</div>
+            <div className="phub-card phub-flex-col">
+              <div className="phub-card-t">📚 项目库绑定 <span className={'phub-pill ' + (kbInfo ? 'ok' : 'mut')}>{kbInfo ? '项目联动中' : '未绑定'}</span></div>
+              {kbInfo ? (
+                <>
+                  <div className="phub-kv-mini"><span>绑定项目库：<b>{kbInfo.name}</b></span></div>
+                  <div className="phub-kv-mini"><span>库内文档数：{kbInfo.docs || 0} 篇（含「剧本档案 / 故事档案.md」自动同步）</span></div>
+                  <div className="phub-kv-mini"><span>名称保护：关联期间不可重命名，防同步错乱</span></div>
+                </>
+              ) : <div className="phub-card-p">当前项目还没有绑定项目库。绑定后项目剧本、故事档案会自动同步到项目库，且绑定后项目库名称锁定不可改。</div>}
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 'auto' }}>
+                {kbInfo && <button className="phub-btn primary sm" disabled={kbSyncBusy} onClick={syncProjectKbUI}>{kbSyncBusy ? '同步中…' : '立即同步到项目库'}</button>}
+                <button className="phub-btn sm" onClick={() => { location.hash = kbInfo ? ('#/knowledge?kb=' + encodeURIComponent(kbInfo.id)) : '#/knowledge' }}>打开项目库 →</button>
+              </div>
+            </div>
+
+            <div className="phub-card phub-flex-col">
+              <div className="phub-card-t">🧩 故事档案与素材齐套（只读）</div>
+              {(() => {
+                const kinds = {}
+                assets.forEach(a => { const k = a.kind || a.category || '其他'; kinds[k] = (kinds[k] || 0) + 1 })
+                const kindEntries = Object.entries(kinds).slice(0, 8)
+                return (
+                  <>
+                    <div className="phub-kv-mini"><span>项目素材总数：<b>{assets.length}</b> 项</span></div>
+                    <div className="ov-chips" style={{ display: 'flex', gap: 5, flexWrap: 'wrap', margin: '4px 0' }}>
+                      {kindEntries.length ? kindEntries.map(([k, n]) => <span key={k} className="phub-pill mut">{k} {n}</span>) : <span style={{ fontSize: 12, color: 'var(--muted)' }}>还没有素材</span>}
                     </div>
-                    <button className="phub-btn sm" onClick={() => restoreHistory(h)}>恢复此版</button>
-                  </div>
-                ))}
+                    <div className="phub-kv-mini"><span>故事档案条目：人物 {Array.isArray(bibleInfo?.people) ? bibleInfo.people.length : 0} · 伏笔 {Array.isArray(bibleInfo?.threads) ? bibleInfo.threads.length : 0} · 地点 {Array.isArray(bibleInfo?.locations) ? bibleInfo.locations.length : 0}</span></div>
+                  </>
+                )
+              })()}
+              <div className="phub-card-p">素材生成、提示词调整与档案修改统一在短剧工作室进行，此处只做家底盘点。</div>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 'auto' }}>
+                <button className="phub-btn sm" onClick={() => { location.hash = '#/scripts?tab=assets' }}>去工作室素材 →</button>
+                <button className="phub-btn sm" onClick={() => { location.hash = '#/scripts?tab=bible' }}>去故事档案 →</button>
               </div>
-            ) : <div className="phub-empty-fill"><div style={{ fontSize: 28, marginBottom: 8 }}>↺</div><div style={{ fontWeight: 600, marginBottom: 4 }}>暂无剧本历史记录</div><p className="phub-card-p">在「剧集与剧本」或短剧工作室里保存剧集修改后，历史版本会自动出现在这里。</p><button className="phub-btn sm" onClick={() => switchTab('episodes')}>去剧集页编辑保存</button></div>}
-            {!!planVers.length && (
-              <div style={{ marginTop: 14 }}>
-                <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 8, color: '#fff' }}>方案版本记录</div>
-                {planVers.slice().reverse().slice(0, 8).map((v, i) => (
-                  <div key={i} className="phub-row" style={{ marginBottom: 6 }}><span>方案 v{v.version} · {v.note || '更新'}</span><span style={{ fontSize: 11.5, color: 'rgba(232,234,242,.5)' }}>{fmtTime(v.at)}</span></div>
-                ))}
-              </div>
-            )}
+            </div>
           </div>
-          <div className="phub-card phub-flex-col">
-            <div className="phub-card-t">交付中心与导出 <span className="phub-pill ok">真实联动</span></div>
-            <p className="phub-card-p">直接读取当前项目数据做交付前体检与剪辑工程导出。</p>
-            <div className="phub-dc-stats">
-              <div className="phub-dc-stat"><b>{scripts.length}</b><span>剧集数</span></div>
-              <div className="phub-dc-stat"><b>{doneShots}/{shots.length}</b><span>已出画面镜头</span></div>
-              <div className="phub-dc-stat"><b>{assets.length}</b><span>素材数</span></div>
-              <div className="phub-dc-stat"><b>{canvases.length}</b><span>关联画布</span></div>
-            </div>
-            <div className="phub-dc-feats">
-              <div className="phub-dc-feat"><span className="phub-pill">体检</span><div><b>交付体检与开工门禁</b><div className="phub-dc-sub">G1–G7 门禁逐项检查，标出未完成的素材、镜头与配音缺口</div></div></div>
-              <div className="phub-dc-feat"><span className="phub-pill">时间线</span><div><b>时间线预览</b><div className="phub-dc-sub">按分段与镜头顺序查看成片时长与画面衔接</div></div></div>
-              <div className="phub-dc-feat"><span className="phub-pill">导出</span><div><b>剪辑工程导出</b><div className="phub-dc-sub">支持 EDL / FCPXML / 剪辑草稿，交给专业剪辑软件继续精剪</div></div></div>
-            </div>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 'auto', paddingTop: 14 }}>
-              <button className="phub-btn primary" onClick={() => setDcOpen(true)}>打开交付中心</button>
-              <button className="phub-btn" onClick={() => switchTab('shots')}>去分镜镜头批量出图</button>
+
+          <div className="phub-card">
+            <div className="phub-card-t">🗂 历史版本与成片交付入口</div>
+            <div className="phub-card-p">为避免数据不一致，剧本修改历史恢复、方案版本与成片打包导出统一收归「短剧工作室」执行。项目系统不再重复摆放恢复与导出面板。</div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+              <button className="phub-btn sm" onClick={() => goStudioWithHandoff('', '', 'script')}>去短剧工作室管理剧本与历史 →</button>
+              <button className="phub-btn primary sm" onClick={() => { location.hash = '#/scripts?tab=deliver' }}>去短剧工作室 · 交付 →</button>
             </div>
           </div>
         </div>
@@ -1458,7 +1373,7 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
         <aside className="phub-ai-dock">
           <div className="phub-ai-hd">
             <div className="phub-ai-hd-top">
-              <div className="phub-ai-title"><span className="phub-ai-ava">✦</span> 项目专属 AGENT</div>
+              <div className="phub-ai-title"><span className="phub-ai-ava">✦</span> 制片统筹助理</div>
               <div style={{ display: 'flex', gap: 4 }}>
                 <button className="phub-ai-x" title="清空当前对话记录（不改已保存的数据）" onClick={() => { if (!aiBusy) { setAiSteps([]); aiHistoryRef.current = []; pendingRef.current = null } }} style={{ fontSize: 13 }}>清屏</button>
                 <button className="phub-ai-x" title="收起" onClick={() => setAiOpen(false)}>×</button>
@@ -1483,6 +1398,20 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
             )}
             {aiSteps.map(it => {
               if (it.kind === 'msg') return <div key={it._id} className={'phub-ai-msg ' + (it.role === 'user' ? 'user' : it.role === 'sys' ? 'sys' : 'ai')}>{it.text}</div>
+              if (it.kind === 'handoff') return (
+                <div key={it._id} className="phub-ai-confirm" style={{ borderColor: 'rgba(124,92,255,.45)', background: 'rgba(124,92,255,.08)' }}>
+                  <div className="phub-ai-confirm-t">🩺 转交剧本医生处理</div>
+                  <div style={{ fontSize: 12, color: 'var(--muted)', lineHeight: 1.55, margin: '4px 0 10px', whiteSpace: 'pre-wrap' }}>
+                    {it.scriptTitle ? `目标：${it.scriptTitle} ｜ ` : '范围：整体（由医生判断） ｜ '}{it.text}
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                    <button type="button" className="phub-btn sm primary" onClick={() => {
+                      const menu = ['script', 'bible', 'plan', 'director'].includes(it.menu) ? it.menu : 'script'
+                      goStudioWithHandoff(it.scriptId || '', it.text || '', menu)
+                    }}>一键转交剧本医生（带话过去）→</button>
+                  </div>
+                </div>
+              )
               if (it.kind === 'trace') {
                 const okCnt = it.items.filter(x => x.status === 'ok').length
                 const open = it.running || aiTraceOpen[it._id] !== false
@@ -1521,12 +1450,12 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
               )
               return null
             })}
-            {aiBusy && <div className="phub-ai-msg ai" style={{ fontSize: 12, color: 'rgba(232,234,242,.65)' }}>项目 Agent 正在思考与执行…</div>}
+            {aiBusy && <div className="phub-ai-msg ai" style={{ fontSize: 12, color: 'rgba(232,234,242,.65)' }}>制片统筹助理正在思考与执行…</div>}
           </div>
 
           <div className="phub-ai-ft">
             <div className="phub-ai-box">
-              <textarea className="phub-ai-ta" placeholder="例如：帮我写一集雨夜重逢的剧本并拆 5 个镜头…" value={aiInput}
+              <textarea className="phub-ai-ta" placeholder="例如：帮我规划第 2 季大纲 / 同步项目到画布 / 我想改第 3 集结尾（生成转交卡）…" value={aiInput}
                 onChange={e => setAiInput(e.target.value)}
                 onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendAi() } }} />
               <div className="phub-ai-ft-bar">

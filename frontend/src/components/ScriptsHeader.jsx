@@ -64,7 +64,7 @@ export default function ScriptsHeader(P) {
         ) : (
           <a className="scr-kb-chip none" href="#/knowledge" title="当前项目还没有关联项目库，点击打开项目库">📚 未关联项目库</a>
         )}
-        <button className="sbx-btn" title="打开当前项目的项目系统" onClick={() => { location.hash = '#/project?mod=' + (tab === 'director' || tab === 'deliver' ? 'storyboard' : tab === 'assets' ? 'assets' : tab === 'links' ? 'segments' : 'script') }}>项目系统 →</button>
+        <button className="sbx-btn" title="打开当前项目的项目系统" onClick={() => { location.hash = '#/project?mod=' + (tab === 'script' || tab === 'links' ? 'blueprint' : (tab === 'assets' || tab === 'bible' || tab === 'deliver' ? 'links' : 'overview')) }}>项目系统 →</button>
       </div>
       <button className={'sbx-btn scr-fs-btn' + (fs ? ' on' : '')} onClick={onToggleFs} title={fs ? '关闭全屏（Esc）' : '开启全屏'} aria-label={fs ? '关闭全屏' : '开启全屏'}>
         <span className="scr-fs-tx">{fs ? '关闭全屏' : '开启全屏'}</span>

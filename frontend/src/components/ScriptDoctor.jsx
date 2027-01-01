@@ -188,6 +188,27 @@ export default function ScriptDoctor({ pid, script, scriptTitle, scriptContent, 
   const [draftBusy, setDraftBusy] = useState(-1)
   const [openOldAct, setOpenOldAct] = useState({})
   const [note, setNote] = useState('')
+  /* 接收项目系统「制片统筹助理」一键转交（只预填输入框，由用户确认后再点发送，绝不自动发送） */
+  useEffect(() => {
+    const consumeHandoff = () => {
+      try {
+        const raw = sessionStorage.getItem('miseva_doctor_handoff')
+        if (!raw) return
+        const d = JSON.parse(raw)
+        sessionStorage.removeItem('miseva_doctor_handoff')
+        if (!d || (!d.text && !d.scriptId)) return
+        if (d.scriptId && Array.isArray(list) && list.length && typeof open === 'function') {
+          const target = list.find(x => x && x.id === d.scriptId)
+          if (target && (!script || script.id !== target.id)) { try { open(target) } catch (e) {} }
+        }
+        if (d.text) { setInput(String(d.text)); setNote('已接收来自项目系统的转交需求，确认无误后点发送') }
+      } catch (e) {}
+    }
+    const t = setTimeout(consumeHandoff, 350)
+    window.addEventListener('miseva-doctor-handoff', consumeHandoff)
+    return () => { clearTimeout(t); window.removeEventListener('miseva-doctor-handoff', consumeHandoff) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const [jump, setJump] = useState(null)
   const [webSearch, setWebSearch] = useState(() => { try { return localStorage.getItem('aistudio_doctor_web') === '1' } catch (e) { return false } })
   const cidRef = useRef('')

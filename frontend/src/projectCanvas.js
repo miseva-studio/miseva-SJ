@@ -317,32 +317,58 @@ function pruneOrphanCanvases(pid, liveEp, liveSeg) {
   })
 }
 
-/* 发送 / 同步整个项目到画布（四层），返回项目画布 id */
+/* 发送 / 同步项目到画布（四层结构），支持发送范围与同步模式：
+ * opts.scope: 'project'(默认全部四层) | 'root'(仅项目总画布与内容目录) | 'episode'(指定 scriptIds / 单集)
+ * opts.syncMode: 'merge'(默认增量合并：更新内容、保留手动节点与位置、清理失效自动节点) | 'fill'(只补缺不覆盖：只首次填充空画布，已有画布内容不动)
+ * 注意：孤儿画布清理永远按「全量真实存在的集与分段」计算，局部同步绝不会误删未选集的画布。
+ */
 export async function sendProjectToCanvas(pid, opts = {}) {
   if (!pid) return ''
   const b = await loadBundle(pid)
   const name = opts.projectName || b.project.name || '未命名项目'
+  const scope = opts.scope || 'project'
+  const syncMode = opts.syncMode === 'fill' ? 'fill' : 'merge'
+  const wantIds = Array.isArray(opts.scriptIds) && opts.scriptIds.length
+    ? new Set(opts.scriptIds.map(String))
+    : (opts.script_id ? new Set([String(opts.script_id)]) : null)
+
   const rootId = cvRootId(pid), treeId = cvTreeId(pid)
+  const applyLayer = (cid, built) => {
+    if (syncMode === 'fill' && cvNodes(cid).length > 0) return false
+    syncLayer(cid, built)
+    return true
+  }
+
   cvEnsure(rootId, name + ' · 画布', 'project', pid, pid)
   cvEnsure(treeId, name + ' · 项目内容', 'project_tree', pid, pid)
-  syncLayer(rootId, buildRoot(pid, b))
-  syncLayer(treeId, buildTree(pid, b))
+  applyLayer(rootId, buildRoot(pid, b))
+  applyLayer(treeId, buildTree(pid, b))
+
   const shotMap = mapShotsToSegments(b)
-  const liveEp = new Set(), liveSeg = new Set()
-  b.scripts.forEach((sc, i) => {
-    const eid = cvEpId(sc.id)
-    liveEp.add(eid)
-    cvEnsure(eid, `第${i + 1}集 · ${stripEp(sc.title)} · 画布`, 'script', sc.id, pid)
-    syncLayer(eid, buildEpisode(pid, sc, b, shotMap))
-    const segs = b.segments.filter(g => g.script_id === sc.id).sort((a, c) => (a.idx || 0) - (c.idx || 0))
-    segs.forEach((g, j) => {
-      const sid2 = cvSegId(g.id)
-      liveSeg.add(sid2)
-      cvEnsure(sid2, `第${g.idx || (j + 1)}段 · ${g.title || '未命名'} · 分段画布`, 'segment', g.id, pid)
-      syncLayer(sid2, buildSegment(pid, sc, g, j, shotMap.get(g.id) || [], b))
+  if (scope !== 'root') {
+    const targetScripts = b.scripts.filter((sc, i) => {
+      if (scope === 'project') return true
+      if (wantIds) return wantIds.has(String(sc.id)) || wantIds.has(String(i + 1))
+      return true
     })
-  })
-  pruneOrphanCanvases(pid, liveEp, liveSeg)
+    targetScripts.forEach((sc) => {
+      const i = b.scripts.indexOf(sc)
+      const eid = cvEpId(sc.id)
+      cvEnsure(eid, `第${i + 1}集 · ${stripEp(sc.title)} · 画布`, 'script', sc.id, pid)
+      applyLayer(eid, buildEpisode(pid, sc, b, shotMap))
+      const segs = b.segments.filter(g => g.script_id === sc.id).sort((a, c) => (a.idx || 0) - (c.idx || 0))
+      segs.forEach((g, j) => {
+        const sid2 = cvSegId(g.id)
+        cvEnsure(sid2, `第${g.idx || (j + 1)}段 · ${g.title || '未命名'} · 分段画布`, 'segment', g.id, pid)
+        applyLayer(sid2, buildSegment(pid, sc, g, j, shotMap.get(g.id) || [], b))
+      })
+    })
+  }
+
+  // 全量存活集合：仅清理源数据中真正已不存在的集/段画布
+  const allLiveEp = new Set(b.scripts.map(sc => cvEpId(sc.id)))
+  const allLiveSeg = new Set(b.segments.map(g => cvSegId(g.id)))
+  pruneOrphanCanvases(pid, allLiveEp, allLiveSeg)
   return rootId
 }
 

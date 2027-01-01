@@ -137,6 +137,67 @@ def get_script(sid: str):
     return r
 
 
+
+@router.get("/api/projects/{pid}/blueprint")
+def get_project_blueprint(pid: str):
+    """读取项目的季集大纲蓝图（制片总控台专用规划数据，独立于正式剧本正文）。"""
+    v = db.get_setting("hub_blueprint_" + str(pid), {})
+    return v if isinstance(v, dict) else {}
+
+
+@router.post("/api/projects/{pid}/blueprint")
+async def save_project_blueprint(pid: str, req: Request):
+    """保存项目的季集大纲蓝图 JSON。"""
+    b = await req.json()
+    if not isinstance(b, dict):
+        raise HTTPException(400, "蓝图格式必须为对象")
+    clean = {
+        "seasons": b.get("seasons") if isinstance(b.get("seasons"), dict) else {},
+        "items": b.get("items") if isinstance(b.get("items"), list) else [],
+        "inited": True,
+        "updated_at": int(db.now()),
+    }
+    clean["items"] = clean["items"][:1000]
+    db.set_setting("hub_blueprint_" + str(pid), clean)
+    return clean
+
+
+@router.post("/api/projects/{pid}/scripts/reorder")
+async def reorder_scripts(pid: str, req: Request):
+    """按指定 script_ids 顺序重排正式剧本：重排 created_at 保证列表顺序，并按新序号重拼「第N集」前缀。"""
+    import re as _re
+    b = await req.json()
+    raw_ids = b.get("script_ids") if isinstance(b.get("script_ids"), list) else []
+    want = []
+    for x in raw_ids:
+        sid = str(x or "").strip()
+        if sid and sid not in want:
+            want.append(sid)
+    rows = db.query("SELECT id,title,content,created_at FROM scripts WHERE project_id=? ORDER BY created_at, rowid", (pid,)) or []
+    by_id = {r["id"]: r for r in rows}
+    ordered_ids = [sid for sid in want if sid in by_id]
+    for r in rows:
+        if r["id"] not in ordered_ids:
+            ordered_ids.append(r["id"])
+    if not ordered_ids:
+        return []
+    base = min(int(r.get("created_at") or 0) for r in rows)
+    t_now = int(db.now())
+    re_ep = _re.compile(r"^第\s*[0-9一二三四五六七八九十百千]+\s*[集话章]\s*[·\-—_.:：、\s]*")
+    for idx, sid in enumerate(ordered_ids):
+        r = by_id[sid]
+        sub = re_ep.sub("", r.get("title") or "").strip()
+        new_title = f"第{idx + 1}集" + ((" " + sub) if sub else "")
+        new_created = (base if base > 0 else t_now - len(ordered_ids) * 10) + idx * 2
+        db.execute("UPDATE scripts SET title=?, created_at=?, updated_at=? WHERE id=? AND project_id=?",
+                   (new_title, new_created, t_now, sid, pid))
+        try:
+            kb_sync.sync_script(sid)
+        except Exception:
+            pass
+    return db.query("SELECT * FROM scripts WHERE project_id=? ORDER BY created_at, rowid", (pid,)) or []
+
+
 @router.post("/api/projects/{pid}/scripts")
 async def create_script(pid: str, req: Request):
     b = await req.json()

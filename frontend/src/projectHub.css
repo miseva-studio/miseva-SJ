@@ -334,3 +334,49 @@ body.light .phub-dc-stat b { color: #171b2e; }
 body.light .phub-dc-stat span { color: #687089; }
 body.light .phub-dc-feat b { color: #1d2233; }
 body.light .phub-dc-sub { color: #687089; }
+
+
+/* === 制片总控台改版新增样式 === */
+.phub-kv-mini { font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+.phub-kv-mini b { color: var(--text); font-weight: 600; }
+.phub-todo-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 8px 11px; border-radius: 9px; border: 1px solid rgba(255,255,255,.08); background: rgba(255,255,255,.02); }
+
+.phub-bp-wrap, .phub-cv-wrap { display: flex; flex-direction: column; gap: 12px; }
+.phub-bp-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.phub-bp-seasons { display: flex; gap: 6px; flex-wrap: wrap; }
+.phub-bp-tipbar { font-size: 12px; color: var(--muted); padding: 8px 12px; border-radius: 9px; background: rgba(124,92,255,.07); border: 1px solid rgba(124,92,255,.22); line-height: 1.55; }
+.phub-bp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.phub-bp-card { display: flex; flex-direction: column; gap: 8px; padding: 12px 13px; border-radius: 11px; border: 1px solid rgba(255,255,255,.1); background: var(--panel-bg, rgba(255,255,255,.03)); color: var(--text); }
+.phub-bp-card-hd { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.phub-bp-card-ft { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding-top: 6px; border-top: 1px dashed rgba(255,255,255,.09); }
+.phub-bp-empty { grid-column: 1 / -1; align-items: center; text-align: center; padding: 28px 16px; }
+.phub-pill.ok { color: #3ee0a0; border-color: rgba(62,224,160,.4); background: rgba(62,224,160,.1); }
+.phub-pill.warn { color: #f4c97a; border-color: rgba(244,201,122,.35); background: rgba(244,201,122,.1); }
+
+.phub-cv-top-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 12px; }
+@media (max-width: 1100px) { .phub-cv-top-grid { grid-template-columns: 1fr; } }
+.phub-cv-sec-lb { font-size: 12.5px; font-weight: 600; color: var(--text); }
+.phub-cv-pickbox { margin-top: 8px; padding: 10px; border-radius: 9px; border: 1px solid rgba(255,255,255,.09); background: rgba(0,0,0,.18); max-height: 170px; overflow: auto; }
+.phub-cv-mode-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; margin-top: 6px; }
+.phub-cv-mode { display: flex; flex-direction: column; gap: 4px; padding: 9px 11px; border-radius: 9px; border: 1px solid rgba(255,255,255,.1); background: rgba(255,255,255,.02); cursor: pointer; }
+.phub-cv-mode b { font-size: 12.5px; font-weight: 600; }
+.phub-cv-mode span { font-size: 11.5px; color: var(--muted); line-height: 1.5; }
+.phub-cv-mode.on { border-color: rgba(124,92,255,.65); background: rgba(124,92,255,.1); }
+.phub-cv-send-ft { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: auto; padding-top: 8px; border-top: 1px dashed rgba(255,255,255,.09); }
+.phub-cv-tree-top { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.phub-cv-tree-node { padding: 10px 11px; border-radius: 10px; border: 1px solid rgba(255,255,255,.11); background: rgba(255,255,255,.03); cursor: pointer; display: flex; flex-direction: column; gap: 3px; }
+.phub-cv-tree-node:hover { border-color: rgba(124,92,255,.55); }
+.phub-cv-tree-node.root { border-color: rgba(124,92,255,.35); }
+.phub-cv-tree-l1 { font-size: 11.5px; color: var(--muted); }
+.phub-cv-tree-l2 { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.phub-cv-tree-meta { font-size: 11.5px; color: #9fc1ff; }
+.phub-cv-ep-family-list { display: flex; flex-direction: column; gap: 6px; max-height: 250px; overflow: auto; margin-top: 2px; }
+.phub-cv-ep-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,.07); background: rgba(255,255,255,.015); }
+.phub-cv-free-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.phub-cv-free-card { display: flex; flex-direction: column; gap: 5px; padding: 11px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,.1); background: rgba(255,255,255,.025); cursor: pointer; }
+.phub-cv-free-card:hover { border-color: rgba(124,92,255,.5); }
+.phub-cv-free-card b { font-size: 12.5px; }
+.phub-cv-free-card span { font-size: 11.5px; color: var(--muted); }
+
+/* 制片总控台菜单防换行 */
+.phub-nav-item { white-space: nowrap; }
