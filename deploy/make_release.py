@@ -54,7 +54,7 @@ def _iter_files(root, rel, patterns):
     for cur, dirs, files in os.walk(full):
         dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)
         for fn in sorted(files):
-            if fn in SKIP_FILES or fn.endswith((".pyc", ".pyo")):
+            if fn in SKIP_FILES or fn.endswith((".pyc", ".pyo", ".orig")) or ".bak" in fn:
                 continue
             p = os.path.join(cur, fn)
             yield os.path.relpath(p, root).replace("\\", "/")

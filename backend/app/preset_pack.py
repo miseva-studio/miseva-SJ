@@ -183,6 +183,7 @@ def _addm(cat, name, desc, prompt, models, tags=None, negative=None, per_sec=Non
     _add(cat, name, desc, prompt, tags, per_sec=per_sec, negative=negative)
     _ITEMS[-1]["models"] = list(models or [])
 
+_addm("模型专用", "LTX2.5 英文段落与同步音效", "LTX 2.5：英文自然语言长段落、明确运镜、时序动作与原生同步音效", "Write one cohesive English prose paragraph (no comma-separated tag soup, no timestamp lists, no markdown) for a single 3-12s shot: start with shot size and explicit camera movement (e.g. A slow dolly-in / tracking shot...), describe subject appearance, continuous evolving action and micro-expressions over time, environment detail and lighting mood; naturally weave in ambient sound or sound effects at the end (and short spoken dialogue in English double quotes if there is speech); keep motion physically smooth and achievable within the shot duration.", ["ltx25"], ["LTX", "音效", "运镜"], negative="blurry, lowres, low quality, deformed, disfigured, extra limbs, bad anatomy, watermark, text overlay, logo, jpeg artifacts, static")
 _addm("模型专用", "HappyWan 时间轴多镜写法", "阿里 HappyWan：中文时间轴多镜头（约 45s）", "按时间轴分段写多镜头（如 0-3 秒 / 3-7 秒 / 7-12 秒…），每段写清：景别与运镜、主体及连续动作、环境与光线、声音或对白；镜头之间动作与空间连续，总时长不超过 45 秒。", ["happywan"], ["多镜", "长视频", "分镜"])
 _addm("模型专用", "影视级中文画面描述", "通用中文模型：具体画面与镜头", "用中文具体描写画面：主体外貌服饰、动作细节、景别角度、运镜、光线方向与色温、环境材质与氛围；每个镜头只写一个主要动作，避免“震撼”“大片感”等抽象词。", ["happywan", "wan", "seedance", "kling", "hailuo", "vidu", "jimeng"])
 _addm("模型专用", "万相中文电影描述", "通义万相：电影化中文描述", "用通义万相偏好的电影化中文描述：主体与动作在前，随后是镜头景别/运动、环境、光线与质感；语句通顺连贯，避免英文标签与平台参数。", ["wan"])
@@ -208,6 +209,11 @@ _addm("模型专用", "GPT 图像详细场景", "GPT-Image：英文自然语言�
 # ---------------- 模型档案（选模型 → 写法/格式/推荐预设/负面词） ----------------
 _BY_NAME = {p["name"]: p["id"] for p in _ITEMS}
 MODEL_PROFILES = [
+    {"id": "ltx25", "name": "LTX 2.5（本机 LTX2.5 工作流）", "short": "LTX2.5", "kind": "video", "lang": "en",
+     "desc": "LTX-2.5 22B：英文连贯段落、动作时序+明确运镜+原生同步音效（原生生成声音/配乐/对白）",
+     "format": "Write in clear, vivid, cinematic English natural-language prose (one continuous paragraph, NOT comma-separated tags, NOT timestamp lists, no Chinese headers, no markdown). Describe for a single 3-12 second shot (default ~5s at 24fps): 1) Shot size and camera movement first (e.g. A medium close-up with a slow dolly-in / A wide tracking shot following...); 2) Subject appearance and continuous, physically plausible action progression with micro-expressions and body motion over time; 3) Environment details, lighting, color palette and atmosphere. For image-to-video (when a first-frame reference image is given), keep the subject/scene consistent with the frame and focus on motion and camera change rather than re-listing static looks; for first-last-frame video, describe the smooth transition from start frame to end frame. Because LTX-2.5 generates synchronized audio natively, integrate ambient sounds / sound effects (e.g. accompanied by the crisp sound of rain and distant thunder) and, when dialogue is needed, write short spoken lines in English double quotes with tone cues. Output ONLY the prompt text itself, no explanations or surrounding quotes.",
+     "negative": "blurry, lowres, low quality, deformed, disfigured, extra limbs, bad anatomy, watermark, text overlay, logo, jpeg artifacts, static",
+     "rec_names": ["LTX2.5 英文段落与同步音效", "Veo 英文电影段落", "镜头语言强化"]},
     {"id": "h3", "name": "MiniMax H3（默认）", "short": "H3", "kind": "video", "lang": "en",
      "desc": "本机 H3 工作流：英文为主、时间码分镜、参考标签",
      "format": "输出英文镜头提示词，按镜头时间顺序写：时间点/时长、景别、运镜、人物动作与表情、场景、光线氛围、台词（保留中文并用引号）、参考素材 <Picture N>/<Audio N>/<Video N>（只引用给定素材）；不要解释、不要 Markdown、不要中文标题。",

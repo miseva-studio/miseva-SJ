@@ -601,20 +601,19 @@ def cascade_delete_project(pid):
         db.execute("DELETE FROM canvases WHERE project_id=?", (pid,))
     except Exception:
         pass
-    # 小说短剧模式承载项目解绑：保留小说原著与章节，解除已删项目引用，防止下次切模式复活已删剧本
+    # 小说解绑：删除项目只删项目与剧本，小说原著正文完整保留并解除关联；共用库删除后重建小说独立库
+    affected_nids = []
     try:
-        for nb in (db.query("SELECT id, kb_id FROM novel_books WHERE drama_pid=?", (pid,)) or []):
+        for nb in (db.query("SELECT id, kb_id FROM novel_books WHERE drama_pid=? OR link_spid=?", (pid, pid)) or []):
             nbid = nb["id"]
+            affected_nids.append(nbid)
             try:
                 for sid in script_ids:
                     db.execute("UPDATE novel_scripts SET script_id='', updated_at=? WHERE book_id=? AND script_id=?", (_now(), nbid, sid))
             except Exception:
                 pass
-            new_kb_id = nb.get("kb_id") or ""
-            if new_kb_id and new_kb_id in kbs:
-                new_kb_id = ""
-            db.execute("UPDATE novel_books SET drama_pid='', mode='novel', kb_id=?, updated_at=? WHERE id=?",
-                       (new_kb_id, _now(), nbid))
+            db.execute("UPDATE novel_books SET link_spid='', link_sids='[]', drama_pid='', mode='novel', kb_id='', updated_at=? WHERE id=?",
+                       (_now(), nbid))
     except Exception:
         pass
     # 素材行 + 磁盘文件（仍被其他素材或分镜成片引用时保留文件）
@@ -663,6 +662,14 @@ def cascade_delete_project(pid):
         db.execute("DELETE FROM projects WHERE id=?", (pid,))
     except Exception:
         pass
+    # 为刚才解绑的小说重建独立专属库并归档保留的正文 MD（不影响已删除的项目与剧本）
+    for _nbid in affected_nids:
+        try:
+            if db.one("SELECT id FROM novel_books WHERE id=?", (_nbid,)):
+                from .routers.novel_system import sync_novel_mds as _syn_mds
+                _syn_mds(_nbid)
+        except Exception as _e:
+            print("novel re-archive after project delete skipped:", _nbid, _e)
     _purge_orphan_messages()
     return kbs
 

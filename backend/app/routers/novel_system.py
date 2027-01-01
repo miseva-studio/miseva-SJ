@@ -425,22 +425,19 @@ def _apply_missing_settings(bid):
 
 
 def _remove_book_docs_from_kb(kb_id, title):
-    """只清理共用项目库中属于该小说的归档文档（带《书名》前缀或 source=novel_sys 的小说/设定文件），不动源项目其它文件。"""
+    """只清理项目库中属于该书名的小说归档文档，不动库本身与其它任何文档。"""
     if not kb_id:
         return
-    safe_t = (title or "").strip()[:40]
-    for d in (db.query("SELECT * FROM kb_docs WHERE kb_id=?", (kb_id,)) or []):
+    safe_t = (title or "").strip()[:60]
+    prefix = f"《{safe_t}》" if safe_t else ""
+    if not prefix:
+        return
+    for d in (db.query("SELECT id, name, source FROM kb_docs WHERE kb_id=?", (kb_id,)) or []):
         nm = d.get("name") or ""
         src = d.get("source") or ""
-        if (safe_t and f"《{safe_t}》" in nm) or (src == "novel_sys"):
+        if nm.startswith(prefix) or (src == "novel_sys" and f"《{safe_t}" in nm):
             db.execute("DELETE FROM kb_doc_versions WHERE doc_id=?", (d["id"],))
             db.execute("DELETE FROM kb_docs WHERE id=?", (d["id"],))
-    # 「小说」文件夹若已空则移除文件夹
-    f_novel = _ensure_folder(kb_id, "小说")
-    left_f = (db.one("SELECT COUNT(*) AS c FROM kb_docs WHERE folder_id=?", (f_novel,)) or {}).get("c") or 0
-    sub_f = (db.one("SELECT COUNT(*) AS c FROM kb_folders WHERE parent_id=?", (f_novel,)) or {}).get("c") or 0
-    if not left_f and not sub_f:
-        db.execute("DELETE FROM kb_folders WHERE id=?", (f_novel,))
 
 
 def _unlink_external_script(bid):
@@ -1251,105 +1248,86 @@ def delete_preview(bid: str):
 
 
 def _purge_book_hard(bid: str):
-    """永久彻底删除小说的一切数据；若关联了外部剧本项目，绝不连带删除源项目与源项目库，只删小说自身。"""
-    b = _get_book(bid)
-    if _external_link_spid(b):
-        return _purge_book_novel_only(bid)
-    kb_id = b.get("kb_id") or ""
-    dpid = b.get("drama_pid") or ""
-    # 清理源项目对共用项目库的指针（绝不删除源剧本项目本身）
-    if kb_id:
-        try:
-            db.execute("UPDATE projects SET shared_kb_id='' WHERE shared_kb_id=? AND id<>?", (kb_id, dpid or "__none__"))
-        except Exception:
-            pass
-    # 1) 承载短剧项目级联删除（含剧本、分镜、生成素材行与磁盘文件、画布、任务、关联库文档）
-    if dpid and db.one("SELECT id FROM projects WHERE id=?", (dpid,)):
-        try:
-            kb_sync.cascade_delete_project(dpid)
-        except Exception as e:
-            print("novel purge cascade project error:", e)
-    # 2) 若小说专属项目库仍存在，解除与其他项目绑定后彻底删除库本身与全部文档/文件夹
-    if kb_id and db.one("SELECT id FROM kb_bases WHERE id=?", (kb_id,)):
-        try:
-            db.execute("UPDATE kb_bases SET project_id='' WHERE id=?", (kb_id,))
-        except Exception:
-            pass
-        try:
-            kb_sync.cascade_delete_kb(kb_id)
-        except Exception:
-            pass
-        for d in (db.query("SELECT id FROM kb_docs WHERE kb_id=?", (kb_id,)) or []):
-            try:
-                db.execute("DELETE FROM kb_doc_versions WHERE doc_id=?", (d["id"],))
-            except Exception:
-                pass
-        for sql_q, args in (
-            ("DELETE FROM kb_doc_versions WHERE kb_id=?", (kb_id,)),
-            ("DELETE FROM kb_docs WHERE kb_id=?", (kb_id,)),
-            ("DELETE FROM kb_folders WHERE kb_id=?", (kb_id,)),
-            ("DELETE FROM kb_bases WHERE id=?", (kb_id,)),
-            ("DELETE FROM conversations WHERE kb_id=?", (kb_id,)),
-        ):
-            try:
-                db.execute(sql_q, args)
-            except Exception:
-                pass
-    # 3) 兜底删除该小说已发布残留 scripts（按 novel_scripts.script_id 追踪）
-    for nsrow in (db.query("SELECT script_id FROM novel_scripts WHERE book_id=? AND COALESCE(script_id,'')<>''", (bid,)) or []):
-        sid = nsrow["script_id"]
-        try:
-            from .scripts import _purge_script_rows
-            if db.one("SELECT id FROM scripts WHERE id=?", (sid,)):
-                _purge_script_rows(sid)
-        except Exception:
-            pass
-    # 4) 清理小说内部全部表
-    for tbl in ("novel_chapters", "novel_scripts", "novel_shot_bak", "novel_versions", "novel_messages"):
-        db.execute(f"DELETE FROM {tbl} WHERE book_id=?", (bid,))
-    db.execute("DELETE FROM novel_books WHERE id=?", (bid,))
-    return {"ok": True, "purged": True}
+    """永久彻底删除小说自身的数据（删除小说一律只删小说，绝不连带删除任何剧本项目、项目剧本或源项目项目库）。"""
+    return _purge_book_only_separate(bid)
 
 
 def _purge_book_novel_only(bid: str):
-    """单方面删除小说：只删除小说正文与小说归档，保留外部剧本项目的项目、剧本、分镜、素材与项目库。"""
+    """只删除小说：保留所有剧本项目的项目、剧本、分镜、素材与项目库。"""
+    return _purge_book_only_separate(bid)
+
+
+def _purge_book_only_separate(bid: str):
+    """独立彻底删除小说本体：小说各子表 + novel_books + 该小说自己的归档 MD 文档/专属独立空库。"""
     b = _get_book(bid)
-    if _external_link_spid(b):
-        kb_id_sh = b.get("kb_id") or ""
-        if kb_id_sh:
-            _remove_book_docs_from_kb(kb_id_sh, b.get("title"))
-        for tbl in ("novel_chapters", "novel_scripts", "novel_shot_bak", "novel_versions", "novel_messages"):
-            db.execute(f"DELETE FROM {tbl} WHERE book_id=?", (bid,))
-        db.execute("DELETE FROM novel_books WHERE id=?", (bid,))
-        return {"ok": True, "purged": True, "scope": "single", "source_project_kept": True}
-    title = b.get("title") or "原小说"
-    kb_id = b.get("kb_id") or ""
-    # 删除项目库中「小说」文件夹及小说 MD、「设定与大纲」的设定 MD，保留「剧本」「分镜」文件夹及文档
+    kb_id = (b.get("kb_id") or "").strip()
+    title = (b.get("title") or "").strip()
+    other_users = (db.one("SELECT COUNT(*) AS c FROM novel_books WHERE kb_id=? AND id<>?", (kb_id, bid)) or {}).get("c") or 0
+    is_novel_own_kb = False
     if kb_id:
-        f_novel = _ensure_folder(kb_id, "小说")
-        f_set = _ensure_folder(kb_id, "设定与大纲")
-        for d in (db.query("SELECT id FROM kb_docs WHERE kb_id=? AND COALESCE(folder_id,'') IN (?,?)", (kb_id, f_novel, f_set)) or []):
+        kb_row = db.one("SELECT * FROM kb_bases WHERE id=?", (kb_id,)) or {}
+        non_novel_docs = 0
+        for d in (db.query("SELECT name, source FROM kb_docs WHERE kb_id=?", (kb_id,)) or []):
+            src = d.get("source") or ""
+            nm = d.get("name") or ""
+            if not src.startswith("novel_") and not (title and nm.startswith(f"《{title}》")):
+                non_novel_docs += 1
+        # 仅当库是小说系统专属库（非项目库 project_id 为空）且无其它小说共用、且无剧本/项目文档时，才连库壳一起删
+        if (kb_row.get("creator") == "novel_system" and not (kb_row.get("project_id") or "").strip()
+                and int(other_users or 0) == 0 and non_novel_docs == 0):
+            is_novel_own_kb = True
+
+    # 1) 清理本小说在项目库中的归档 MD 文档（只删《书名》开头的本小说文档）
+    if kb_id:
+        _remove_book_docs_from_kb(kb_id, title)
+        if not is_novel_own_kb:
+            for f in (db.query("SELECT id, name FROM kb_folders WHERE kb_id=?", (kb_id,)) or []):
+                if f.get("name") in ("小说", "设定与大纲"):
+                    left = (db.one("SELECT COUNT(*) AS c FROM kb_docs WHERE folder_id=?", (f["id"],)) or {}).get("c") or 0
+                    if not left:
+                        db.execute("DELETE FROM kb_folders WHERE id=?", (f["id"],))
+
+    # 2) 若专属独立库壳可回收，则连同库内剩余小说文档与库壳彻底删除（不碰任何 projects 行）
+    if is_novel_own_kb and db.one("SELECT id FROM kb_bases WHERE id=?", (kb_id,)):
+        db.execute("UPDATE projects SET shared_kb_id='' WHERE shared_kb_id=?", (kb_id,))
+        for d in (db.query("SELECT id FROM kb_docs WHERE kb_id=?", (kb_id,)) or []):
             db.execute("DELETE FROM kb_doc_versions WHERE doc_id=?", (d["id"],))
-            db.execute("DELETE FROM kb_docs WHERE id=?", (d["id"],))
-        db.execute("DELETE FROM kb_folders WHERE id=?", (f_novel,))
-        for r in (db.query("SELECT id FROM kb_folders WHERE id=?", (f_set,)) or []):
-            db.execute("DELETE FROM kb_folders WHERE id=?", (r["id"],))
-        db.execute("UPDATE kb_bases SET name=?, description=? WHERE id=?",
-                   (f"{title}（剧本分镜留存）", f"原小说《{title}》已单方面删除，仅保留已生成的剧本与分镜", kb_id))
+        db.execute("DELETE FROM kb_docs WHERE kb_id=?", (kb_id,))
+        db.execute("DELETE FROM kb_folders WHERE kb_id=?", (kb_id,))
+        db.execute("DELETE FROM conversations WHERE kb_id=?", (kb_id,))
+        db.execute("DELETE FROM kb_bases WHERE id=?", (kb_id,))
+
+    # 3) 清小说内部各表与小说主表；不删除 projects、不删除 scripts、不删除源项目项目库
     for tbl in ("novel_chapters", "novel_scripts", "novel_shot_bak", "novel_versions", "novel_messages"):
         db.execute(f"DELETE FROM {tbl} WHERE book_id=?", (bid,))
     db.execute("DELETE FROM novel_books WHERE id=?", (bid,))
-    return {"ok": True, "purged": True, "scope": "single"}
+    return {"ok": True, "purged": True, "scope": "novel_only", "project_kept": True}
+
+
+@router.get("/api/novel/linked-novels")
+def list_linked_novels(pid: str = ""):
+    """查询指定项目当前关联（或绑定）的未删除小说，供删除项目/剧本确认弹窗清晰提示边界。"""
+    pid = (pid or "").strip()
+    if not pid:
+        return {"novels": []}
+    rows = db.query(
+        "SELECT id, title FROM novel_books WHERE (link_spid=? OR drama_pid=?) AND COALESCE(trashed,0)=0 ORDER BY created_at",
+        (pid, pid),
+    ) or []
+    out = []
+    for r in rows:
+        cnt = (db.one("SELECT COUNT(*) AS c FROM novel_chapters WHERE book_id=?", (r["id"],)) or {}).get("c") or 0
+        out.append({"id": r["id"], "title": r.get("title") or "", "chapter_count": int(cnt)})
+    return {"novels": out}
 
 
 @router.delete("/api/novel/books/{bid}")
-async def delete_book_hard(bid: str, confirm_name: str = "", scope: str = "all"):
+async def delete_book_hard(bid: str, confirm_name: str = "", scope: str = "single"):
     b = _get_book(bid)
     if (confirm_name or "").strip() != (b.get("title") or "").strip():
         raise HTTPException(400, "请输入完整小说名称以确认永久删除")
-    if scope == "single":
-        return _purge_book_novel_only(bid)
-    return _purge_book_hard(bid)
+    # 无论调用方传什么 scope，小说删除始终只删小说，绝不连带删除剧本或项目
+    return _purge_book_only_separate(bid)
 
 
 @router.post("/api/novel/books/{bid}/restore")
@@ -1367,7 +1345,7 @@ async def purge_book(bid: str, confirm_name: str = ""):
     b = _get_book(bid)
     if (confirm_name or "").strip() != (b.get("title") or "").strip():
         raise HTTPException(400, "请输入完整小说名称以确认彻底删除")
-    return _purge_book_hard(bid)
+    return _purge_book_only_separate(bid)
 
 
 # ---------------- 接口：章节写作与管理 ----------------
@@ -1586,7 +1564,7 @@ async def import_existing_script_link(req: Request):
     body = await req.json()
     spid = (body.get("project_id") or "").strip()
     target_bid = (body.get("book_id") or "").strip()
-    fill_prose = bool(body.get("fill_prose", True))
+    fill_prose = bool(body.get("fill_prose", False))
     mode = "drama" if body.get("mode") == "drama" else "novel"
     proj = db.one("SELECT * FROM projects WHERE id=?", (spid,)) if spid else None
     if not proj:
