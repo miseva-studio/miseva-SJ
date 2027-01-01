@@ -551,18 +551,19 @@ export default function StudioAssets({ pid, cur, shots, assets, reload, setTab }
                           {menuId === a.id && <div className="sta-menu sta-aud-menu">{moreItems}</div>}
                         </div>
                       ) : GEN_KINDS.includes(c) ? (
-                        <button className="sta-fbtn gen" disabled={st === 'generating'} onClick={() => oneGen(a)}>
-                          {st === 'generating' ? '生成中…' : (ready ? '↻ 重新生成' : '✦ 生成')}
-                        </button>
-                      ) : <span className="sta-fbtn-static">其它素材</span>}
-
-                      {isChr ? (
-                        <button className="sta-fbtn voice" onClick={() => setVoiceFor(a)} title={voiceName ? `已选音色：${voiceName}，点击更换` : '为角色选择音色素材'}>{voiceName ? '♪ 换音色' : '♪ 选音色'}</button>
-                      ) : null}
-                      {!isAud ? <div className="sta-more-wrap">
-                        <button className="sta-fbtn more" onClick={() => setMenuId(menuId === a.id ? '' : a.id)}>··· 更多</button>
-                        {menuId === a.id && <div className="sta-menu">{moreItems}</div>}
-                      </div> : null}
+                        <div className="sta-aud-foot">
+                          <div className="sta-aud-foot-r1">
+                            <button className="sta-fbtn gen" disabled={st === 'generating'} onClick={() => oneGen(a)}>
+                              {st === 'generating' ? '生成中…' : (ready ? '↻ 重新生成' : '✦ 生成')}
+                            </button>
+                            <button className="sta-fbtn more" onClick={() => setMenuId(menuId === a.id ? '' : a.id)}>更多</button>
+                          </div>
+                          {isChr ? <button className="sta-fbtn sta-aud-up" onClick={() => setVoiceFor(a)} title={voiceName ? `已选音色：${voiceName}，点击更换` : '为角色选择音色素材'}>{voiceName ? '♪ 换音色' : '♪ 选音色'}</button> : null}
+                          {menuId === a.id && <div className="sta-menu sta-aud-menu">{moreItems}</div>}
+                        </div>
+                      ) : (
+                        <span className="sta-fbtn-static">其它素材</span>
+                      )}
                     </div>
                   </div>
                 )
