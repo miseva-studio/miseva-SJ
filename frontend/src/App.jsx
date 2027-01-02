@@ -13,7 +13,7 @@ import UpdateModal from './UpdateModal.jsx'
 import TaskDrawer from './TaskDrawer.jsx'
 import NewProjectWizard from './components/NewProjectWizard.jsx'
 import AcademicDialog from './components/AcademicDialog.jsx'
-import ComfyLivePreview from './components/ComfyLivePreview.jsx'
+import GenTaskFloat from './components/GenTaskFloat.jsx'
 import WebAuthGate from './components/WebAuthGate.jsx'
 /* 路由级懒加载：每个主页面单独分包，首屏不再下载全部页面（画布/导演台/视频工作台等） */
 const Home = lazy(() => import('./pages/Home.jsx'))
@@ -234,7 +234,9 @@ export default function App() {
     loadTasks()
     const fast = setInterval(() => { if (!sseRef.current) loadTasks() }, 2500)
     const slow = setInterval(() => { if (sseRef.current) loadTasks() }, 20000)
-    return () => { clearInterval(fast); clearInterval(slow) }
+    const onRefreshEv = () => loadTasks()
+    window.addEventListener('aistudio:refresh-tasks', onRefreshEv)
+    return () => { clearInterval(fast); clearInterval(slow); window.removeEventListener('aistudio:refresh-tasks', onRefreshEv) }
   }, [loadTasks])
   useEffect(() => {
     loadSys()
@@ -499,7 +501,7 @@ export default function App() {
     <TaskProvider tasks={tasks}>
     <div className="app">
       <WebAuthGate />
-      <ComfyLivePreview />
+      <GenTaskFloat onOpenDrawer={(f) => { setTaskDrawer(f || 'all'); loadTasks() }} />
       <aside className={'sidebar' + (collapsed && !mobileNav ? ' collapsed' : '') + (mobileNav ? ' mobile-open' : '')}>
         <div className="side-top">
           <div className="logo" onClick={() => nav('home')}>

@@ -168,6 +168,10 @@ async def _db_backup_loop():
 async def _startup():
     db.init()
     try:
+        comfy.start_live_monitor()
+    except Exception:
+        pass
+    try:
         asyncio.create_task(_db_backup_loop())
     except Exception:
         pass

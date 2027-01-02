@@ -4,7 +4,8 @@ import httpx
 from . import db
 
 # ComfyUI 实时预览（生成中的 latent 预览图 + 进度；由 _run 期间的 WebSocket 监听更新）
-_LIVE = {"n": 0, "active": False, "image": "", "progress": 0, "progress_max": 0, "updated": 0.0}
+_LIVE = {"n": 0, "active": False, "image": "", "progress": 0, "progress_max": 0, "updated": 0.0, "node": ""}
+_MON_TASK = None
 
 
 def _live_clear():
@@ -13,25 +14,140 @@ def _live_clear():
     _LIVE["image"] = ""
     _LIVE["progress"] = 0
     _LIVE["progress_max"] = 0
+    _LIVE["node"] = ""
+
+
+def _graph_kind_desc(g):
+    kind, desc = "image", ""
+    if not isinstance(g, dict):
+        return kind, desc
+    for _, nd in g.items():
+        if not isinstance(nd, dict):
+            continue
+        ct = str(nd.get("class_type") or "").lower()
+        ins = nd.get("inputs") or {}
+        if any(k in ct for k in ("video", "h3", "minimax", "wan", "ltx")) and "vae" not in ct and "text" not in ct:
+            kind = "video"
+        elif any(k in ct for k in ("audio", "tts", "music", "song", "ace")) and kind != "video":
+            kind = "audio"
+        if not desc:
+            for key in ("prompt", "text", "positive", "positive_prompt"):
+                v = ins.get(key)
+                if isinstance(v, str) and len(v.strip()) >= 4 and not v.strip().startswith("{"):
+                    desc = v.strip()
+                    break
+    return kind, desc[:80]
+
+
+async def _live_monitor_loop():
+    """常驻监听 aistudio 客户端的 ComfyUI WebSocket（覆盖 workflows.py 提交的视频/图像/音频工作流）。"""
+    import asyncio as _a
+    try:
+        import websockets
+    except Exception:
+        return
+    while True:
+        try:
+            base = _base()
+            url = (base.replace("https://", "wss://").replace("http://", "ws://")) + "/ws?clientId=aistudio"
+            async with websockets.connect(url, max_size=16 * 1024 * 1024, open_timeout=5) as ws:
+                while True:
+                    try:
+                        msg = await _a.wait_for(ws.recv(), timeout=15)
+                    except _a.TimeoutError:
+                        continue
+                    try:
+                        if isinstance(msg, (bytes, bytearray)):
+                            if len(msg) > 8 and int.from_bytes(msg[:4], "big") == 1:
+                                _LIVE["image"] = "data:image/jpeg;base64," + base64.b64encode(bytes(msg[4:])).decode("ascii")
+                                _LIVE["active"] = True
+                                _LIVE["updated"] = time.time()
+                            continue
+                        m = json.loads(msg)
+                        tp = m.get("type")
+                        d = m.get("data") or {}
+                        if tp == "progress":
+                            _LIVE["progress"] = int(d.get("value") or 0)
+                            _LIVE["progress_max"] = int(d.get("max") or 0)
+                            _LIVE["active"] = True
+                            _LIVE["updated"] = time.time()
+                        elif tp == "progress_state":
+                            nodes = d.get("nodes") or {}
+                            for _, nv in nodes.items():
+                                if isinstance(nv, dict) and nv.get("max"):
+                                    _LIVE["progress"] = int(nv.get("value") or 0)
+                                    _LIVE["progress_max"] = int(nv.get("max") or 0)
+                                    _LIVE["active"] = True
+                                    _LIVE["updated"] = time.time()
+                                    break
+                        elif tp == "executing":
+                            _LIVE["node"] = str(d.get("node") or "")
+                            if d.get("node") is not None:
+                                _LIVE["active"] = True
+                            _LIVE["updated"] = time.time()
+                        elif tp == "execution_start":
+                            _LIVE["progress"] = 0
+                            _LIVE["progress_max"] = 0
+                            _LIVE["active"] = True
+                            _LIVE["updated"] = time.time()
+                    except Exception:
+                        pass
+        except Exception:
+            pass
+        try:
+            await _a.sleep(3)
+        except Exception:
+            return
+
+
+def start_live_monitor():
+    import asyncio
+    global _MON_TASK
+    try:
+        if _MON_TASK is None or _MON_TASK.done():
+            _MON_TASK = asyncio.create_task(_live_monitor_loop())
+    except Exception:
+        pass
 
 
 def live_state():
-    # 防滞留：超过 12 秒没有任何 WS 进度更新时核对 ComfyUI 队列；无运行任务则立即结束预览
-    if _LIVE.get("active") and time.time() - float(_LIVE.get("updated") or 0) > 12:
-        running = None
-        try:
-            r = httpx.get(_base() + "/queue", timeout=1.2)
-            if r.status_code == 200:
-                j = r.json()
-                running = len(j.get("queue_running") or [])
-        except Exception:
-            running = None
-        if running is None or running <= 0:
-            _live_clear()
+    # 始终以 ComfyUI 真实队列为兜底准绳：只要队列里有运行/排队任务就保持激活（覆盖 workflows.py 等所有提交路径）
+    q_ok, running_n, pending_n, cur_item = False, 0, 0, None
+    try:
+        r = httpx.get(_base() + "/queue", timeout=1.0)
+        if r.status_code == 200:
+            q_ok = True
+            j = r.json() or {}
+            run_list = j.get("queue_running") or []
+            pend_list = j.get("queue_pending") or []
+            running_n, pending_n = len(run_list), len(pend_list)
+            if run_list:
+                cur_item = run_list[0]
+            elif pend_list:
+                cur_item = pend_list[0]
+    except Exception:
+        pass
+
+    if q_ok:
+        if running_n + pending_n <= 0:
+            if time.time() - float(_LIVE.get("updated") or 0) > 6:
+                _live_clear()
         else:
+            _LIVE["active"] = True
             _LIVE["updated"] = time.time()
-    return {"active": bool(_LIVE.get("active")), "image": _LIVE.get("image") or "",
+
+    active = bool(_LIVE.get("active"))
+    kind, desc = "", ""
+    if active and cur_item is not None:
+        try:
+            graph = cur_item[2] if len(cur_item) > 2 else {}
+            kind, desc = _graph_kind_desc(graph)
+        except Exception:
+            pass
+    return {"active": active, "image": _LIVE.get("image") or "",
             "progress": int(_LIVE.get("progress") or 0), "progress_max": int(_LIVE.get("progress_max") or 0),
+            "node": _LIVE.get("node") or "", "kind": kind, "desc": desc,
+            "running_count": running_n, "pending_count": pending_n,
             "updated": _LIVE.get("updated") or 0}
 
 

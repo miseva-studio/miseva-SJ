@@ -937,6 +937,7 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
     setGenAssetBusy(m => ({ ...m, [a.id]: 1 }))
     try {
       await post(`/api/projects/${encodeURIComponent(pid)}/assets/${encodeURIComponent(a.id)}/generate`, {})
+      try { window.dispatchEvent(new Event('aistudio:refresh-tasks')) } catch (e) {}
       toast(`已开始生成：${a.name || ''}（完成后自动显示在卡上）`)
       setTimeout(() => { if (reload) reload() }, 900)
     } catch (e) {
@@ -1268,6 +1269,7 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
         const ns = String(r.seed_next)
         setParams(prev => { const nx = { ...prev, seed: ns, seedRolled: true }; paramsRef.current = nx; return nx })
       }
+      try { window.dispatchEvent(new Event('aistudio:refresh-tasks')) } catch (e) {}
       toast(`${chosenTake ? '已提交更新视频' : '已提交视频生成'}（第 ${(r.items && r.items[0] && r.items[0].number) || ''} 版），完成后来「选片」查看`)
       loadTakes()
       if (reload) reload()

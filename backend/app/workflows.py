@@ -2,6 +2,9 @@ import asyncio, base64, copy, json, os, random, time
 import httpx
 
 from . import db
+from .common import _CANCELLED
+
+_TASK_PROMPTS = {}
 
 PACK_DIR = os.environ.get("AISTUDIO_WORKFLOW_PACK", "/opt/aistudio/workflows/workflow-pack")
 COMFY_MODELS = os.environ.get("COMFY_MODELS", "/opt/ComfyUI/models")
@@ -626,8 +629,12 @@ async def _run_workflow_once(task_id, wid, project_id, params, raise_on_error=Fa
             if r.status_code >= 400:
                 raise RuntimeError(f"ComfyUI 拒绝任务: {r.text[:300]}")
             pid = r.json().get("prompt_id")
+            if task_id:
+                _TASK_PROMPTS[task_id] = pid
         deadline = time.time() + 1800
         while time.time() < deadline:
+            if task_id and task_id in _CANCELLED:
+                raise asyncio.CancelledError("manual stop")
             await asyncio.sleep(2)
             async with httpx.AsyncClient(timeout=30) as client:
                 r = await client.get(f"{base}/history/{pid}")
@@ -719,15 +726,22 @@ async def _run_workflow_once(task_id, wid, project_id, params, raise_on_error=Fa
     except asyncio.CancelledError:
         if token:
             await _dispatch.release(token)
-        return
+            token = None
+        raise
     except Exception as ex:
         if token:
             await _dispatch.release(token)
             token = None
         from . import main as appmain
-        appmain.update_task(task_id, status="failed", error=str(ex)[:500])
+        if task_id and task_id in _CANCELLED:
+            appmain.update_task(task_id, status="cancelled", progress=100, error="已手动停止")
+        else:
+            appmain.update_task(task_id, status="failed", error=str(ex)[:500])
         if raise_on_error:
             raise
+    finally:
+        if task_id:
+            _TASK_PROMPTS.pop(task_id, None)
 
 
 _OOM_PATTERNS = ("out of memory", "allocation on device", "cuda oom", "torch.outofmemoryerror", "cuda out of memory")
@@ -787,6 +801,8 @@ async def run_workflow(task_id, wid, project_id, params, raise_on_error=False):
     cur = dict(params or {})
     cur.setdefault("workflowId", wid)
     for attempt in range(3):
+        if task_id and task_id in _CANCELLED:
+            raise asyncio.CancelledError("manual stop")
         try:
             if attempt > 0:
                 try:

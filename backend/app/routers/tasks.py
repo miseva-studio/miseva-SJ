@@ -154,7 +154,30 @@ async def cancel_task(tid: str):
         return {"ok": True, "already": row.get("status")}
     _CANCELLED.add(tid)
     update_task(tid, status="cancelled", progress=100, error="已手动停止")
-    return {"ok": True, "cancelled": True}
+    # 联动中断 ComfyUI 实际正在跑/排队的渲染（导演台视频走 workflows.py，原逻辑只改 DB 不会停显卡）
+    comfy_stopped = False
+    try:
+        from .. import workflows as _wf
+        target_pid = (_wf._TASK_PROMPTS or {}).get(tid)
+        cfg_s = db.get_setting("comfyui", {}) or {}
+        url = (cfg_s.get("url") or cfg.COMFY_URL).rstrip("/")
+        async with httpx.AsyncClient(timeout=4) as client:
+            q = (await client.get(url + "/queue")).json()
+            running = [str(x[1]) for x in (q.get("queue_running") or []) if isinstance(x, list) and len(x) > 1]
+            pending = [str(x[1]) for x in (q.get("queue_pending") or []) if isinstance(x, list) and len(x) > 1]
+            if target_pid and target_pid in pending:
+                await client.post(url + "/queue", json={"delete": [target_pid]})
+                comfy_stopped = True
+            elif target_pid and target_pid in running:
+                await client.post(url + "/interrupt")
+                comfy_stopped = True
+            elif not target_pid and len(running) == 1 and row.get("type") in ("video", "image", "workflow"):
+                # 映射表不可用时（如刚重启），若 ComfyUI 只有一条在跑且类型匹配则中断之
+                await client.post(url + "/interrupt")
+                comfy_stopped = True
+    except Exception:
+        pass
+    return {"ok": True, "cancelled": True, "comfy_stopped": comfy_stopped}
 
 
 @router.post("/api/tasks/clear")
