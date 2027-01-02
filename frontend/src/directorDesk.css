@@ -862,3 +862,25 @@ body.light .scr-hist-pv { background: #f8fafc; border-color: #dbe3ee; color: #33
 .dd-card { flex: 1 1 150px; width: auto; min-width: 128px; max-width: 210px; }
 .dd-card.dd-card-miss { flex: 1 1 150px; width: auto; min-width: 128px; max-width: 210px; }
 .dd-card.is-empty, .dd-card.is-add { flex: 1 1 92px; width: auto; min-width: 78px; max-width: 132px; }
+
+/* 底部参数栏：严格两行，禁止任何子控件折行成第三行 */
+.dd-params .dd-param-main { width: 100%; min-width: 0; }
+.dd-params .dd-param-row {
+  flex-wrap: nowrap !important;
+  align-items: center;
+  overflow-x: auto;
+  overflow-y: hidden;
+  width: 100%;
+  scrollbar-width: thin;
+}
+.dd-params .dd-param-row::-webkit-scrollbar { height: 3px; }
+.dd-params .dd-param-row::-webkit-scrollbar-thumb { background: #223a55; border-radius: 2px; }
+.dd-params .dd-param-row > * { flex-shrink: 0; max-height: 27px; }
+.dd-params .dd-param-row .dd-param-btn { white-space: nowrap; padding: 0 7px; }
+.dd-params .dd-param-row .dd-param-check { white-space: nowrap; }
+.dd-params .dd-param-row .dd-param-sel { flex: 0 1 104px; min-width: 52px; }
+.dd-params .dd-param-row .dd-param-sel.dd-param-wf { flex: 0 1 132px; }
+.dd-params .dd-param-row .dd-param-sel.wide { flex: 0 1 152px; }
+.dd-params .dd-param-row .dd-param-sel.res-sel { flex: 0 1 164px; }
+.dd-params .dd-param-row .dd-param-sel.dur-sel { flex: 0 1 72px; }
+.dd-params .dd-param-row.second .dd-param-note { margin-left: 4px; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }

@@ -2440,7 +2440,7 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
                   return <option key={it.name} value={it.name} className={'cc-parameter-' + rec.grade} title={it.reason || rec.reason}>{fmtOpt(it) + suffix}</option>
                 })}
               </select>
-              <select className="dd-param-sel" value={params.duration || ''} onChange={e => changeDuration(e.target.value)} title={wfDurRange.byInput ? '当前工作流出片时长由输入视频/参数决定；此处同时作为提示词动作时长参考' : `本段目标时长（秒）：当前工作流允许 ${wfDurRange.minD}~${wfDurRange.maxD} 秒，修改后提示词/体检/出片同步生效`}>
+              <select className="dd-param-sel dur-sel" value={params.duration || ''} onChange={e => changeDuration(e.target.value)} title={wfDurRange.byInput ? '当前工作流出片时长由输入视频/参数决定；此处同时作为提示词动作时长参考' : `本段目标时长（秒）：当前工作流允许 ${wfDurRange.minD}~${wfDurRange.maxD} 秒，修改后提示词/体检/出片同步生效`}>
                 {durOptions.map(v => <option key={v} value={v}>{v} 秒</option>)}
               </select>
               <select className="dd-param-sel" value={params.ratio} onChange={e => updateParam('ratio', e.target.value)} title="输出画幅比例">
