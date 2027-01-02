@@ -444,11 +444,20 @@ async def run_once(provider, model, messages, ctx, *, temperature=0.4, max_token
                     result = await execute(args)
                     msgs.append({"role": "tool", "tool_call_id": tc["id"], "content": result})
                 continue
-            return msg.get("content") or ""
+            _content = msg.get("content") or ""
+            if _content.strip():
+                return _content
+            break
+        # 末轮仍返回空正文（常见于思考链吃满额度或模型惯性工具调用）：改用纯文本技能注入、不带 tools 重试一次
+        fb = fallback_messages(messages, ctx)
+        _retry = await llm.chat_once(provider, model, fb, temperature=temperature, max_tokens=max(max_tokens, 12000), thinking="off")
+        if _retry.strip():
+            return _retry
         return ""
     except llm.ToolUnsupported:
         fb = fallback_messages(messages, ctx)
-        return await llm.chat_once(provider, model, fb, temperature=temperature, max_tokens=max_tokens, thinking=thinking)
+        _out_fb = await llm.chat_once(provider, model, fb, temperature=temperature, max_tokens=max(max_tokens, 8192), thinking=thinking)
+        return _out_fb
 
 
 # ---------------- 流式工具循环 ----------------

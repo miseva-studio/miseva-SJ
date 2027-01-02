@@ -191,8 +191,10 @@ def resolve_video(provider_id=None, model=None):
 def _add_thinking(body, thinking):
     if thinking == "on":
         body["enable_thinking"] = True
+        body["chat_template_kwargs"] = {"enable_thinking": True}
     elif thinking == "off":
         body["enable_thinking"] = False
+        body["chat_template_kwargs"] = {"enable_thinking": False}
     return body
 
 
@@ -464,18 +466,28 @@ async def chat_once_raw(provider, model, messages, temperature=0.4, max_tokens=4
             body["tools"] = tools
             if tool_choice:
                 body["tool_choice"] = tool_choice
-        async with httpx.AsyncClient(timeout=httpx.Timeout(connect=15, read=300, write=30, pool=15)) as client:
-            r = await client.post(chat_url(provider["base_url"]), headers=headers, json=body)
-            if r.status_code >= 400:
-                if attempt == 0 and th and r.status_code == 400:
+        _is_local = ("127.0.0.1" in str(provider.get("base_url") or "") or "localhost" in str(provider.get("base_url") or ""))
+        _load_waits = 0
+        while True:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(connect=15, read=600, write=30, pool=15)) as client:
+                r = await client.post(chat_url(provider["base_url"]), headers=headers, json=body)
+                if r.status_code in (502, 503) and _is_local and _load_waits < 24 and ("loading" in r.text.lower() or "503" in r.text):
+                    _load_waits += 1
+                    import asyncio as _aio
+                    await _aio.sleep(8)
                     continue
-                if tools and r.status_code in (400, 404, 405, 422, 501):
-                    raise ToolUnsupported(f"上游返回 {r.status_code}: {r.text[:500]}")
-                raise RuntimeError(f"上游返回 {r.status_code}: {r.text[:500]}")
-            obj = r.json()
-            ch = (obj.get("choices") or [{}])[0]
-            m = ch.get("message") or {}
-            return {"content": m.get("content") or "", "tool_calls": m.get("tool_calls") or []}
+                break
+        if r.status_code >= 400:
+            if attempt == 0 and th and r.status_code == 400:
+                continue
+            if tools and r.status_code in (400, 404, 405, 422, 501):
+                raise ToolUnsupported(f"上游返回 {r.status_code}: {r.text[:500]}")
+            _msg_extra = "（本机写作模型可能仍在加载权重，请稍后重试）" if r.status_code in (502, 503) and _is_local else ""
+            raise RuntimeError(f"上游返回 {r.status_code}: {r.text[:500]}{_msg_extra}")
+        obj = r.json()
+        ch = (obj.get("choices") or [{}])[0]
+        m = ch.get("message") or {}
+        return {"content": m.get("content") or "", "tool_calls": m.get("tool_calls") or [], "finish_reason": ch.get("finish_reason") or ""}
     return {"content": "", "tool_calls": []}
 
 

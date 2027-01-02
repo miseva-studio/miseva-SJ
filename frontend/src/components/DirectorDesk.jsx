@@ -565,23 +565,11 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
   const staleReason = '不在当前工作流候选内（旧保存值保留，可换回推荐档）'
   const multiRefOnlyNow = !!(wfm && wfm.multiRefOnly)
   const modelOpts = useMemo(() => {
-    let arr = (disp.models || []).slice()
-    if (multiRefOnlyNow) arr = arr.filter(x => x.compatible !== false)
-    if (!multiRefOnlyNow && params.unetFile && !arr.some(x => x.name === params.unetFile)) {
-      const c = (cat.models || []).find(x => x.name === params.unetFile)
-      if (c) arr = [{ ...c, compatible: false, incompatReason: staleReason, reason: staleReason, tier: 'other' }, ...arr]
-    }
-    return arr
-  }, [cat, disp, params.unetFile, multiRefOnlyNow])
+    return (disp.models || []).filter(x => x.compatible !== false)
+  }, [cat, disp, params.workflowId])
   const encOpts = useMemo(() => {
-    let arr = (disp.encoders || cat.encoders || []).slice()
-    if (multiRefOnlyNow) arr = arr.filter(x => x.compatible !== false)
-    if (!multiRefOnlyNow && params.clipFile && !arr.some(x => x.name === params.clipFile)) {
-      const c = (cat.encoders || []).find(x => x.name === params.clipFile)
-      if (c) arr = [{ ...c, compatible: false, incompatReason: staleReason, reason: staleReason, tier: 'other' }, ...arr]
-    }
-    return arr
-  }, [cat, disp, params.clipFile, multiRefOnlyNow])
+    return (disp.encoders || []).filter(x => x.compatible !== false)
+  }, [cat, disp, params.workflowId])
   const pruneSigRef = useRef('')
   useEffect(() => {
     if (!modelCat || !wfm || !params.workflowId) return
@@ -640,8 +628,70 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
       || wfMultiList.find(w => !/community/i.test(String(w.id || '')))
       || wfMultiList[0]
   }, [wfMultiList])
+  const wfDurRange = useMemo(() => {
+    const lo = Number(wfCur?.durationMin), hi = Number(wfCur?.durationMax)
+    const minD = Number.isFinite(lo) && lo > 0 ? Math.round(lo) : 4
+    const maxD = Number.isFinite(hi) && hi > 0 ? Math.round(hi) : 15
+    return { minD: Math.min(minD, maxD), maxD: Math.max(minD, maxD), byInput: !!(wfCur && wfCur.durationByInput) }
+  }, [wfCur])
+  const durOptions = useMemo(() => {
+    const { minD, maxD } = wfDurRange
+    const arr = []
+    const span = maxD - minD
+    const step = span <= 24 ? 1 : Math.ceil(span / 20)
+    for (let v = minD; v <= maxD; v += step) arr.push(String(v))
+    if (arr[arr.length - 1] !== String(maxD)) arr.push(String(maxD))
+    const curD = String(params.duration || '').replace(/[^\d.]/g, '')
+    if (curD && !arr.includes(curD)) { arr.push(curD); arr.sort((a, b) => Number(a) - Number(b)) }
+    return arr
+  }, [wfDurRange, params.duration])
+  const changeDuration = (val) => {
+    const v = String(val)
+    updateParams({ duration: v })
+    if (curShot) {
+      patch(`/api/shots/${encodeURIComponent(curShot.id)}/director`, { params: { ...paramsRef.current, duration: v }, duration: Number(v) || undefined }).catch(() => {})
+    }
+  }
+  const changeWorkflow = (newWid) => {
+    const w = (cat.workflows || []).find(x => x.id === newWid) || {}
+    const lo = Number(w.durationMin), hi = Number(w.durationMax)
+    const hasLo = Number.isFinite(lo) && lo > 0, hasHi = Number.isFinite(hi) && hi > 0
+    let d = Number(String(paramsRef.current.duration || '').replace(/[^\d.]/g, '')) || Number(w.defaultSeconds) || 5
+    if (!w.durationByInput) {
+      if (hasLo && d < lo) d = lo
+      if (hasHi && d > hi) d = hi
+      if (w.defaultSeconds && Number(w.defaultSeconds) >= (hasLo ? lo : 0) && Number(w.defaultSeconds) <= (hasHi ? hi : 999)) {
+        // 若旧秒数不在新工作流范围内已在上面收敛；在工作流范围内则尽量保留用户秒数
+      }
+    }
+    const ds = String(Math.round(d))
+    updateParams({ workflowId: newWid, duration: ds, unetFile: '', clipFile: '', turboFile: '', extraLora: '', finalScale: '', lowresScale: '', lowresSteps: '', pass2Steps: '', refImageSize: '', loraSets: {} })
+    if (curShot) {
+      patch(`/api/shots/${encodeURIComponent(curShot.id)}/director`, { params: { ...paramsRef.current, duration: ds }, duration: Number(ds) || undefined }).catch(() => {})
+    }
+  }
+  const wfCapSummary = (() => {
+    const w = wfCur
+    if (!w) return '选择视频输出工作流'
+    const reqI = (w.required && w.required.images) || 0
+    const durTxt = w.durationByInput ? '出片时长随输入视频/参数' : `时长 ${w.durationMin ?? '?'}~${w.durationMax ?? '?'} 秒`
+    let fmtTxt = 'H3 多参考六段（Picture 标签）'
+    if (w.frameMode === 'flf') fmtTxt = 'H3 首尾帧（满2图首尾帧对齐 / 仅1首帧按图生首帧 I2VA，带官方首行指令）'
+    else if (w.promptKind === 'freeform') fmtTxt = w.promptKind && w.id && w.id.startsWith('ltx') ? 'LTX 纯英文连续段（不读 Picture 标签，首图作首帧）' : '自由连续段（不读 Picture 标签）'
+    else if (w.promptKind === 'h3_t2va' || w.imgCap === 0) fmtTxt = 'H3 文生三栏（零标签）'
+    else if (w.promptKind === 'h3_ref2va' || w.multiRef) fmtTxt = 'H3 多参考六段（Subject/Picture 标签）'
+    return `当前工作流能力：图槽 ${w.imgCap ?? 0} 个（必需 ${reqI}）· ${durTxt} · 提示词格式：${fmtTxt}`
+  })()
+  const [genSlow, setGenSlow] = useState(false)
+  useEffect(() => {
+    setGenSlow(false)
+    if (!genBusy) return
+    const t = setTimeout(() => setGenSlow(true), 15000)
+    return () => clearTimeout(t)
+  }, [genBusy])
   const wfTagLabel = (w, short = false) => {
     const nm = String((w && (w.name || w.id)) || '')
+    if (w && w.runnable === false) return nm + '〔缺节点不可用〕'
     if (w && w.multiRef) return nm.includes('多参考') ? nm : nm + '〔多图参考〕'
     const cap = Number((w && w.imgCap) || 0)
     if (nm.includes('文生')) return nm + '〔文生〕'
@@ -972,7 +1022,7 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
     if (!curShot || abBusy) return
     setAbBusy(true); setAbRes(null)
     try {
-      const base = { style_scope: styleScope, style_note: [styleNote, paramsRef.current.styleAnchor].filter(Boolean).join('；'), asset_ids: usedIds, params: paramsRef.current, dry_run: true, auto_fix: false, model: effModel }
+      const base = { style_scope: styleScope, style_note: [styleNote, paramsRef.current.styleAnchor].filter(Boolean).join('；'), asset_ids: usedIds, params: paramsRef.current, workflowId: paramsRef.current.workflowId, dry_run: true, auto_fix: false, model: effModel }
       const ra = await post(`/api/shots/${encodeURIComponent(curShot.id)}/prompt/generate`, { ...base, preset_override: abA ? [abA] : [] })
       const rb = await post(`/api/shots/${encodeURIComponent(curShot.id)}/prompt/generate`, { ...base, preset_override: abB ? [abB] : [] })
       setAbRes({ a: ra, b: rb })
@@ -1009,7 +1059,7 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
       const _ovBody = (_pv && typeof _pv === 'object' && Object.keys(_pv).length) ? _pv : undefined
       const r = await post(`/api/shots/${encodeURIComponent(curShot.id)}/prompt/generate`, {
         instruction: instruction || '', style_scope: styleScope, style_note: [styleNote, paramsRef.current.styleAnchor].filter(Boolean).join('；'),
-        asset_ids: [...new Set([...usedIds, ...planIds])], params: paramsRef.current,
+        asset_ids: [...new Set([...usedIds, ...planIds])], params: paramsRef.current, workflowId: paramsRef.current.workflowId,
         preset_override: _ovBody, model: (_ovBody && _ovBody.model) || projModel,
       })
       if (r && r.prompt) {
@@ -1104,7 +1154,7 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
     try {
       const _pvF = paramsRef.current.presetOverride
       const _ovF = (_pvF && typeof _pvF === 'object' && Object.keys(_pvF).length) ? _pvF : undefined
-      const r = await post(`/api/shots/${encodeURIComponent(curShot.id)}/prompt/fix`, { prompt, params: paramsRef.current, preset_override: _ovF, model: (_ovF && _ovF.model) || projModel })
+      const r = await post(`/api/shots/${encodeURIComponent(curShot.id)}/prompt/fix`, { prompt, params: paramsRef.current, workflowId: paramsRef.current.workflowId, preset_override: _ovF, model: (_ovF && _ovF.model) || projModel })
       if (r && r.prompt) {
         setPrompt(r.prompt); setPromptSid(curShot.id); setSaveSt('saved'); setLang('en'); setCnText(r.prompt_cn || ''); setViewMode('visual')
         setPromptQuality(r.quality != null ? r.quality : null)
@@ -1175,15 +1225,17 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
         const _ovG = (_pvG && typeof _pvG === 'object' && Object.keys(_pvG).length) ? _pvG : undefined
         const pr = await post(`/api/shots/${encodeURIComponent(curShot.id)}/prompt/generate`, {
           instruction: '', style_scope: styleScope, style_note: [styleNote, paramsRef.current.styleAnchor].filter(Boolean).join('；'),
-          asset_ids: [...new Set([...usedIds, ...plannedForShot(curShot).map(a => a.id)])], params: paramsRef.current,
+          asset_ids: [...new Set([...usedIds, ...plannedForShot(curShot).map(a => a.id)])], params: paramsRef.current, workflowId: paramsRef.current.workflowId,
           preset_override: _ovG, model: (_ovG && _ovG.model) || projModel,
         })
         p = String((pr && pr.prompt) || '').trim()
         if (!p) throw new Error('准备提示词失败：模型没有返回提示词')
         setPrompt(p); setPromptSid(curShot.id); setSaveSt('saved'); setLang('en'); setCnText((pr && pr.prompt_cn) || ''); fillPlanned(true)
       }
+      const _dNum = Number(String(paramsRef.current.duration || '').replace(/[^\d.]/g, '')) || undefined
+      await saveDirector({ params: { ...paramsRef.current }, duration: _dNum })
       const r = await post(`/api/shots/${encodeURIComponent(curShot.id)}/takes/generate`, {
-        workflowId: params.workflowId, prompt: p, params: paramsRef.current, endpoint: params.endpoint || 'local', count: 1,
+        workflowId: paramsRef.current.workflowId, prompt: p, params: paramsRef.current, endpoint: paramsRef.current.endpoint || 'local', count: 1,
       })
       if (r && r.seed_next != null && paramsRef.current.seedMode === '随机') {
         const ns = String(r.seed_next)
@@ -2112,7 +2164,7 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
             <b className="dd-sec-title">镜头提示词</b>
             {curShot && curShot.prompt_stale ? <span className="dd-chip warn" title={curShot.prompt_stale || '提示词待更新'}>待更新</span> : null}
             {hasPrompt && promptQuality != null && <span className={'dd-q-badge' + (promptQuality < 70 ? ' warn' : '')} title="按已启用检查规则计算的质量分（0-100）">质量 {promptQuality}</span>}
-            <button className="dd-btn primary" disabled={genBusy || !curShot || locked} onClick={() => genPrompt()} title={locked ? '提示词已锁定，请先解除锁定再重新生成' : (hasPrompt ? '重新生成会覆盖当前提示词（旧稿自动存入历史版本）' : '按本段剧本、资产卡与项目默认模型生成提示词')}>{genBusy ? '生成中…' : (hasPrompt ? '重新生成提示词' : '生成本段提示词')}</button>
+            <button className="dd-btn primary" disabled={genBusy || !curShot || locked} onClick={() => genPrompt()} title={locked ? '提示词已锁定，请先解除锁定再重新生成' : (hasPrompt ? '重新生成会覆盖当前提示词（旧稿自动存入历史版本）' : '按本段剧本、资产卡与项目默认模型生成提示词')}>{genBusy ? (genSlow ? '模型加载/撰写中（约1~3分钟）…' : '撰写提示词中…') : (hasPrompt ? '重新生成提示词' : '生成本段提示词')}</button>
             {hasPrompt && <button className="dd-btn" disabled={checkBusy || !curShot} onClick={() => runCheck(false)}>{checkBusy ? '检查中…' : '检查提示词'}</button>}
             <button className={'dd-btn' + (epStats.err || epStats.warn ? ' warn' : '')} onClick={() => setCheckAllOpen(true)} title="整集只读体检：缺提示词/中文/引用越界/超长/模型/时长">本集体检{epStats.err || epStats.warn ? `（${epStats.badRows}）` : ''}</button>
             <button className="dd-btn" disabled={!curShot} onClick={() => setSkillOpen(true)} title="本段写法 SKILL：分层开关 / 触发匹配 / 注入预览">写法 SKILL{skillReceipt ? `（${(skillReceipt.sent || []).length}）` : ''}</button>
@@ -2233,7 +2285,7 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
                 <span>正文 {prompt.length} 字符</span>
                 <span>· 上次投喂稿 {(curShot?.prompt || '').length} 字符</span>
                 <span>· 绑定素材 {refTags.length} 项{refTags.length ? `（正文标签引用 ${promptStats.usedRefs} 项）` : ''}</span>
-                {(() => { const w = wfCur; const needImg = w && w.required ? Number(w.required.images || 0) : 0; const nImgReady = refTags.filter(r => r.kind === 'img').length; const capImg = w && w.mapping && Array.isArray(w.mapping.images) ? w.mapping.images.length : 0; const effCap = capImg || needImg; return effCap > 0 && nImgReady > effCap ? <span style={{ color: '#f5a623' }} title="当前工作流的参考图输入槽位有限，多绑的图片不会传给模型，需靠提示词写准外观或换多参考工作流">· 工作流仅用前 {effCap} 张图</span> : null })()}
+                {(() => { const w = wfCur; const needImg = w && w.required ? Number(w.required.images || 0) : 0; const nImgReady = refTags.filter(r => r.kind === 'img').length; const capImg = (w && w.mapping && Array.isArray(w.mapping.images) && w.mapping.images.length) ? w.mapping.images.length : Number((w && w.imgCap) || 0); const effCap = capImg || needImg; return effCap > 0 && nImgReady > effCap ? <span style={{ color: '#f5a623' }} title="当前工作流的参考图输入槽位有限，多绑的图片不会传给模型，需靠提示词写准外观或换多参考工作流">· 工作流仅用前 {effCap} 张图</span> : null })()}
                 {imgBoundCount > 2 ? (
                   <span style={{ color: '#58a6ff', cursor: 'pointer' }} onClick={() => setWfShowAllManual(v => !v)} title="点击切换工作流下拉是否只显示支持多图参考的工作流">{wfMultiFilterOn ? '· 已仅列多参考工作流（点此看全部）' : '· 工作流正显示全部（点此仅看多参考）'}</span>
                 ) : null}
@@ -2256,7 +2308,7 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
                 <span>正文 {prompt.length} 字符</span>
                 <span>· 上次投喂稿 {(curShot?.prompt || '').length} 字符</span>
                 <span>· 绑定素材 {refTags.length} 项{refTags.length ? `（正文标签引用 ${promptStats.usedRefs} 项）` : ''}</span>
-                {(() => { const w = wfCur; const needImg = w && w.required ? Number(w.required.images || 0) : 0; const nImgReady = refTags.filter(r => r.kind === 'img').length; const capImg = w && w.mapping && Array.isArray(w.mapping.images) ? w.mapping.images.length : 0; const effCap = capImg || needImg; return effCap > 0 && nImgReady > effCap ? <span style={{ color: '#f5a623' }} title="当前工作流的参考图输入槽位有限，多绑的图片不会传给模型，需靠提示词写准外观或换多参考工作流">· 工作流仅用前 {effCap} 张图</span> : null })()}
+                {(() => { const w = wfCur; const needImg = w && w.required ? Number(w.required.images || 0) : 0; const nImgReady = refTags.filter(r => r.kind === 'img').length; const capImg = (w && w.mapping && Array.isArray(w.mapping.images) && w.mapping.images.length) ? w.mapping.images.length : Number((w && w.imgCap) || 0); const effCap = capImg || needImg; return effCap > 0 && nImgReady > effCap ? <span style={{ color: '#f5a623' }} title="当前工作流的参考图输入槽位有限，多绑的图片不会传给模型，需靠提示词写准外观或换多参考工作流">· 工作流仅用前 {effCap} 张图</span> : null })()}
                 {viewMode === 'visual' ? <span>· 彩色视图（点「原文」可编辑）</span> : null}
                 <span className={'dd-save-st ' + saveSt}>{saveSt === 'saving' ? '保存中…' : saveSt === 'error' ? '保存失败' : '已自动保存'}</span>
               </div>
@@ -2300,16 +2352,16 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
                 <option value="local">本机能力</option>
                 <option value="cloud">云端视频接口</option>
               </select>
-              <select className="dd-param-sel dd-param-wf" value={params.workflowId || ''} onChange={e => updateParams({ workflowId: e.target.value, unetFile: '', clipFile: '', turboFile: '', extraLora: '', finalScale: '', lowresScale: '', lowresSteps: '', pass2Steps: '', refImageSize: '', loraSets: {} })}
-                title={wfMultiFilterOn ? `已绑 ${imgBoundCount} 张图片，当前只显示支持多图参考的工作流（要临时查看全部可在下方状态栏点「点此看全部工作流」）` : ((wfm?.notes || []).join('；') || '选择视频输出工作流；〔多图参考〕支持多张素材同时参考；绑定超过 2 张图时会自动只显示多参考工作流')}>
+              <select className="dd-param-sel dd-param-wf" value={params.workflowId || ''} onChange={e => changeWorkflow(e.target.value)}
+                title={wfCapSummary + (wfMultiFilterOn ? `（已绑 ${imgBoundCount} 张图，当前只列出多图参考工作流）` : '')}>
                 {wfMultiFilterOn ? (
                   <optgroup label={`支持多图参考的工作流（已隐藏不支持的 ${wfOtherList.length} 项）`}>
-                    {wfMultiList.map(w => <option key={w.id} value={w.id}>{wfTagLabel(w)}</option>)}
+                    {wfMultiList.map(w => <option key={w.id} value={w.id} disabled={w.runnable === false && w.id !== params.workflowId}>{wfTagLabel(w)}</option>)}
                   </optgroup>
                 ) : (
                   <>
-                    {wfMultiList.length ? <optgroup label="支持多图参考的工作流">{wfMultiList.map(w => <option key={w.id} value={w.id}>{wfTagLabel(w)}</option>)}</optgroup> : null}
-                    {wfOtherList.length ? <optgroup label="其他工作流（不支持多张参考图同时参考）">{wfOtherList.map(w => <option key={w.id} value={w.id}>{wfTagLabel(w)}</option>)}</optgroup> : null}
+                    {wfMultiList.length ? <optgroup label="支持多图参考的工作流">{wfMultiList.map(w => <option key={w.id} value={w.id} disabled={w.runnable === false && w.id !== params.workflowId}>{wfTagLabel(w)}</option>)}</optgroup> : null}
+                    {wfOtherList.length ? <optgroup label="其他工作流（不支持多张参考图同时参考）">{wfOtherList.map(w => <option key={w.id} value={w.id} disabled={w.runnable === false && w.id !== params.workflowId}>{wfTagLabel(w)}</option>)}</optgroup> : null}
                   </>
                 )}
               </select>
@@ -2333,8 +2385,8 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
                   return <option key={it.name} value={it.name} className={'cc-parameter-' + rec.grade} title={it.reason || rec.reason}>{fmtOpt(it) + suffix}</option>
                 })}
               </select>
-              <select className="dd-param-sel" value={params.duration} onChange={e => updateParam('duration', e.target.value)} title="本段目标时长（秒）；不同工作流有各自时长范围">
-                {['5', '8', '9', '10', '12', '15'].map(v => <option key={v} value={v}>{v} 秒</option>)}
+              <select className="dd-param-sel" value={params.duration || ''} onChange={e => changeDuration(e.target.value)} title={wfDurRange.byInput ? '当前工作流出片时长由输入视频/参数决定；此处同时作为提示词动作时长参考' : `本段目标时长（秒）：当前工作流允许 ${wfDurRange.minD}~${wfDurRange.maxD} 秒，修改后提示词/体检/出片同步生效`}>
+                {durOptions.map(v => <option key={v} value={v}>{v} 秒</option>)}
               </select>
               <select className="dd-param-sel" value={params.ratio} onChange={e => updateParam('ratio', e.target.value)} title="输出画幅比例">
                 {['16:9', '9:16', '1:1', '4:3', '3:4'].map(v => <option key={v} value={v}>{v}{v === '16:9' ? ' 横屏' : v === '9:16' ? ' 竖屏' : ''}</option>)}

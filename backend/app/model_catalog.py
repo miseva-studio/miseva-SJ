@@ -12,9 +12,9 @@ COMFY_MODELS = os.environ.get("COMFY_MODELS", "/opt/ComfyUI/models")
 _CACHE = {"ts": 0.0, "data": None}
 _TTL = 15.0
 
-_MODEL_RE = re.compile(r"(minimax|h3|hybrid|ref2va|fl2va|fasth3)", re.I)
-_MODEL_EXCLUDE_RE = re.compile(r"(h3[_-]?image|p-h3-image|upscal|vae|audio|music)", re.I)
-_ENCODER_RE = re.compile(r"qwen3vl.*(minimax.*h3|h3)|minimax.*h3.*qwen3vl", re.I)
+_MODEL_RE = re.compile(r"(minimax|h3|hybrid|ref2va|fl2va|fasth3|ltx[-_]?2[._-]?5)", re.I)
+_MODEL_EXCLUDE_RE = re.compile(r"(h3[_-]?image|p-h3-image|upscal|vae|audio|music|ltx[-_]?2[._-]?3|19b)", re.I)
+_ENCODER_RE = re.compile(r"(?:qwen3vl.*(?:minimax.*h3|h3)|minimax.*h3.*qwen3vl|gemma.*ltx)", re.I)
 _LORA_RE = re.compile(r"(minimax.*h3|h3.*minimax|minimax.*turbo|h3[_-]|h3lora)", re.I)
 _LORA_EXCLUDE_RE = re.compile(r"(h3[_-]?image|p-h3-image|prompt[-_]?rewriter)", re.I)
 
@@ -101,6 +101,8 @@ def _family(name):
         return "hybrid"
     if "ref2va" in n or "ref2v" in n:
         return "ref2va"
+    if "ltx" in n and re.search(r"2[._-]5", n):
+        return "ltx25"
     if "fl2va" in n or "fl2v" in n:
         return "fl2va"
     return ""
@@ -157,7 +159,7 @@ def _item(kind, root, folder, rel, name):
     }
 
 
-def _scan(root, folder, kind, test, exclude=None):
+def _scan(root, folder, kind, test, exclude=None, allow_exts=None):
     out = []
     base = os.path.join(root, folder)
     if not os.path.isdir(base):
@@ -165,7 +167,8 @@ def _scan(root, folder, kind, test, exclude=None):
     for dirpath, _dirs, files in os.walk(base):
         for fn in files:
             low = fn.lower()
-            if not (low.endswith(".safetensors") or (kind == "upscaler" and low.endswith(".pth"))):
+            _exts = allow_exts or ((".safetensors", ".pth") if kind == "upscaler" else (".safetensors",))
+            if not low.endswith(_exts):
                 continue
             if not test(fn):
                 continue
@@ -302,7 +305,7 @@ def _graph_info(wid):
             ct = str(node.get("class_type") or "")
             low = ct.lower()
             ins = node.get("inputs") or {}
-            if "unet" in low or "diffusionmodelload" in low or "hyperflow" in low:
+            if low in ("unetloader", "unetloadergguf", "unetloaderggufadvanced", "hyperflowloader") or "diffusionmodelload" in low:
                 nm = ins.get("unet_name") or ins.get("diffusion_model") or ""
                 if isinstance(nm, str) and nm and not info["defaultUnet"]:
                     info["defaultUnet"] = nm
@@ -421,6 +424,16 @@ def _supports_multi_ref(it):
 
 
 def _is_multi_ref_workflow(wid, mode, default_unet=""):
+    try:
+        _ep = os.path.join(_pack_dir(), wid, "entry.json")
+        if os.path.isfile(_ep):
+            with open(_ep, encoding="utf-8") as _f:
+                _ej = json.load(_f)
+            _im = (_ej.get("mapping") or {}).get("images")
+            if isinstance(_im, list) and len(_im) <= 1:
+                return False
+    except Exception:
+        pass
     if mode in MULTI_REF_MODES:
         return True
     if mode != "fl2va" and default_unet and re.search(r"ref2va|ref2v|hybrid", str(default_unet), re.I):
@@ -450,18 +463,49 @@ def _options_for(mode, kind, items, decl, default_name="", fixed_structs=None, m
         name = str(it.get("name") or "")
         base = str(it.get("base") or "")
         cur = bool(default_name) and name == default_name
+        _nl = name.lower()
+        _nb = base.lower()
+        _is_gguf = _nb.endswith(".gguf")
+        _is_ltx = ("ltx" in _nb)
         if mode == "ltx25":
-            if kind == "model" and ("ltx" not in name.lower()) and not cur:
+            if kind == "model" and (not _is_ltx or _is_gguf or not re.search(r"2[._-]5", _nb)):
                 continue
-            if kind == "encoder" and ("gemma" not in name.lower()) and not cur:
+            if kind == "encoder" and ("gemma" not in _nb or "ltx" not in _nb):
                 continue
-            if kind == "lora" and ("ltx" not in name.lower()) and not cur:
+            if kind == "lora" and "ltx" not in _nb:
+                continue
+        elif mode.startswith("hyperflow"):
+            if kind == "model":
+                if not _is_gguf or "hyperflow" not in _nb:
+                    continue
+                if mode == "hyperflow_ref2va" and "ref2va" not in _nb and "ref2v" not in _nb:
+                    continue
+                if mode == "hyperflow_fl2va" and ("fl2va" not in _nb and "fl2v" not in _nb and "t2va" not in _nb):
+                    continue
+            elif kind == "encoder":
+                if "qwen3vl" not in _nb:
+                    continue
+        elif mode.startswith("wan"):
+            if kind == "model" and "wan" not in _nb:
+                continue
+            if kind == "encoder" and "umt5" not in _nb:
+                continue
+        else:
+            # 普通 H3 家族（fl2va / ref2va / fasth3 / hybrid / pika_h3_* 等）：只要 H3 的 safetensors 权重与 qwen3vl 编码器
+            if kind == "model" and (_is_gguf or _is_ltx or "wan" in _nb):
+                continue
+            if kind == "encoder" and "qwen3vl" not in _nb:
                 continue
         if kind == "model" and multi_ref_only and not _supports_multi_ref(it):
             continue
         rec = _rec_for(it, recs)
         hidden = bool(_HIDDEN_RE.search(base))
         experimental = bool(_EXPERIMENTAL_RE.search(base))
+        if mode.startswith("hyperflow") and kind == "model" and _is_gguf and "hyperflow" in _nb:
+            experimental = False
+            fixed_structs_eff = []
+        else:
+            fixed_structs_eff = fixed_structs
         if preserve and not cur:
             continue
         if not (cur or rec):
@@ -496,7 +540,7 @@ def _options_for(mode, kind, items, decl, default_name="", fixed_structs=None, m
             reason = "该工作流推荐清单之外：同族已安装文件，仍可选择，建议优先用推荐档"
         if kind == "model":
             st = it.get("structure") or ""
-            if fixed_structs and st in ("full", "pruned") and st not in fixed_structs:
+            if fixed_structs_eff and st in ("full", "pruned") and st not in fixed_structs_eff:
                 compatible = False
                 reason = "不兼容：与此工作流固定 LoRA 结构（%s）不匹配，请选择同结构档位" % "/".join(fixed_structs)
             elif mode in FORBID_FASTH3 and (it.get("family") == "fasth3" or "fasth3" in base.lower() or "fastvideo" in base.lower()):
@@ -902,6 +946,8 @@ def _lora_stage_spec(wid):
 
 
 def _build_workflow_models(models, encoders, loras):
+    from . import workflows as _wfs
+    _rmap = _wfs.runnable_map()
     decl = declarations()
     lora_by_name = {str(it.get("name") or "").lower(): it for it in loras or []}
     lora_by_base = {str(it.get("base") or "").lower(): it for it in loras or []}
@@ -937,8 +983,11 @@ def _build_workflow_models(models, encoders, loras):
             multi_ref_only = False
             _du_m = info.get("defaultUnet") or ""
             _model_opts_m = _ensure_default_option(_options_for(mode, "model", models, decl, _du_m, fixed, multi_ref_only=False), "model", _du_m)
+        _rm = _rmap.get(wid) or {"runnable": True, "missingNodes": []}
         out[wid] = {
             "mode": mode,
+            "runnable": _rm.get("runnable", True),
+            "missingNodes": _rm.get("missingNodes") or [],
             "multiRefOnly": bool(multi_ref_only),
             "notes": notes,
             "defaultUnet": info.get("defaultUnet") or "",
@@ -959,6 +1008,9 @@ def build_catalog():
     if _CACHE["data"] is not None and now - _CACHE["ts"] < _TTL:
         return _CACHE["data"]
     models = sorted(_scan(COMFY_MODELS, "diffusion_models", "model", lambda n: bool(_MODEL_RE.search(n)), lambda n: bool(_MODEL_EXCLUDE_RE.search(n))), key=_sort_key)
+    _gguf_models = sorted(_scan(COMFY_MODELS, "diffusion_models", "model", lambda n: ("hyperflow" in n.lower()), None, allow_exts=(".gguf",)), key=_sort_key)
+    _known_m = {m.get("name") for m in models}
+    models = models + [g for g in _gguf_models if g.get("name") not in _known_m]
     encoders = sorted(_scan(COMFY_MODELS, "text_encoders", "encoder", lambda n: bool(_ENCODER_RE.search(n))), key=_sort_key)
     loras = sorted(_scan(COMFY_MODELS, "loras", "lora", lambda n: bool(_LORA_RE.search(n)), lambda n: bool(_LORA_EXCLUDE_RE.search(n))), key=_sort_key)
     upscalers = sorted(_scan(COMFY_MODELS, "upscale_models", "upscaler", lambda n: re.search(r"(ultrasharp|realesrgan|esrgan|nmkd|remacri|superscale)", n, re.I) is not None), key=lambda x: x.get("name") or "")
@@ -1004,7 +1056,10 @@ def workflow_models():
 
 
 def video_workflows():
-    """工作流包中可做视频生成的条目（轻量摘要，不触发 ComfyUI 节点检测）。"""
+    """工作流包中可做视频生成的条目（摘要 + 图槽能力 + 基于缓存节点的可运行标记）。"""
+    from . import workflows as _wfs
+    from . import prompt_format as _pf
+    _rmap = _wfs.runnable_map()
     decl = declarations()
     out = []
     for wid, e in _video_entries():
@@ -1021,6 +1076,11 @@ def video_workflows():
         for n in ((decl.get("modes") or {}).get(mode) or {}).get("notes") or []:
             if n not in notes:
                 notes.append(n)
+        _map_vw = e.get("mapping") or {}
+        _aud_cap_vw = len(_map_vw.get("audios") or []) if isinstance(_map_vw.get("audios") or [], list) else 1
+        _vid_cap_vw = len(_map_vw.get("videos") or []) if isinstance(_map_vw.get("videos") or [], list) else 1
+        _fmt_vw = _pf.derive_format(wid, e, params={"duration": e.get("defaultSeconds") or 8}, slots={"img": ["x"] * max(1, int((e.get("required") or {}).get("images") or 0))}, is_h3=_pf.is_h3_workflow(wid, e, info.get("defaultUnet") or ""), default_unet=info.get("defaultUnet") or "")
+        _rm_vw = _rmap.get(wid) or {"runnable": True, "missingNodes": []}
         out.append({
             "id": e.get("id") or wid,
             "name": e.get("name") or wid,
@@ -1028,6 +1088,14 @@ def video_workflows():
             "mode": mode,
             "multiRef": bool(multi_ref_vw),
             "imgCap": img_cap_vw,
+            "audCap": _aud_cap_vw,
+            "vidCap": _vid_cap_vw,
+            "mapping": {"images": _map_vw.get("images") or [], "audios": _map_vw.get("audios") or [], "videos": _map_vw.get("videos") or []},
+            "defaultSeconds": e.get("defaultSeconds"),
+            "promptKind": _fmt_vw.get("kind"),
+            "durationByInput": bool(_fmt_vw.get("duration_by_input")),
+            "runnable": bool(_rm_vw.get("runnable", True)),
+            "missingNodes": _rm_vw.get("missingNodes") or [],
             "defaultUnet": info.get("defaultUnet") or "",
             "defaultClip": info.get("defaultClip") or "",
             "modelNotes": notes,

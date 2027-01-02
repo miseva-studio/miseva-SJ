@@ -9,7 +9,7 @@ import time
 
 from fastapi import APIRouter, HTTPException, Request
 
-from .. import config as cfg, db, llm, model_catalog, plan_store, skill_engine, video_ai, workflows, stale, writing_spec
+from .. import config as cfg, db, llm, model_catalog, plan_store, skill_engine, video_ai, workflows, stale, writing_spec, prompt_format as _pfmt
 from ..rules import _rules
 from ..common import _llm_done, _llm_fail, _llm_task, normalize_prompt_sections, translate_prompt_cn
 from ..preset_engine import compose_prompt_context, check_text, shot_check_ctx, record_usage, score_prompt, apply_overrides, get_model_profile, project_model
@@ -104,6 +104,55 @@ def _slot_assets(shot):
     return out
 
 
+def _asset_media_url(aid):
+    a = db.one("SELECT id,path FROM assets WHERE id=?", (aid,))
+    if a and a.get("path"):
+        return "/media/" + a["path"]
+    return ""
+
+
+def _media_refs_by_slot(shot, key):
+    out = []
+    for aid in _slots(shot).get(key) or []:
+        if not aid:
+            continue
+        u = _asset_media_url(aid)
+        if u:
+            out.append(u)
+    return out
+
+
+def _valid_slots(shot):
+    sl = _slots(shot)
+    out = {}
+    for k in ("img", "aud", "vid"):
+        arr = []
+        for aid in sl.get(k) or []:
+            if not aid:
+                continue
+            if db.one("SELECT id FROM assets WHERE id=?", (aid,)):
+                arr.append(aid)
+        out[k] = arr
+    return out
+
+
+def _shot_fmt(shot, params=None, wid_override=""):
+    prm = _params(shot)
+    if isinstance(params, dict):
+        prm.update(params)
+    wid = str(wid_override or prm.get("workflowId") or "").strip()
+    e, _g = workflows.load_entry(wid) if wid else (None, None)
+    if not e:
+        e = _wf_entry(wid) or {}
+    du = str(prm.get("unetFile") or "")
+    fmt = _pfmt.derive_format(
+        wid, e, params=prm, slots=_valid_slots(shot),
+        shot_duration=prm.get("duration") or shot.get("duration"),
+        default_unet=du,
+    )
+    return fmt, prm, e
+
+
 def _image_refs(shot):
     slots = _slots(shot)
     imgs = []
@@ -117,88 +166,108 @@ def _image_refs(shot):
 
 
 def _issues(shot, prompt, params=None, catalog=None):
-    params = params if isinstance(params, dict) else _params(shot)
+    fmt, _prm_merged, wf = _shot_fmt(shot, params)
     catalog = catalog or model_catalog.build_catalog()
     issues = []
     p = str(prompt if prompt is not None else (shot.get("prompt") or "")).strip()
-    slots = _slots(shot)
-    imgs = [x for x in slots.get("img") or [] if x]
-    auds = [x for x in slots.get("aud") or [] if x]
-    vids = [x for x in slots.get("vid") or [] if x]
+    vsl = _valid_slots(shot)
+    imgs = [x for x in vsl.get("img") or [] if x]
+    auds = [x for x in vsl.get("aud") or [] if x]
+    vids = [x for x in vsl.get("vid") or [] if x]
+    wid = fmt.get("wid") or ""
+    kind = fmt.get("kind")
     if not p:
-        issues.append({"level": "error", "code": "empty_prompt", "message": "本段还没有填写/生成英文提示词"})
+        issues.append({"level": "error", "code": "empty_prompt", "message": "本段还没有填写/生成提示词"})
     else:
-        if re.search(r"[\u4e00-\u9fff]", p):
-            issues.append({"level": "warn", "code": "cjk", "message": "英文投喂提示词里包含中文，建议转成英文（台词可保留中文引号）"})
+        if kind == "freeform" and re.search(r"[\u4e00-\u9fff]", p.replace(re.sub(r'"[^"]*"', '', p), '')) and not re.search(r'"[^"]*[\u4e00-\u9fff][^"]*"', p):
+            issues.append({"level": "warn", "code": "cjk_freeform", "message": "正文出现中文：若非台词原文，建议改写成英文以稳定模型表现"})
+        elif kind != "freeform" and re.search(r"[\u4e00-\u9fff]", p):
+            issues.append({"level": "warn", "code": "cjk", "message": "正文里包含中文，除 <d> 台词/画面文字外建议用英文描述"})
         if "<!--" in p or "options" in p.lower():
             issues.append({"level": "warn", "code": "markup", "message": "提示词里含有选项/注释标记，建议清理"})
-        if len(p) > 3500:
-            issues.append({"level": "warn", "code": "too_long", "message": "提示词偏长（%d 字符），可能超出模型上下文" % len(p)})
-        for kind, tags, have, label in (
-            ("image", r"<(?:Picture|Image)\s+(\d+)>", len(imgs), "图片"),
-            ("audio", r"<Audio\s+(\d+)>", len(auds), "音频"),
-            ("video", r"<Video\s+(\d+)>", len(vids), "视频"),
-        ):
-            nums = [int(x) for x in re.findall(tags, p, re.I)]
-            if nums and max(nums) > have:
-                issues.append({"level": "warn", "code": "ref_missing_" + kind, "message": "提示词引用了 %s %d，但资产卡只绑定了 %d 个%s素材" % (label, max(nums), have, label)})
-        if imgs and not re.search(r"<(?:Picture|Image)\s+\d+>", p, re.I):
-            issues.append({"level": "info", "code": "ref_unused", "message": "资产卡已绑定 %d 张图片，但提示词里没有 <Picture N> 引用标记" % len(imgs)})
-    wid = str(params.get("workflowId") or "")
-    wf = _wf_entry(wid)
-    if wf:
-        try:
-            _m_imgs = (wf.get("mapping") or {}).get("images")
-            _img_cap = len(_m_imgs) if isinstance(_m_imgs, list) else 0
-            if _img_cap and len(imgs) > _img_cap:
-                issues.append({"level": "warn", "code": "slot_overflow_images", "message": "当前工作流只接收前 %d 张图片输入，多绑的 %d 张不会作为图片传给模型（请把首帧放在图1，其余素材外观靠提示词写准，或换多参考工作流）" % (_img_cap, len(imgs) - _img_cap)})
-        except Exception:
+        if len(p) > 4500 and kind != "freeform":
+            issues.append({"level": "warn", "code": "too_long", "message": "提示词偏长（%d 字符），建议精简冗余描述" % len(p)})
+        if kind.startswith("h3_"):
+            for _tk, _pat, _have, _lbl in (
+                ("image", r"<(?:Picture|Image)\s+(\d+)>", len(imgs), "图片"),
+                ("audio", r"<Audio\s+(\d+)>", len(auds), "音频"),
+                ("video", r"<Video\s+(\d+)>", len(vids), "视频"),
+            ):
+                nums = [int(x) for x in re.findall(_pat, p, re.I)]
+                if nums and max(nums) > _have:
+                    issues.append({"level": "error", "code": "ref_missing_" + _tk, "message": "提示词引用了 %s %d，但资产卡实际只有 %d 个有效%s素材" % (_lbl, max(nums), _have, _lbl)})
+        issues.extend(_pfmt.check_format_issues(kind, p, fmt.get("dur_sec"), fmt.get("img_cap"), len(imgs), len(auds), len(vids)))
+        # 非 H3 / 非六段时过滤掉 check_text 里按六段强制要求的误报，只保留内容红线类
+        if kind != "h3_ref2va":
             pass
-        req = wf.get("required") or {}
-        try:
-            need_img = int(req.get("images") or 0)
-        except Exception:
-            need_img = 0
-        if need_img and not imgs and not (wf.get("frameMode") and False):
-            issues.append({"level": "error", "code": "need_ref_image", "message": "工作流「%s」至少需要 %d 张参考图，请先在资产卡绑定图片" % (wf.get("name") or wid, need_img)})
-        lo, hi = wf.get("durationMin"), wf.get("durationMax")
-        try:
-            dur = float(params.get("duration") or 0)
-        except Exception:
-            dur = 0
-        if dur and lo is not None and dur < float(lo):
-            issues.append({"level": "warn", "code": "duration_short", "message": "当前时长 %ss 小于该工作流下限 %ss" % (dur, lo)})
-        if dur and hi is not None and dur > float(hi):
-            issues.append({"level": "warn", "code": "duration_long", "message": "当前时长 %ss 超过该工作流上限 %ss" % (dur, hi)})
-    # 已选模型/编码器是否仍在本机
-    unet = str(params.get("unetFile") or "").strip()
-    clip = str(params.get("clipFile") or "").strip()
-    if unet and not any(x.get("name") == unet for x in catalog.get("models") or []):
-        issues.append({"level": "error", "code": "model_missing", "message": "已选主模型在本机不存在：%s" % unet})
-    if clip and not any(x.get("name") == clip for x in catalog.get("encoders") or []):
-        issues.append({"level": "error", "code": "encoder_missing", "message": "已选编码器在本机不存在：%s" % clip})
-    # 所选模型是否与当前工作流模式/固定 LoRA 结构匹配
+
+    if wf:
+        _img_cap = int(fmt.get("img_cap") or 0)
+        if _img_cap and len(imgs) > _img_cap:
+            if fmt.get("is_h3"):
+                issues.append({"level": "error", "code": "slot_overflow_images", "message": "当前工作流只接收 %d 张参考图，已绑定 %d 张：超出的图传不进模型，请解绑多余图片或换多参考工作流" % (_img_cap, len(imgs))})
+            else:
+                issues.append({"level": "warn", "code": "slot_overflow_images", "message": "当前工作流只接收前 %d 张图片输入，其余 %d 张不会作为图片传入（已要求提示词用文字写准其外观）" % (_img_cap, len(imgs) - _img_cap)})
+        need_img, need_aud, need_vid = int(fmt.get("img_req") or 0), int(fmt.get("aud_req") or 0), int(fmt.get("vid_req") or 0)
+        if len(imgs) < need_img:
+            issues.append({"level": "error", "code": "need_ref_image", "message": "工作流「%s」至少需要 %d 张参考图，当前仅有效绑定 %d 张，请先绑定首帧/参考图" % (wf.get("name") or wid, need_img, len(imgs))})
+        if len(auds) < need_aud:
+            issues.append({"level": "error", "code": "need_ref_audio", "message": "工作流「%s」需要 %d 个音频素材，当前仅绑定 %d 个，请在「音」槽绑定音频" % (wf.get("name") or wid, need_aud, len(auds))})
+        if len(vids) < need_vid:
+            issues.append({"level": "error", "code": "need_ref_video", "message": "工作流「%s」需要 %d 个参考视频，当前仅绑定 %d 个，请在「视」槽绑定视频素材" % (wf.get("name") or wid, need_vid, len(vids))})
+        if not fmt.get("duration_by_input"):
+            lo, hi = fmt.get("duration_min"), fmt.get("duration_max")
+            try:
+                dur = float(fmt.get("dur_raw") or fmt.get("dur_sec") or 0)
+            except Exception:
+                dur = 0
+            if dur and lo is not None and dur < float(lo):
+                issues.append({"level": "error", "code": "duration_short", "message": "当前时长 %gs 小于该工作流下限 %gs，请先把秒数调到 %g~%g 范围内" % (dur, float(lo), float(lo), float(hi or lo))})
+            if dur and hi is not None and dur > float(hi):
+                issues.append({"level": "error", "code": "duration_long", "message": "当前时长 %gs 超过该工作流上限 %gs，请先把秒数调到 %g~%g 范围内" % (dur, float(hi), float(lo or 1), float(hi))})
+        elif wf.get("durationByInput") or fmt.get("duration_by_input"):
+            issues.append({"level": "info", "code": "duration_by_input", "message": "本工作流出片时长由输入视频/图生参数决定，下方秒数不直接控制成片长度"})
+
+    unet = str(_prm_merged.get("unetFile") or "").strip()
+    clip = str(_prm_merged.get("clipFile") or "").strip()
     wm = (model_catalog.workflow_models().get(wid) or {}) if wid else {}
-    if unet and wm.get("models"):
-        hit = next((x for x in wm.get("models") or [] if x.get("name") == unet), None)
+    wm_models = wm.get("models") or []
+    wm_encs = wm.get("encoders") or []
+    if unet:
+        if not any(x.get("name") == unet for x in (catalog.get("models") or [])) and not any(x.get("name") == unet for x in wm_models):
+            issues.append({"level": "error", "code": "model_missing", "message": "已选主模型在本机不存在或不适用该工作流：%s" % unet})
+        hit = next((x for x in wm_models if x.get("name") == unet), None)
         if hit and hit.get("compatible") is False:
-            issues.append({"level": "warn", "code": "model_incompatible", "message": "主模型与当前工作流不匹配：%s" % (hit.get("reason") or "")})
-    if clip and wm.get("encoders"):
-        hit = next((x for x in wm.get("encoders") or [] if x.get("name") == clip), None)
+            issues.append({"level": "error", "code": "model_incompatible", "message": "主模型与当前工作流不匹配：%s" % (hit.get("reason") or "")})
+        elif not hit and wm_models and unet in [x.get("name") for x in (catalog.get("models") or [])]:
+            # 模型存在但不在该工作流候选白名单内（例如 H3 工作流选 LTX 权重）
+            issues.append({"level": "error", "code": "model_wrong_family", "message": "所选主模型不属于当前工作流的模型族，请从当前工作流模型下拉中重选"})
+    if clip:
+        if not any(x.get("name") == clip for x in (catalog.get("encoders") or [])) and not any(x.get("name") == clip for x in wm_encs):
+            issues.append({"level": "error", "code": "encoder_missing", "message": "已选编码器在本机不存在或不适用：%s" % clip})
+        hit = next((x for x in wm_encs if x.get("name") == clip), None)
         if hit and hit.get("compatible") is False:
-            issues.append({"level": "warn", "code": "encoder_incompatible", "message": "编码器与当前工作流不匹配：%s" % (hit.get("reason") or "")})
+            issues.append({"level": "error", "code": "encoder_incompatible", "message": "编码器与当前工作流不匹配：%s" % (hit.get("reason") or "")})
+    if wid and wm.get("runnable") is False and wm.get("missingNodes"):
+        issues.append({"level": "error", "code": "workflow_missing_nodes", "message": "该工作流在本机 ComfyUI 缺少节点：%s" % "、".join((wm.get("missingNodes") or [])[:5])})
+
     for key, label in (("turboFile", "加速 LoRA"), ("extraLora", "风格 LoRA")):
-        f = str(params.get(key) or "").strip()
+        f = str(_prm_merged.get(key) or "").strip()
         if f and not any(x.get("name") == f for x in catalog.get("loras") or []):
             issues.append({"level": "warn", "code": "lora_missing", "message": "已选%s在本机不存在：%s" % (label, f)})
-    # 资产卡重复绑定
     all_slots = imgs + auds + vids
     if len(all_slots) != len(set(all_slots)):
         issues.append({"level": "warn", "code": "slot_dup", "message": "资产卡有素材被绑定到了多个槽位"})
-    # 设置里「规则与预设 → 检查规则」启用的内置/自定义检查（含检测词）
     try:
         for _x in check_text(scope="prompt", text=p, ctx=shot_check_ctx(shot)):
-            issues.append({"level": _x.get("level") or "warn", "code": _x.get("code") or "rule", "message": _x.get("message") or ""})
+            _code = _x.get("code") or "rule"
+            _msg = _x.get("message") or ""
+            _cid = str(_x.get("id") or "").lower()
+            if kind != "h3_ref2va" and _cid in ("h6",):
+                continue
+            if kind == "freeform" and _cid in ("h1", "h5"):
+                continue
+            issues.append({"level": _x.get("level") or "warn", "code": _code, "message": _msg})
     except Exception:
         pass
     return issues
@@ -231,9 +300,26 @@ async def director_patch(sid: str, req: Request):
     shot = _shot(sid)
     b = await req.json()
     sets, vals = [], []
-    if "params" in b and isinstance(b.get("params"), dict):
+    _dur_sync = None
+    if "duration" in b and b.get("duration") not in (None, ""):
+        try:
+            _dur_sync = max(1, int(round(float(str(b.get("duration")).replace("s", "").strip()))))
+        except Exception:
+            _dur_sync = None
+    _has_p = "params" in b and isinstance(b.get("params"), dict)
+    if _has_p or _dur_sync is not None:
         cur = _params(shot)
-        cur.update(b.get("params") or {})
+        if _has_p:
+            cur.update(b.get("params") or {})
+        if _dur_sync is None and b.get("params") and b["params"].get("duration") not in (None, ""):
+            try:
+                _dur_sync = max(1, int(round(float(str(b["params"].get("duration")).replace("s", "").strip()))))
+            except Exception:
+                pass
+        if _dur_sync is not None:
+            cur["duration"] = str(_dur_sync)
+            sets.append("duration=?")
+            vals.append(str(_dur_sync))
         sets.append("params=?")
         vals.append(json.dumps(cur, ensure_ascii=False))
     if "slots" in b and isinstance(b.get("slots"), dict):
@@ -271,6 +357,15 @@ async def director_apply_params(pid: str, req: Request):
         if not isinstance(cur, dict):
             cur = {}
         cur.update(params)
+        if params.get("duration") not in (None, ""):
+            try:
+                _d2 = max(1, int(round(float(str(params.get("duration")).replace("s", "").strip()))))
+                cur["duration"] = str(_d2)
+                db.execute("UPDATE shots SET params=?, duration=? WHERE id=?", (json.dumps(cur, ensure_ascii=False), str(_d2), r["id"]))
+                n += 1
+                continue
+            except Exception:
+                pass
         db.execute("UPDATE shots SET params=? WHERE id=?", (json.dumps(cur, ensure_ascii=False), r["id"]))
         n += 1
     return {"ok": True, "updated": n}
@@ -328,6 +423,9 @@ async def prompt_fix(sid: str, req: Request):
     _tid_pf = _llm_task(shot.get("project_id"), "prompt_fix",
                         "一键修正提示词：" + (shot.get("title") or ("第%s段" % (shot.get("idx") or ""))).strip()[:30],
                         {"shot_id": sid})
+    _fmt_pf_d, _prm_pf, _e_pf = _shot_fmt(shot, b.get("params") if isinstance(b, dict) and isinstance(b.get("params"), dict) else None,
+                                          str(b.get("workflowId") or "") if isinstance(b, dict) else "")
+    _kind_pf = _fmt_pf_d.get("kind")
     assets = _slot_assets(shot)
     slot_lines = []
     idx = {"image": 0, "audio": 0, "video": 0}
@@ -335,70 +433,56 @@ async def prompt_fix(sid: str, req: Request):
     for a in assets:
         k = a.get("slot_kind") or "image"
         idx[k] += 1
-        slot_lines.append(f"<{tag[k]} {idx[k]}> = {a.get('name') or a.get('id')}（{a.get('purpose') or ''}）")
-    _plan_pf = plan_store.effective(shot.get("project_id") or "", shot.get("script_id") or "")
-    _fmt_pf = str(_plan_pf.get("format") or "ref2va").strip().lower()
-    _old_pf = shot.get("prompt") or prompt or ""
-    if ("subject_definitions:" in _old_pf) or ("retention_analysis:" in _old_pf):
-        _shape_pf = "six"
-    elif "integrated_multimodal_description:" in _old_pf:
-        _shape_pf = "three"
-    else:
-        _shape_pf = "six" if _fmt_pf in ("ref2va", "") else "three"
-    if _shape_pf == "six":
-        sys = (
-            "你是短剧视频提示词医生。请修正这段 MiniMax H3 Ref2VA 六段式视频提示词："
-            "1) 保持 H3 官方六段字段名与顺序：subject_definitions / summary / retention_analysis / detailed_description / overall_soundscape / non_diegetic_music，各占一行加英文冒号，一个不许缺、顺序不许换；"
-            "2) 正文用英文（对白、歌词、画面内文字保留原语言；对白写 <d>[Chinese] …</d>，说话人用 (S1)）；"
-            "3) subject_definitions 逐个定义 <Subject N>，只在行内引用真实给出的 <Picture N>/<Audio N>/<Video N>；retention_analysis 一行一个标签（<Subject N> (appears in [Shot 1], …): fully_preserved — reason）；"
-            "4) detailed_description 从 [Shot 1] 开始，写清景别、画面、人物动作、镜头运动、光线氛围、对白，后续真实切镜写 [Shot N] At MM:SS.mmm；"
-            "5) 每个字段都必须写出实际内容；没有配乐时写成两行「non_diegetic_music:」换行「N/A」，其他字段禁止写 N/A、None、无、暂无、TBD 等占位符；没有额外音效写清自然环境声；清理 <!--options-->、选项列表、markdown 代码块等非提示词内容；保留原剧情含义，只能引用给定素材标签。只输出修正后的提示词正文，不要解释。"
-        )
-    else:
-        sys = (
-            "你是短剧视频提示词医生。请修正这段 MiniMax H3 三栏视频提示词："
-            "1) 保持三栏字段名与顺序：integrated_multimodal_description / overall_soundscape / non_diegetic_music，各占一行加英文冒号，一个不许缺；"
-            "2) 正文用英文（对白、歌词、画面内文字保留原语言；对白写 <d>[Chinese] …</d>）；"
-            "3) integrated_multimodal_description 从 [Shot 1] 开始写清景别、画面、人物动作、镜头运动、光线氛围、对白，后续真实切镜写 [Shot N] At MM:SS.mmm；不用 <Subject N>/<Audio N> 等参考标签；"
-            "4) 每个字段都必须写出实际内容；没有配乐时写成两行「non_diegetic_music:」换行「N/A」，其他字段禁止写 N/A、None、无、暂无、TBD 等占位符；没有额外音效写清自然环境声；清理 <!--options-->、选项列表、markdown 代码块等非提示词内容；保留原剧情含义。只输出修正后的提示词正文，不要解释。"
-        )
+        _nm = a.get("name") or a.get("id")
+        if _kind_pf == "freeform":
+            _in_img = (k == "image" and idx[k] <= int(_fmt_pf_d.get("img_cap") or 0))
+            slot_lines.append(("实际入图参考素材" if _in_img else "仅文字外观参考素材（不作为图片传入）") + "：%s（%s）" % (_nm, a.get("purpose") or ""))
+        else:
+            slot_lines.append(f"<{tag[k]} {idx[k]}> = {_nm}（{a.get('purpose') or ''}）")
+
+    _mp_pf = get_model_profile(_fmt_pf_d.get("prompt_model"))
+    _sys_base_pf, _model_pf, _use_sk_pf = _pfmt.build_system_and_ctx_contract(_kind_pf, _fmt_pf_d.get("prompt_model"), _mp_pf, _fmt_pf_d.get("dur_sec"))
+    _doctor_hdr = "你是短剧视频提示词医生。请修正用户给出的当前提示词，在保留原剧情与对白的前提下，把格式、标签、时长与画面动作修到完全符合下方契约要求。\n"
+    sys = _doctor_hdr + _sys_base_pf
     _ov_pf = b.get("preset_override") if isinstance(b, dict) else None
-    if _ov_pf is None and not (isinstance(b, dict) and b.get("model")):
-        try:
-            _ov_pf = json.loads(shot.get("params") or "{}").get("presetOverride")
-        except Exception:
-            _ov_pf = None
-    _rules_pf, _model_pf = apply_overrides(_rules(), _ov_pf if isinstance(_ov_pf, (list, dict)) else None, ((b.get("model") if isinstance(b, dict) else None) or project_model(shot.get("project_id")) or None))
-    _mpf = get_model_profile(_model_pf)
-    if _mpf and _mpf.get("id") != "h3":
-        _zh_pf = str(_mpf.get("lang") or "") == "zh"
-        sys = (
-            "你是短剧提示词医生。请按「%s」的写法与格式修正下面这段提示词：" % (_mpf.get("name") or _model_pf)
-            + ("1) 正文用中文；" if _zh_pf else "1) 正文用英文；")
-            + "2) 清理 <!--options-->、选项列表、markdown 代码块等非提示词内容；"
-            + "3) 按镜头顺序写清景别、画面、人物动作、镜头运动、光线氛围、对白；"
-            + "4) 保留原有剧情含义与对白；5) 严格遵循下方【目标模型适配】的格式与写法；只输出修正后的提示词正文，不要解释。"
-        )
+    if _ov_pf is None:
+        _ov_pf = _prm_pf.get("presetOverride")
+    _rules_pf, _ov_model_pf = apply_overrides(_rules(), _ov_pf if isinstance(_ov_pf, (list, dict)) else None, _model_pf)
     _ctx_pf = compose_prompt_context("prompt_fix", rules=_rules_pf, shot=shot, model=_model_pf, extra={"script_id": shot.get("script_id") or "", "text": prompt[:1200]})
-    sys = sys + _ctx_pf["text"]
+    _ctx_txt_pf = _ctx_pf.get("text") or ""
+    _ctx_lim_pf = 3000 if _kind_pf == "freeform" else 4600
+    if len(_ctx_txt_pf) > _ctx_lim_pf:
+        _ti_pf = _ctx_txt_pf.rfind("【目标模型适配】")
+        _tk_pf = _ctx_txt_pf[_ti_pf:] if _ti_pf >= 0 else ""
+        _hk_pf = _ctx_txt_pf[:_ti_pf] if _ti_pf >= 0 else _ctx_txt_pf
+        _ctx_txt_pf = _hk_pf[:_ctx_lim_pf] + "\n……（次要规则按预算精简）\n" + _tk_pf
+    sys = sys + _ctx_txt_pf
     _sk_user_pf = _ctx_pf.get("user_text") or ""
-    _sk_pf = skill_engine.prepare("prompt_fix", shot.get("project_id"), prompt[:1200])
-    if _sk_pf:
-        sys = sys + "\n\n" + _sk_pf["text"]
-    user = f"当前提示词：\n{prompt[:6000]}\n\n本段可用参考素材：\n" + ("\n".join(slot_lines) or "（暂无绑定素材）")
-    if _sk_user_pf:
-        user = user + "\n\n" + _sk_user_pf
+    _sk_pf = skill_engine.prepare("prompt_fix", shot.get("project_id"), prompt[:1200]) if _use_sk_pf else None
+    if _sk_pf and _use_sk_pf:
+        sys = sys + "\\n\\n" + _sk_pf["text"]
+    _user_prompt_in = prompt[:12000]
+    user = f"当前提示词（需要修正的对象）：\\n{_user_prompt_in}\\n\\n本段可用参考素材：\\n" + ("\\n".join(slot_lines) or "（暂无绑定素材）")
+    if _kind_pf == "freeform":
+        user += "\\n\\n注意：上方「当前提示词」若带有 H3 栏名或 <Picture>/<Subject> 标签，请全部去掉，把其中的画面信息整合改写成符合目标模型写法契约的连续自然语言提示词。"
+    else:
+        user += "\\n\\n注意：若「当前提示词」的段落结构或标签与本契约不符（例如混用了六段式或三栏式），必须改写为契约规定的标准结构。"
+    if _sk_user_pf and _use_sk_pf:
+        user = user + "\\n\\n" + _sk_user_pf
     try:
-        out = await skill_engine.run_once(provider, model, [{"role": "system", "content": sys}, {"role": "user", "content": user}], _sk_pf, temperature=0.3)
+        out = await llm.chat_once(provider, model, [{"role": "system", "content": sys}, {"role": "user", "content": user}], temperature=0.3, max_tokens=8192, thinking="off")
+        if not str(out or "").strip():
+            out = await llm.chat_once(provider, model, [{"role": "system", "content": sys}, {"role": "user", "content": user}], temperature=0.35, max_tokens=8192, thinking="off")
     except Exception as e:
         _llm_fail(_tid_pf, f"提示词修正失败：{str(e)[:200]}")
         raise HTTPException(502, f"提示词修正失败：{str(e)[:200]}")
-    out = re.sub(r"<!--\s*options\s*-->[\s\S]*?<!--\s*/options\s*-->", "", out or "", flags=re.I)
-    out = writing_spec.clip_prompt(re.sub(r"^```[a-zA-Z]*\s*|\s*```$", "", out.strip()).strip())
-    out = normalize_prompt_sections(out)
+    out = _pfmt.finalize_prompt(_kind_pf, out, _fmt_pf_d.get("dur_sec"), len(assets), 0, 0, has_first=(idx.get("image", 0) >= 1))
+    out = writing_spec.clip_prompt(out)
+    if _kind_pf != "freeform":
+        out = normalize_prompt_sections(out)
     if not out:
-        _llm_fail(_tid_pf, "模型没有返回修正稿")
-        raise HTTPException(502, "模型没有返回修正稿")
+        _llm_fail(_tid_pf, "模型没有返回修正稿（可能是思考过程占用过多输出额度，请重试）")
+        raise HTTPException(502, "模型没有返回修正稿，请重试或检查写作模型状态")
     save_shot_prompt_version(sid, shot.get("prompt") or "", "before-fix")
     _cn_pf = await _pf_translate_cn(out, provider, model)
     db.execute("UPDATE shots SET prompt=?, prompt_cn=? WHERE id=?", (out, _cn_pf, sid))
@@ -993,7 +1077,7 @@ async def _finish_take(tid, take_id, sid, kind):
 
 async def _run_local_take(tid, take_id, sid, pid, wid, wparams):
     try:
-        await workflows.run_workflow(tid, wid, pid, wparams)
+        await workflows.run_workflow(tid, wid, pid, wparams, raise_on_error=True)
     except Exception as e:
         db.execute("UPDATE shot_takes SET status='failed', error=?, updated_at=? WHERE id=?", (str(e)[:500], db.now(), take_id))
         return
@@ -1057,17 +1141,50 @@ async def takes_generate(sid: str, req: Request):
         next_seed = shown_seed
     # 预检查本地工作流/云端接口
     wf_entry, provider, cloud_model = {}, None, ""
+    _audios_t, _videos_t = [], []
     if endpoint == "local":
         wf_entry = _wf_entry(wid)
         if not wf_entry or wf_entry.get("use") != "video":
             raise HTTPException(400, "请选择可用的视频工作流")
-        req = wf_entry.get("required") or {}
-        try:
-            need = int(req.get("images") or 0)
-        except Exception:
-            need = 0
-        if need and not images:
-            raise HTTPException(400, "工作流「%s」至少需要 %d 张参考图，请先在资产卡绑定图片" % (wf_entry.get("name") or wid, need))
+        _wfe_l, _wfg_l = workflows.load_entry(wid)
+        _wfm_l = model_catalog.workflow_models().get(wid) or {}
+        if _wfm_l.get("runnable") is False and _wfm_l.get("missingNodes"):
+            raise HTTPException(400, "当前工作流缺少本机 ComfyUI 节点（%s），请换一个可运行工作流" % "、".join(_wfm_l["missingNodes"][:5]))
+        # 把请求里最新的 params.duration 同步回 shots.duration，保证提示词/体检/出片同一值
+        if params.get("duration") not in (None, ""):
+            try:
+                _dsv = max(1, int(round(float(str(params.get("duration")).replace("s", "").strip()))))
+                params["duration"] = str(_dsv)
+                db.execute("UPDATE shots SET duration=?, params=? WHERE id=?", (str(_dsv), json.dumps(params, ensure_ascii=False), sid))
+            except Exception:
+                pass
+        _vs_t = _valid_slots(shot)
+        images = [u for u in (_asset_media_url(x) for x in _vs_t.get("img") or []) if u]
+        _audios_t = [u for u in (_asset_media_url(x) for x in _vs_t.get("aud") or []) if u]
+        _videos_t = [u for u in (_asset_media_url(x) for x in _vs_t.get("vid") or []) if u]
+        _fmt_t = _pfmt.derive_format(wid, _wfe_l, params=params, slots=_vs_t, shot_duration=params.get("duration") or shot.get("duration"), default_unet=params.get("unetFile") or "")
+        if len(images) < _fmt_t["img_req"]:
+            raise HTTPException(400, "工作流「%s」至少需要 %d 张参考图，当前有效绑定 %d 张，请先绑定图片再出片" % (wf_entry.get("name") or wid, _fmt_t["img_req"], len(images)))
+        if len(images) > _fmt_t["img_cap"] and _fmt_t["is_h3"]:
+            raise HTTPException(400, "当前 H3 工作流只接收 %d 张参考图，已绑定 %d 张；请解绑多余图片或更换多参考工作流" % (_fmt_t["img_cap"], len(images)))
+        if len(_audios_t) < _fmt_t["aud_req"]:
+            raise HTTPException(400, "当前工作流需要 %d 个音频素材（音槽），当前已绑定 %d 个" % (_fmt_t["aud_req"], len(_audios_t)))
+        if len(_videos_t) < _fmt_t["vid_req"]:
+            raise HTTPException(400, "当前工作流需要 %d 个参考视频（视槽），当前已绑定 %d 个" % (_fmt_t["vid_req"], len(_videos_t)))
+        if not _fmt_t["duration_by_input"]:
+            try:
+                _dv_t = float(str(params.get("duration") or shot.get("duration") or 0).replace("s", ""))
+            except Exception:
+                _dv_t = 0.0
+            _lo_t, _hi_t = _fmt_t.get("duration_min"), _fmt_t.get("duration_max")
+            if _dv_t and _lo_t is not None and _dv_t < float(_lo_t):
+                raise HTTPException(400, "时长 %gs 低于当前工作流下限 %gs（允许范围 %g~%g 秒），请先调整秒数" % (_dv_t, float(_lo_t), float(_lo_t), float(_hi_t)))
+            if _dv_t and _hi_t is not None and _dv_t > float(_hi_t):
+                raise HTTPException(400, "时长 %gs 超过当前工作流上限 %gs（允许范围 %g~%g 秒），请先调整秒数" % (_dv_t, float(_hi_t), float(_lo_t), float(_hi_t)))
+        if _fmt_t["kind"] == "freeform" and (_pfmt.TAG_PICTURE_RE.search(prompt) or "integrated_multimodal_description:" in prompt.lower() or "subject_definitions:" in prompt.lower()):
+            raise HTTPException(400, "当前提示词仍是 H3 标签/栏名格式，而所选工作流不读 Picture 标签。请点「重新生成提示词」或「一键修正」后再出片")
+        if _fmt_t["kind"] == "h3_t2va" and _pfmt.TAG_PICTURE_RE.search(prompt):
+            raise HTTPException(400, "当前为零图参考工作流，提示词含 <Picture> 引用标签，请重新生成提示词")
         # 兜底：多参考等模式切换后若残留了不属于本工作流候选的主模型/编码器（如 LTX 模型用于多参考），自动回退为工作流默认项
         try:
             _wm_g = (model_catalog.workflow_models().get(wid) or {})
@@ -1114,8 +1231,11 @@ async def takes_generate(sid: str, req: Request):
         if endpoint == "local":
             wp = {
                 "prompt": prompt, "seed": seed, "seconds": dur, "aspect": ratio, "images": images,
+                "audios": _audios_t, "videos": _videos_t,
                 "unetFile": params.get("unetFile") or "", "clipFile": params.get("clipFile") or "",
                 "steps": params.get("steps") or "",
+                "upscale": params.get("upscale") or "", "upscaleModel": params.get("upscaleModel") or "",
+                "audioMode": params.get("audioMode") or "",
                 "graphSets": model_catalog.resolution_overrides(wid, params),
             }
             jobs.append(("local", tid, take_id, wid, wp))

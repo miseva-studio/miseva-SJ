@@ -556,7 +556,7 @@ def compose_prompt_context(task, rules=None, shot=None, extra=None, include_chec
         # 作品类型：方案未选（workType 为空）不引用任何作品类型规则；选了只引用对应那一条
         if rid in GENRE_RULE_IDS and rid != _genre_want:
             continue
-        if prof and prof.get("id") != "h3" and rid in ("h3_t2v", "h3_i2v", "h3_flf", "h3_ref"):
+        if prof and prof.get("id") != "h3" and rid in ("h3_t2v", "h3_i2v", "h3_flf", "h3_ref", "shot_continuity", "h3_multishot", "h3_six"):
             continue
         it = rmap.get(rid)
         if not it:
@@ -565,6 +565,15 @@ def compose_prompt_context(task, rules=None, shot=None, extra=None, include_chec
         txt = _effective_rule_text(r, it, _ch)
         if not txt:
             continue
+        if prof and prof.get("id") != "h3":
+            _keep_lines = []
+            for _ln in str(txt).split("\n"):
+                if re.search(r"<\s*(Picture|Image|Subject)\s+\d|subject_definitions|retention_analysis|detailed_description\s*:|integrated_multimodal_description|overall_soundscape\s*:|Ref2VA", _ln, re.I):
+                    continue
+                _keep_lines.append(_ln)
+            txt = "\n".join(_keep_lines).strip()
+            if not txt:
+                continue
         if _ch and not (it.get("opt_texts") or {}).get(_ch):
             txt = txt + "（写法档位：%s，请按该档位调整详略与篇幅）" % _ch
         rlines.append("- %s：%s" % (it.get("title") or rid, txt))
@@ -824,9 +833,36 @@ def compose_prompt_context(task, rules=None, shot=None, extra=None, include_chec
 
     text = ""
     if blocks:
+        if prof and prof.get("id") != "h3":
+            _new_blocks = []
+            _tail_model = []
+            _h3_pat = re.compile(r"<\s*(Picture|Image|Subject)\s+\d|subject_definitions|retention_analysis|integrated_multimodal_description|non_diegetic_music\s*:|Ref2VA|六段结构|【官方", re.I)
+            for _bi, _b in enumerate(blocks):
+                if _b.startswith("【目标模型适配】"):
+                    _tail_model.append(_b)
+                    continue
+                if _b.startswith("【检查要求"):
+                    continue
+                if _b.startswith("【写作规则") or _b.startswith("【写法配方") or _b.startswith("【技能"):
+                    _kb = [ln for ln in _b.split("\n") if not _h3_pat.search(ln) and ("Picture" not in ln and "<Subject" not in ln or "【" in ln)]
+                    if len(_kb) > 1:
+                        _new_blocks.append("\n".join(_kb))
+                else:
+                    _new_blocks.append(_b)
+            if _tail_model:
+                _new_blocks = _new_blocks + _tail_model
+            blocks = _new_blocks
+        _model_tail = ""
+        if blocks and blocks[-1].startswith("【目标模型适配】") and prof and prof.get("id") != "h3":
+            _model_tail = blocks.pop()
         body = "\n\n".join(blocks)
         if len(body) > BUDGET_CHARS:
             body = body[:BUDGET_CHARS] + "\n……（规则/预设内容较长，已按预算截断）"
+        if _model_tail:
+            _guard = ("【目标模型格式契约（最高优先级，压轴执行，覆盖上方任何与之冲突的规则或示例）】\n"
+                      "你必须只输出目标模型要求的连续自然语言提示词正文：严禁出现 <Picture>/<Subject>/<Audio> 等任何尖括号参考标签，"
+                      "严禁出现 subject_definitions / integrated_multimodal_description / overall_soundscape 等任何 H3 栏名或六段标题，严禁 Markdown 标题与代码块。\n")
+            body = body + "\n\n" + _guard + _model_tail
         text = "\n\n" + body + "\n"
     trace["chars"] = len(text)
     return {"text": text, "trace": trace, "user_text": _skill_user_text}
@@ -972,7 +1008,16 @@ def check_text(rules=None, scope="prompt", text="", ctx=None):
         impl("h1", h1)
 
         def h2(t, _):
-            ms = list(re.finditer(r"\[Shot\s+(\d+)\]([^\n\[]{0,50})", t, re.I))
+            # 只在画面描述栏（六段的 detailed_description 或三栏的 integrated_multimodal_description）内检查行首 [Shot N] 切点，
+            # 避免 retention_analysis 中 "(appears in [Shot 1], [Shot 2])" 等镜头引用被误当成切点重复检查。
+            m_start = re.search(r"(?im)^\s*(detailed_description|integrated_multimodal_description)\s*:\s*", t)
+            seg_txt = t
+            if m_start:
+                seg_txt = t[m_start.end():]
+                m_end = re.search(r"(?im)^\s*(overall_soundscape|non_diegetic_music)\s*:", seg_txt)
+                if m_end:
+                    seg_txt = seg_txt[:m_end.start()]
+            ms = list(re.finditer(r"(?im)^\s*\[Shot\s+(\d+)\]([^\n\[]{0,60})", seg_txt))
             if not ms:
                 return ""
             times = []
@@ -980,7 +1025,7 @@ def check_text(rules=None, scope="prompt", text="", ctx=None):
             for m in ms:
                 n = int(m.group(1))
                 tail = m.group(2) or ""
-                tm = re.search(r"(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?", tail)
+                tm = re.search(r"At\s+(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?", tail, re.I)
                 if tm:
                     sec = int(tm.group(1)) * 60 + int(tm.group(2)) + int((tm.group(3) or "0").ljust(3, "0")[:3]) / 1000.0
                     if n == 1 and sec > 0.5:

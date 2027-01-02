@@ -115,6 +115,39 @@ def graph_classes(g):
     return {n.get("class_type") for n in g.values() if isinstance(n, dict) and n.get("class_type")}
 
 
+def comfy_classes_cached():
+    return set(_objs.get("classes") or set())
+
+
+def _sync_refresh_objs_once():
+    """冷启动缓存为空时同步拉一次 ComfyUI /object_info（最多 3 秒），避免重启后短暂误判全部可运行。"""
+    try:
+        import urllib.request, json as _json
+        with urllib.request.urlopen(_base() + "/object_info", timeout=8) as r:
+            keys = set(_json.loads(r.read().decode("utf-8")).keys())
+        if keys:
+            _objs["classes"] = keys
+            _objs["ts"] = time.time()
+    except Exception:
+        pass
+
+
+def runnable_map():
+    """同步返回 {wid: {runnable, missingNodes}}；基于当前缓存的 ComfyUI 节点类名（冷启动空缓存同步拉取）。"""
+    have = _objs.get("classes") or set()
+    res = {}
+    if not os.path.isdir(PACK_DIR):
+        return res
+    for wid in sorted(os.listdir(PACK_DIR)):
+        e, g = load_entry(wid)
+        if not e or not g:
+            continue
+        classes = graph_classes(g)
+        missing_nodes = sorted(c for c in classes if c not in have) if have else []
+        res[wid] = {"runnable": not missing_nodes, "missingNodes": missing_nodes}
+    return res
+
+
 async def catalog():
     """工作流目录：结果 TTL 缓存 + 并发去重；构建放线程池，不阻塞事件循环。"""
     now = time.time()
@@ -197,19 +230,36 @@ def _apply(g, e, params, uploaded, audios_up=None, videos_up=None):
         unet = (params.get("unetFile") or "").strip()
         clip = (params.get("clipFile") or "").strip()
         steps = params.get("steps")
-        for node in g.values():
+        _unet_nids = sorted(
+            [nid for nid, n in g.items() if isinstance(n, dict) and (
+                str(n.get("class_type", "")).lower() in ("unetloader", "unetloadergguf", "unetloaderggufadvanced", "hyperflowloader", "diffusionmodelloader")
+            )],
+            key=lambda x: int(x) if str(x).isdigit() else 10**9,
+        )
+        # 只覆盖主采样链第一个主模型加载节点，避免误改二采放大模型
+        _u_set = set(_unet_nids[:1])
+        _clip_nids = sorted(
+            [nid for nid, n in g.items() if isinstance(n, dict) and "cliploader" in str(n.get("class_type", "")).lower().replace("_", "")],
+            key=lambda x: int(x) if str(x).isdigit() else 10**9,
+        )
+        _c_set = set(_clip_nids[:1])
+        _clow = (clip or "").lower()
+        _new_ctype = ("ltxv" if "gemma" in _clow else ("minimax" if ("qwen3vl" in _clow or "h3" in _clow) else ("wan" if "umt5" in _clow else None)))
+        for nid, node in g.items():
             if not isinstance(node, dict):
                 continue
             ct = (node.get("class_type") or "").lower()
             ins = node.get("inputs") or {}
-            if unet and ("unet" in ct or "diffusionmodelload" in ct or "hyperflow" in ct):
+            if unet and nid in _u_set:
                 for k in ("unet_name", "diffusion_model", "model_name"):
                     if k in ins:
                         ins[k] = unet
-            if clip and "clip" in ct:
+            if clip and nid in _c_set:
                 for k in ("clip_name", "model_name"):
                     if k in ins:
                         ins[k] = clip
+                if _new_ctype and "type" in ins:
+                    ins["type"] = _new_ctype
             if steps not in (None, "") and "steps" in ins and isinstance(ins["steps"], (int, float)) and ("sampler" in ct or "scheduler" in ct or "t8" in ct):
                 try:
                     ins["steps"] = int(steps)
@@ -267,7 +317,9 @@ def _apply(g, e, params, uploaded, audios_up=None, videos_up=None):
     if secs not in (None, ""):
         secs = float(secs)
         if e.get("secondsToFrames"):
-            secs = int(round(secs * float(e["secondsToFrames"]))) + 1
+            _fps = float(e["secondsToFrames"])
+            _n8 = max(1, int(round((secs * _fps - 1.0) / 8.0)))
+            secs = 8 * _n8 + 1
         elif secs == int(secs):
             secs = int(secs)
         for k in ("seconds", "duration"):
@@ -479,7 +531,9 @@ def _classify_outputs(outputs):
                 if key == "audio":
                     kind = "audio"
                 elif key == "images":
-                    kind = "image"
+                    _meta = (item.get("metadata") or {}) if isinstance(item, dict) else {}
+                    _item_kind = str(_meta.get("kind") or item.get("kind") or "").lower()
+                    kind = "video" if (_item_kind == "video" or low.endswith((".mp4", ".webm", ".mov", ".mkv")) or bool(item.get("animated"))) else "image"
                 elif key == "video":
                     kind = "video"
                 elif key == "gifs":
@@ -490,7 +544,7 @@ def _classify_outputs(outputs):
     return res
 
 
-async def run_workflow(task_id, wid, project_id, params):
+async def run_workflow(task_id, wid, project_id, params, raise_on_error=False):
     from . import main as appmain  # reuse task/asset helpers
     from . import dispatch as _dispatch
     token = None
@@ -535,7 +589,13 @@ async def run_workflow(task_id, wid, project_id, params):
             entry = h[pid]
             st = entry.get("status", {})
             if st.get("status_str") == "error":
-                raise RuntimeError("ComfyUI 执行失败（看 /opt/aistudio/logs/comfy.log）")
+                _msgs = st.get("messages") or []
+                _errs = []
+                for _m in _msgs:
+                    if isinstance(_m, (list, tuple)) and len(_m) >= 2 and _m[0] == "execution_error" and isinstance(_m[1], dict):
+                        _ed = _m[1]
+                        _errs.append("%s: %s" % (_ed.get("node_type") or _ed.get("node_id") or "节点", str(_ed.get("exception_message") or _ed.get("exception_type") or "")[:240]))
+                raise RuntimeError("ComfyUI 执行失败" + ("（" + "；".join(_errs[:2]) + "）" if _errs else "（看 comfy.log）"))
             outs = _classify_outputs(entry.get("outputs") or {})
             if not outs:
                 raise RuntimeError("工作流完成但没有输出文件")
@@ -618,3 +678,5 @@ async def run_workflow(task_id, wid, project_id, params):
             token = None
         from . import main as appmain
         appmain.update_task(task_id, status="failed", error=str(ex)[:500])
+        if raise_on_error:
+            raise

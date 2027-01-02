@@ -128,9 +128,34 @@ def _seg_prune_transitions(pid, reset_confirmed=True, remove_ids=None, script_id
         pass
 
 
-def _seg_duration(text: str) -> int:
-    n = len(re.sub(r"\s+", "", text or ""))
-    return max(3, min(12, int(round(n / 28.0)) + 2))
+def _seg_duration(text: str, dur_min: int = 4, dur_max: int = 15) -> int:
+    """分段时长估算：台词 4 字/秒 + 多说话人每人 0.5s + 1s 留白；无台词按动作叙事密度估算。范围默认 4~15s。"""
+    import math as _m
+    t = str(text or "")
+    n_all = len(re.sub(r"\s+", "", t))
+    dlg_chars = 0
+    speakers = set()
+    for raw in t.split("\n"):
+        ln = raw.strip()
+        if not ln:
+            continue
+        m = re.match(r"^([^（(\s：:]{1,12})(?:[（(][^）)]*[）)])?\s*[：:]\s*(.+)$", ln)
+        if m and m.group(1) not in ("场景", "时间", "地点", "人物", "景别", "画面", "镜头"):
+            speakers.add(m.group(1))
+            body = m.group(2)
+            dlg_chars += len(re.findall(r"[\u4e00-\u9fff]", body))
+        else:
+            qs = re.findall(r"[“\"]([^”\"]{2,120})[”\"]", ln)
+            for q in qs:
+                dlg_chars += len(re.findall(r"[\u4e00-\u9fff]", q))
+            if qs and not speakers:
+                speakers.add("_inline")
+    if dlg_chars >= 4:
+        sec = dlg_chars / 4.0 + max(0, len(speakers) - 1) * 0.5 + 1.0
+    else:
+        sec = max(float(dur_min), n_all / 16.0)
+    d = int(_m.ceil(sec - 1e-6))
+    return max(int(dur_min), min(int(dur_max), d))
 
 
 def _parse_dur_sec(v):
@@ -172,7 +197,19 @@ def _seg_title_rule(text, i):
     return (cut or ("片段 %d" % i))[:12]
 
 
-def _seg_build(content: str):
+def _seg_line_speaker(line: str) -> str:
+    m = re.match(r"^([^（(\s：:]{1,12})[（(：:]", line or "")
+    if m and m.group(1) not in ("场景", "画面", "镜头"):
+        return m.group(1)
+    return ""
+
+
+def _seg_line_end_sentence(line: str) -> bool:
+    return bool(re.search(r"[。！？!?…][”\"]?\s*$", line or ""))
+
+
+def _seg_build(content: str, dur_min: int = 4, dur_max: int = 15):
+    """按场景 / 说话人 / 完整句边界切分（不再按 80 字硬切半句）；单块时长目标落在 dur_min~dur_max 内。"""
     lines = [l.strip() for l in (content or "").replace("\r", "").split("\n")]
     blocks, buf = [], []
 
@@ -191,15 +228,36 @@ def _seg_build(content: str):
             continue
         if re.match(r"^第\s*\d+\s*集\s*[：:]\s*第\s*\d+\s*集\s*$", l):
             continue
-        if re.match(r"^场景\s*\d+", l) and buf:
+        is_scene = bool(re.match(r"^场景\s*\d+", l))
+        if is_scene and buf:
             flush()
-        buf.append(l)
-        if sum(len(x) for x in buf) >= 80:
+        if not buf:
+            buf.append(l)
+            continue
+        # 加入当前行后估算块时长，决定是否在本句/本说话人边界收口
+        cand = "\n".join(buf + [l])
+        est_sec = _seg_duration(cand, dur_min, dur_max + 8)
+        cur_spk = _seg_line_speaker(buf[-1])
+        new_spk = _seg_line_speaker(l)
+        prev_sent = _seg_line_end_sentence(buf[-1])
+        speaker_switch = bool(cur_spk and new_spk and cur_spk != new_spk)
+        at_boundary = prev_sent or speaker_switch or re.match(r"^[△▲\-]", l) is not None
+        if est_sec > (dur_max + 4) and at_boundary:
+            # 已明显超工作流常规时长且当前在句末/换说话人边界：先收口上一段，避免超长台词硬塞进一段
             flush()
+            buf.append(l)
+        elif est_sec >= (dur_max - 2) and _seg_line_end_sentence(l) and len(buf) >= 1:
+            # 当前行以句号结尾且块时长已接近上限：包含本完整句后收口
+            buf.append(l)
+            flush()
+            continue
+        else:
+            buf.append(l)
+            continue
     flush()
     out = []
     for i, b in enumerate(blocks, 1):
-        out.append({"idx": i, "title": _seg_title_rule(b, i), "content": b, "duration": _seg_duration(b)})
+        out.append({"idx": i, "title": _seg_title_rule(b, i), "content": b, "duration": _seg_duration(b, dur_min, dur_max)})
     return out
 
 
@@ -600,10 +658,8 @@ async def split_segment(gid: str, req: Request):
     pos = next((i for i, r in enumerate(rows) if r["id"] == gid), 0)
     for r in rows[pos + 1:]:
         db.execute("UPDATE script_segments SET idx=? WHERE id=?", ((r.get("idx") or 0) + 1, r["id"]))
-    total = int(sg.get("duration") or 0) or 5
-    ratio = len(after) / max(1, len(before) + len(after))
-    d1 = max(3, min(30, int(round(total * (1 - ratio)))))
-    d2 = max(3, min(30, total - d1))
+    d1 = _seg_duration(before)
+    d2 = _seg_duration(after)
     db.execute("UPDATE script_segments SET content=?, duration=? WHERE id=?", (before, d1, gid))
     new_id = db.uid()
     base_title = (sg.get("title") or "段落").strip()
@@ -642,7 +698,7 @@ async def merge_segment_next(gid: str, req: Request):
         pass
     title = str((b or {}).get("title") or sg.get("title") or "段落")[:30]
     content = (str(sg.get("content") or "").rstrip() + "\n" + str(nxt.get("content") or "").lstrip()).strip()
-    dur = int(sg.get("duration") or 0) + int(nxt.get("duration") or 0)
+    dur = _seg_duration(content)
     db.execute("UPDATE script_segments SET title=?, content=?, duration=? WHERE id=?", (title, content, dur, gid))
     nid = nxt["id"]
     try:
@@ -993,6 +1049,21 @@ async def shot_prompt_generate(sid: str, req: Request):
     _ref_tag = {}
     _ref_cnt = {"img": 0, "aud": 0, "vid": 0}
     _ref_name = {"img": "Picture", "aud": "Audio", "vid": "Video"}
+    _spg_p_pre = json.loads(s.get("params") or "{}") or {}
+    if not isinstance(_spg_p_pre, dict):
+        _spg_p_pre = {}
+    _wid_early = str(b.get("workflowId") or _spg_p_pre.get("workflowId") or "").strip()
+    _early_cap_img = None
+    if _wid_early:
+        try:
+            from .. import workflows as _wf_m0
+            _e0, _ = _wf_m0.load_entry(_wid_early)
+            if _e0 and _e0.get("use") == "video":
+                _im0 = (_e0.get("mapping") or {}).get("images")
+                _early_cap_img = len(_im0) if isinstance(_im0, list) else None
+        except Exception:
+            _early_cap_img = None
+    _img_slot_ord = 0
     for _k in ("img", "aud", "vid"):
         for _x in (_pg_slots.get(_k) or []):
             if not _x:
@@ -1003,6 +1074,10 @@ async def shot_prompt_generate(sid: str, req: Request):
             _mk = str(_a.get("kind") or "").upper()
             if not str(_a.get("path") or "").strip():
                 continue
+            if _k == "img":
+                _img_slot_ord += 1
+                if _early_cap_img is not None and _img_slot_ord > _early_cap_img:
+                    continue  # 超出图槽容量的图不分配 <Picture N>，防止提示词引用不存在的图
             _ref_cnt[_k] += 1
             _ref_tag[_x] = "<%s %d>" % (_ref_name[_k], _ref_cnt[_k])
     assets = []
@@ -1029,23 +1104,43 @@ async def shot_prompt_generate(sid: str, req: Request):
                         ("定向修正提示词：" if instruction else "生成本段提示词：") + _pg_title[:30],
                         {"shot_id": sid})
     scope_label = {"EP": "跟随整集统一画风", "SCN": "跟随本场景画风", "PRJ": "跟随项目统一画风"}.get(style_scope, style_scope)
-    # 当前本地工作流实际能接收的图片槽位数（如 LTX 图生首帧仅 1 张，多余图片不会进模型）
-    _img_cap = None
-    try:
-        _spg_p = json.loads(s.get("params") or "{}") or {}
-        if not isinstance(_spg_p, dict):
-            _spg_p = {}
-        _wid_pg = str(b.get("workflowId") or _spg_p.get("workflowId") or "").strip()
-        if _wid_pg and str(_spg_p.get("endpoint") or "local") == "local":
-            from .. import workflows as _wf_mod
-            _e_pg, _ = _wf_mod.load_entry(_wid_pg)
-            if _e_pg and (_e_pg.get("use") == "video"):
-                _mi_pg = (_e_pg.get("mapping") or {}).get("images")
-                if isinstance(_mi_pg, list):
-                    _img_cap = len(_mi_pg)
-    except Exception:
-        _img_cap = None
-    _img_ord = {"n": 0}
+    # 按当前本地工作流推导提示词格式（单一事实源：工作流图槽 + 首尾帧 + 模型族）
+    _spg_p = json.loads(s.get("params") or "{}") or {}
+    if not isinstance(_spg_p, dict):
+        _spg_p = {}
+    if isinstance(b.get("params"), dict):
+        _spg_p.update(b.get("params") or {})
+    _wid_pg = str(b.get("workflowId") or _spg_p.get("workflowId") or "").strip()
+    from .. import workflows as _wf_mod, prompt_format as _pfmt
+    _e_pg, _ = _wf_mod.load_entry(_wid_pg) if _wid_pg else (None, None)
+    _is_local_wf = bool(_e_pg and _e_pg.get("use") == "video" and str(_spg_p.get("endpoint") or "local") != "cloud")
+    _vsl_pg = {}
+    for _kk in ("img", "aud", "vid"):
+        _arr_v = []
+        for _aid_v in _pg_slots.get(_kk) or []:
+            if _aid_v and _pg_asset(_aid_v) and str((_pg_asset(_aid_v) or {}).get("path") or "").strip():
+                _arr_v.append(_aid_v)
+        _vsl_pg[_kk] = _arr_v
+    if _is_local_wf:
+        _fmt_d = _pfmt.derive_format(_wid_pg, _e_pg, params=_spg_p, slots=_vsl_pg,
+                                     shot_duration=_spg_p.get("duration") or s.get("duration") or seg.get("duration"),
+                                     default_unet=_spg_p.get("unetFile") or "")
+    else:
+        # 非本地工作流（云端/未选工作流）按显式格式参数兜底
+        _ck = {"ref2va": "h3_ref2va", "t2va": "h3_t2va", "i2va": "h3_fl2va", "fl2va": "h3_fl2va", "flf": "h3_flf"}.get(_fmt_pg, "h3_ref2va")
+        _pm0 = str(b.get("model") or project_model(s.get("project_id")) or "h3")
+        _mp0 = get_model_profile(_pm0)
+        if _mp0 and _mp0.get("id") != "h3" and _mp0.get("kind") != "image":
+            _ck = "freeform"
+        _dur0 = _pfmt.derive_format(_wid_pg or "x", {"durationMin": None, "durationMax": None, "mapping": {}}, params=_spg_p, slots=_vsl_pg, shot_duration=s.get("duration") or seg.get("duration"))["dur_sec"]
+        _fmt_d = {"kind": _ck, "prompt_model": ("h3" if _ck != "freeform" else (_mp0.get("id") if _mp0 else "ltx25")), "dur_sec": _dur0, "img_cap": None, "is_h3": _ck != "freeform"}
+    kind_pg = _fmt_d["kind"]
+    _non_h3 = (kind_pg == "freeform")
+    _pg_model = _fmt_d["prompt_model"]
+    _mp = get_model_profile(_pg_model) or {"id": _pg_model, "name": _pg_model, "format": ""}
+    _dur_pg = _fmt_d["dur_sec"]
+    _rules_pg, _ = apply_overrides(_rules(), _override if isinstance(_override, (list, dict)) else None, _pg_model)
+    _img_cap = _fmt_d.get("img_cap") if _is_local_wf else None
 
     def _pg_asset_full_text(a):
         try:
@@ -1062,144 +1157,141 @@ async def shot_prompt_generate(sid: str, req: Request):
             return "外观要点：" + _desc + ("；补充描述：" + _pr if _pr else "")
         return _pr or "（无外观文字描述）"
 
+    def _filter_pg_issues(lst, kind_v):
+        out_v = []
+        for x in lst or []:
+            _cid = str(x.get("id") or "").lower()
+            if kind_v != "h3_ref2va" and _cid in ("h6",):
+                continue
+            if kind_v == "freeform" and _cid in ("h1", "h5"):
+                continue
+            out_v.append(x)
+        return out_v
+
     _asset_lines = []
-    for a in assets:
-        _tag_s = a.get("_ref") or ""
-        _extra_note = ""
-        if _tag_s.startswith("<Picture ") and _img_cap is not None:
-            _img_ord["n"] += 1
-            _ord_n = _img_ord["n"]
-            if _img_cap == 0:
-                _extra_note = "（当前工作流不接收参考图片输入，必须把它的外观特征完整写进提示词文字）"
-            elif _ord_n > _img_cap:
-                _extra_note = "（重要：当前所选工作流只接收前 %d 张图片输入，这张图不会传给模型，必须把它的外观、材质或环境细节完整写进提示词文字）" % _img_cap
-            elif _img_cap == 1:
-                _extra_note = "（重要：本图将作为图生视频的首帧输入，开场第 0 帧画面以它的主体为准；不要把首帧写成与它冲突的景别或三视图排版，场景与道具细节需在动作中自然带出）"
-            else:
-                _extra_note = "（本图作为第 %d 张参考图输入模型）" % _ord_n
-        elif _tag_s.startswith("<Picture "):
-            _img_ord["n"] += 1
-        _suffix = ("" if a.get("_ref") else ("（未生成文件，无参考标签，仅作设定参考）" if not str(a.get("path") or "").strip() else "（未放进本段槽位，不占参考编号；仅作文字设定参考）"))
-        _asset_lines.append(
-            ((_tag_s + "｜") if _tag_s else "- ") + "%s｜%s｜%s" % (
-                a.get("kind") or "素材",
-                a.get("name") or "",
-                _pg_asset_full_text(a),
-            ) + _suffix + _extra_note
-        )
-    asset_txt = "\n".join(_asset_lines) or "（未选资产卡素材）"
-    _mp = get_model_profile(_pg_model)
-    _non_h3 = bool(_mp and _mp.get("id") != "h3")
     if _non_h3:
-        _lang_zh = str(_mp.get("lang") or "") == "zh"
-        _kind_txt = "图像生成提示词（用作本段关键帧/分镜参考图）" if _mp.get("kind") == "image" else "视频生成提示词"
-        sys = (
-            "你是短剧导演与 AI 提示词专家。请根据给定段落与镜头信息，为「%s」写一段可直接投喂的%s。" % (_mp.get("name") or _pg_model, _kind_txt)
-            + ("用中文输出；" if _lang_zh else "用英文输出；")
-            + "要求：写清主体与动作、景别与运镜、场景环境、光线氛围、对白或情绪、参考素材特征；细节具体、可执行；严格遵循下方【目标模型适配】的格式与写法；直接输出提示词正文，不要解释、不要 Markdown 代码块、不要标题。"
-            + "【素材忠实硬规则】下方用户消息会给出本段资产卡的真实外观设定。若目标模型不使用 <Picture N> 标签，正文严禁输出 <Picture N>/<Subject N> 标签，但必须把画面中出现的资产的真实外观、服装颜色与款式、材质纹理、关键道具细节、场景环境特征准确写进文字描述；严禁编造与素材设定冲突的颜色或服装（例如素材是黑色夹克配黑T恤，就写 black jacket over a black T-shirt，不得写成 grey jacket / white T-shirt）；对于不会作为图片输入模型的道具或场景素材，更要把其外观细节写足写准。"
-        )
-    elif _fmt_pg == "ref2va":
-        sys = (
-            "你是短剧导演与 MiniMax H3 视频提示词专家。本段使用 H3 Ref2VA 多参考模式，必须严格输出 H3 官方六段式："
-            "六个字段名各占一行并以英文冒号结尾，顺序固定、一个都不能缺、顺序不能换：\n"
-            "subject_definitions:\nsummary:\nretention_analysis:\ndetailed_description:\noverall_soundscape:\nnon_diegetic_music:\n"
-            "字段要求：\n"
-            "- subject_definitions：逐个定义参考实体，每个 <Subject N>（或独立的 <Picture N>/<Audio N>/<Video N>）单独占一行；角色/场景/道具参考图并入对应 <Subject N> 定义行并在行内引用图片标签（形如 \"<Subject 1> is the young woman in <Picture 1>, ...\"），只写参考图真实可见且需要保留的身份、服装、环境、材质，不把剧本新增内容说成参考图特征；场景和道具也要各自立 <Subject N>；音频素材写 \"<Audio 1> is the voice-timbre reference for <Subject 1> (S1).\"；本段没有参考图/音频时仍按剧本为主要角色、场景、道具立 <Subject N>，但不要写 <Picture>/<Audio>/<Video> 标签。\n"
-            "- summary：用 2~3 句英文概述本稿；有参考素材时可用 [reference generation] 起头；只使用已定义的标签。\n"
-            "- retention_analysis：严格一行一个标签，形如 \"<Subject 1> (appears in [Shot 1], [Shot 2]): fully_preserved — brief English reason\"；Subject 条目必须注明实际出场镜头；画面保留值只用 fully_preserved / partially_preserved / attribute_transfer / weak_reference；音频保留值只用 fully_copy / partially_copy / reference / weak_reference；没有参考素材时用 weak_reference 并用英文说明按剧本文字描述。\n"
-            "- detailed_description：先用 1~2 句英文交代整片统一的画风、色板与光线；随后必须以 [Shot 1] 开始画面叙述，点名本镜出场的 <Subject N>，写清景别、运镜、人物动作与表情、场景环境、光线氛围；后续真实切镜才写 [Shot N] At MM:SS.mmm，同一镜内的动作推进用自然语言写，不用时间区间代替 [Shot N]；对白写 <d>[Chinese] 台词</d>（台词保留原语言），同一说话人用 (S1)、(S2) 编号；只引用素材清单里实际给出的参考标签编号。\n"
-            "- overall_soundscape：写环境声、动作音效、对白声场等；non_diegetic_music：写背景配乐；没有配乐时字段名单独一行「non_diegetic_music:」，下一行写 N/A。\n"
-            "- 每个字段都必须写出实际内容；没有配乐时 non_diegetic_music 统一写成两行「non_diegetic_music:」换行「N/A」；其他字段禁止写 N/A、None、无、暂无、TBD、待补充 等占位符；没有额外音效时 overall_soundscape 写清自然环境声。\n"
-            "- 字段内容用英文（对白、歌词、画面内文字保留原语言）；直接输出六段正文，不要解释、不要 Markdown 代码块、不要额外标题或编号。"
-        )
+        _in_imgs, _ref_only = [], []
+        _ord_in = 0
+        for a in assets:
+            _row = "%s｜%s｜%s" % (a.get("kind") or "素材", a.get("name") or "", _pg_asset_full_text(a))
+            if str(a.get("kind") or "").lower() in ("image", "图片", "角色", "场景", "道具", "分镜") or str(a.get("path") or "").lower().endswith((".png", ".jpg", ".jpeg", ".webp")):
+                if _img_cap is not None and _ord_in < int(_img_cap) and a.get("_ref"):
+                    _ord_in += 1
+                    if _img_cap == 1:
+                        _in_imgs.append(_row + "（本图就是传给模型的首帧图：开场画面必须与该图的景别、构图、人物姿态和服装完全一致，在此基础上推进动作）")
+                    else:
+                        _in_imgs.append(_row + ("（作为第 %d 张输入图片传给模型）" % _ord_in))
+                elif _img_cap is not None and _ord_in < int(_img_cap) and str(a.get("kind") or "").lower() in ("image", "图片", "角色", "场景", "道具"):
+                    # 有 path 但无 _ref（一般不会发生），保守归文字参考
+                    _ref_only.append(_row)
+                else:
+                    _ref_only.append(_row + "（这张不会作为图片传给模型，如需出现在画面中，必须把它的外观、材质、颜色细节自然写进正文描述）")
+            else:
+                _ref_only.append(_row)
+        if _in_imgs:
+            _asset_lines.append("【实际作为图片输入模型的素材（模型能直接看到）】\n" + "\n".join("- " + x for x in _in_imgs))
+        if _ref_only:
+            _asset_lines.append("【仅作文字外观参考的素材（不会作为图片传给模型；若画面需要，必须用文字写准其外观细节，且不得虚构参考图标签）】\n" + "\n".join("- " + x for x in _ref_only))
+        asset_txt = "\n\n".join(_asset_lines) or "（未选资产卡素材）"
     else:
-        _fmt_zh = {"t2va": "T2VA 文生视频（零图）", "i2va": "I2VA 图生视频（首帧）", "fl2va": "FL2VA 首尾帧"}.get(_fmt_pg, _fmt_pg)
-        _frame_rule = ""
-        if _fmt_pg == "i2va":
-            _frame_rule = "<Picture 1> 是本段首帧图：正文开场第 0 帧充分参考它，从 [Shot 1] 开始写画面如何从首帧状态自然续动。"
-        elif _fmt_pg == "fl2va":
-            _frame_rule = "<Picture 1> 是首帧图（开场第 0 帧状态）、<Picture 2> 是尾帧图（结尾要落到的状态）：正文从 [Shot 1] 开始写首帧状态、中间变化和末帧状态，过程用连续动作链填充。"
-        sys = (
-            "你是短剧导演与 MiniMax H3 视频提示词专家。本段使用 H3 官方 %s 模式，只输出三个字段，字段名各占一行并以英文冒号结尾，顺序固定、一个都不能缺：\n"
-            "integrated_multimodal_description:\noverall_soundscape:\nnon_diegetic_music:\n"
-            "字段要求：\n"
-            "- integrated_multimodal_description：先用 1~2 句英文交代画风、色板与光线，再从 [Shot 1] 开始画面叙述，写清景别、运镜、人物动作与表情、场景环境、光线氛围；后续真实切镜才写 [Shot N] At MM:SS.mmm；对白写 <d>[Chinese] 台词</d>（台词保留原语言）；正文不使用 <Subject N>/<Audio N> 等参考素材标签。%s\n"
-            "- overall_soundscape：写环境声、动作音效、对白声场等；non_diegetic_music：写背景配乐；没有配乐时字段名单独一行「non_diegetic_music:」，下一行写 N/A。\n"
-            "- 每个字段都必须写出实际内容；没有配乐时 non_diegetic_music 统一写成两行「non_diegetic_music:」换行「N/A」；其他字段禁止写 N/A、None、无、暂无、TBD、待补充 等占位符；没有额外音效时 overall_soundscape 写清自然环境声。\n"
-            "- 字段内容用英文（对白、歌词、画面内文字保留原语言）；直接输出三栏正文，不要解释、不要 Markdown 代码块、不要额外标题或编号。"
-        ) % (_fmt_zh, (" " + _frame_rule) if _frame_rule else "")
-    _ctx_pg = compose_prompt_context("prompt", rules=_rules_pg, shot=s, script=sc, model=_pg_model, extra={"text": instruction, "script_id": s.get("script_id") or ""})
-    sys = sys + _ctx_pg["text"]
+        for a in assets:
+            _tag_s = a.get("_ref") or ""
+            _extra_note = ""
+            if _tag_s.startswith("<Picture ") and _img_cap is not None:
+                if _img_cap == 1:
+                    _extra_note = "（本图作为图生视频的首帧输入，开场第 0 帧与 <Picture 1> 一致）"
+                else:
+                    _extra_note = "（作为参考图传入模型）"
+            elif _tag_s.startswith("<Picture "):
+                pass
+            _suffix = ("" if _tag_s else ("（无生成文件/超出图槽容量，仅占位文字参考，正文不要给它分配 <Picture> 标签）" if str(a.get("path") or "").strip() else "（未生成文件，仅作设定参考）"))
+            _asset_lines.append(((_tag_s + "｜") if _tag_s else "- ") + "%s｜%s｜%s" % (a.get("kind") or "素材", a.get("name") or "", _pg_asset_full_text(a)) + _extra_note + _suffix)
+        asset_txt = "\n".join(_asset_lines) or "（未选资产卡素材）"
+
+    sys, _model_for_compose, _use_sk = _pfmt.build_system_and_ctx_contract(kind_pg, _pg_model, _mp, _dur_pg)
+    _ctx_pg = compose_prompt_context("prompt", rules=_rules_pg, shot=s, script=sc, model=_model_for_compose, extra={"text": instruction, "script_id": s.get("script_id") or "", "pid": s.get("project_id") or ""})
+    _ctx_txt_pg = _ctx_pg.get("text") or ""
+    _ctx_lim_pg = 3000 if _non_h3 else 4600
+    if len(_ctx_txt_pg) > _ctx_lim_pg:
+        _ti_pg = _ctx_txt_pg.rfind("【目标模型适配】")
+        _tk_pg = _ctx_txt_pg[_ti_pg:] if _ti_pg >= 0 else ""
+        _hk_pg = _ctx_txt_pg[:_ti_pg] if _ti_pg >= 0 else _ctx_txt_pg
+        _ctx_txt_pg = _hk_pg[:_ctx_lim_pg] + "\n……（次要规则按预算精简）\n" + _tk_pg
+    sys = sys + _ctx_txt_pg
     _sk_user_pg = _ctx_pg.get("user_text") or ""
-    _sk_pg = skill_engine.prepare("prompt", s.get("project_id"), ((seg.get("content") or s.get("description") or "")[:800] + " " + instruction))
-    if _sk_pg:
+    _sk_pg = skill_engine.prepare("prompt", s.get("project_id"), ((seg.get("content") or s.get("description") or "")[:800] + " " + instruction)) if _use_sk else None
+    if _sk_pg and _use_sk:
         sys = sys + "\n\n" + _sk_pg["text"]
-    _ms_rule = "" if _non_h3 else _h3_multishot_rule(_parse_dur_sec(s.get("duration") or seg.get("duration")))
-    if _ms_rule:
+    _ms_rule = _h3_multishot_rule(_dur_pg) if kind_pg in ("h3_t2va", "h3_fl2va", "h3_flf", "h3_ref2va") else ""
+    if _ms_rule and kind_pg != "h3_fl2va":
         sys = sys + "\n\n" + _ms_rule
+    _lang_zh = str((_mp or {}).get("lang") or "") == "zh" and _non_h3
     user_txt = (
         f"项目：{proj.get('name') or '未命名项目'}\n剧集：{sc.get('title') or '未命名'}\n"
         f"段落 {seg.get('idx') or ''}：{seg.get('title') or s.get('title') or ''}\n"
-        f"段落正文（稿件）：\n{(seg.get('content') or s.get('description') or '')[:3000]}\n\n"
-        f"镜头信息：景别 {s.get('shot_size') or '—'}；时长 {s.get('duration') or '—'}；场景 {s.get('scene') or '—'}；画面 {s.get('description') or '—'}；台词 {s.get('dialogue') or '—'}；运镜 {s.get('camera') or '—'}\n\n"
+        f"段落正文（稿件）：\n{(seg.get('content') or s.get('description') or '')[:1400]}\n\n"
+        f"镜头信息：景别 {s.get('shot_size') or '—'}；时长 {_dur_pg} 秒（出片目标时长以此为准）；场景 {s.get('scene') or '—'}；画面 {s.get('description') or '—'}；台词 {s.get('dialogue') or '—'}；运镜 {s.get('camera') or '—'}\n\n"
         f"画风：{scope_label}" + (f"（{style_note}）" if style_note else "") + "\n"
-        + (("生成格式：%s\n" % _fmt_pg) if not _non_h3 else "")
+        + (f"生成格式：{kind_pg}\n" if not _non_h3 else "")
         + _plan_pref_txt
-        + ((_sk_user_pg + "\n\n") if _sk_user_pg else "")
-        + (f"已选资产卡素材（目标模型不使用 <Picture N> 标签，禁止在正文输出这些标签；以下外观要点为唯一事实依据，必须据此写准人物服装、场景与道具细节）：\n{asset_txt}\n\n" if _non_h3 else f"已选资产卡素材（带 <Picture N>/<Audio N>/<Video N> 的是本段实际投喂的参考素材，编号必须原样引用）：\n{asset_txt}\n\n")
+        + ((_sk_user_pg + "\n\n") if (_sk_user_pg and _use_sk) else "")
+        + (f"本段素材参考（本模型不使用任何 <Picture> 标签，严禁在正文写参考标签）：\n{asset_txt}\n\n" if _non_h3
+           else (f"已选资产卡素材（带 <Picture N>/<Audio N>/<Video N> 的是本段实际投喂的参考素材，编号只能使用下列真实存在的编号）：\n{asset_txt}\n\n"))
     )
     if (s.get("prompt") or "").strip():
         _old_pg = s.get("prompt") or ""
         if _non_h3:
-            user_txt += f"旧提示词（仅作剧情参考，必须按目标模型重写，不要照抄）：\n{_old_pg[:1200]}\n\n"
-        elif ("subject_definitions:" in _old_pg) or ("integrated_multimodal_description:" in _old_pg):
-            user_txt += f"当前已有提示词（保留原有剧情与对白，按本次要求更新并保持官方字段结构）：\n{_old_pg[:3500]}\n\n"
+            user_txt += f"旧提示词（仅作剧情与画面信息参考，必须按本模型自由格式彻底重写，不要保留其中任何 H3 栏名或 <Picture> 标签）：\n{_old_pg[:1500]}\n\n"
+        elif kind_pg == "h3_ref2va" and "subject_definitions:" in _old_pg:
+            user_txt += f"当前已有提示词（保留原有剧情与对白，按本次要求更新并保持六段结构）：\n{_old_pg[:4000]}\n\n"
+        elif kind_pg != "h3_ref2va" and "integrated_multimodal_description:" in _old_pg:
+            user_txt += f"当前已有三栏提示词（保留剧情与对白，按本格式契约更新）：\n{_old_pg[:4000]}\n\n"
         else:
-            user_txt += f"当前已有旧格式提示词（仅作剧情参考；必须按系统要求的 H3 官方字段格式重写，不要保留 '△'、'[Scene]'、'[Camera]' 等旧标记）：\n{_old_pg[:1800]}\n\n"
-    if _non_h3:
-        _lang_word = "简体中文" if _lang_zh else "英文"
-        user_txt += f"【目标模型】{_mp.get('name')}：请用{_lang_word}、严格按系统提示里的【目标模型适配】格式与写法重写本段提示词；不要照抄或保留旧稿的 'Scene 1 | …'、'△'、'[Shot n]' 等标记（除非目标模型格式明确要求时间码）；直接输出提示词正文，不要解释。\n\n"
+            user_txt += f"当前已有其它格式提示词（仅作剧情参考，必须按本次要求的字段结构重写，不要保留旧字段名）：\n{_old_pg[:2000]}\n\n"
     if instruction:
         user_txt += f"本次定向修正指令：{instruction}\n\n"
     if _non_h3:
-        user_txt += ("请直接输出最终「%s」提示词正文：" % (_mp.get("name") or _pg_model))
-    elif _fmt_pg == "ref2va":
+        user_txt += f"请直接输出符合上方模型契约的{'中文' if _lang_zh else '英文'}连续提示词正文（不要任何栏名、标签或解释）："
+    elif kind_pg == "h3_ref2va":
         user_txt += "请直接输出 H3 Ref2VA 六段式提示词正文（subject_definitions / summary / retention_analysis / detailed_description / overall_soundscape / non_diegetic_music，顺序固定、栏名各起一行加英文冒号）："
     else:
         user_txt += "请直接输出 H3 三栏提示词正文（integrated_multimodal_description / overall_soundscape / non_diegetic_music，栏名各起一行加英文冒号）："
     try:
-        out = await skill_engine.run_once(provider, model, [{"role": "system", "content": sys}, {"role": "user", "content": user_txt}], _sk_pg, temperature=0.5)
+        out = await llm.chat_once(provider, model, [{"role": "system", "content": sys}, {"role": "user", "content": user_txt}], temperature=0.5, max_tokens=8192, thinking="off")
+        if not str(out or "").strip():
+            out = await llm.chat_once(provider, model, [{"role": "system", "content": sys}, {"role": "user", "content": user_txt}], temperature=0.45, max_tokens=8192, thinking="off")
     except Exception as e:
         _llm_fail(_tid_pg, f"生成提示词失败：{str(e)[:200]}")
         raise HTTPException(502, f"生成提示词失败：{str(e)[:200]}")
-    out = re.sub(r"^```[a-zA-Z]*\s*|\s*```$", "", (out or "").strip()).strip()
+    out = _pfmt.finalize_prompt(kind_pg, out, _dur_pg, len(_vsl_pg.get("img") or []), len(_vsl_pg.get("aud") or []), len(_vsl_pg.get("vid") or []))
     if not out:
         _llm_fail(_tid_pg, "模型没有返回提示词")
-        raise HTTPException(502, "模型没有返回提示词")
+        raise HTTPException(502, "模型没有返回提示词正文（可能是思考过程占满输出额度，请重试或更换写作接口）")
     out = writing_spec.clip_prompt(out)
-    out = normalize_prompt_sections(out)
-    _pg_issues = check_text(rules=_rules_pg, scope="prompt", text=out, ctx=shot_check_ctx(s))
+    if not _non_h3:
+        out = normalize_prompt_sections(out)
+    _pg_issues = _filter_pg_issues(check_text(rules=_rules_pg, scope="prompt", text=out, ctx=shot_check_ctx(s)), kind_pg)
+    _exist_codes = {x.get("code") for x in _pg_issues}
+    for _fi in _pfmt.check_format_issues(kind_pg, out, _dur_pg, _img_cap, len(_vsl_pg.get("img") or []), len(_vsl_pg.get("aud") or []), len(_vsl_pg.get("vid") or [])):
+        if _fi.get("code") not in _exist_codes:
+            _pg_issues.append(_fi)
+            _exist_codes.add(_fi.get("code"))
     _afix = None
     if _auto_fix and any(x.get("level") == "error" for x in _pg_issues):
         try:
             _fix_sys = (
-                "你是短剧视频提示词医生。下面提示词被规则检查判为错误，请只修正这些错误，保持原格式、标签编号、说话人编号与对白不变，只输出修正后的提示词正文，不要解释。\n"
+                "你是短剧视频提示词医生。下面提示词被检查判为错误，请只修正这些错误，严格保持本格式契约要求的结构与写法，只输出修正后的提示词正文，不要解释。\n"
                 "需要修正的问题：\n" + "\n".join("- %s %s" % (x.get("code"), x.get("message")) for x in _pg_issues if x.get("level") == "error")
-            ) + _ctx_pg["text"]
-            _fixed = await llm.chat_once(provider, model, [{"role": "system", "content": _fix_sys}, {"role": "user", "content": out}], temperature=0.2, max_tokens=2000)
-            _fixed = writing_spec.clip_prompt(re.sub(r"^```[a-zA-Z]*\s*|\s*```$", "", (_fixed or "").strip()).strip())
-            _fixed = normalize_prompt_sections(_fixed)
+            ) + "\n\n" + sys[:6000]
+            _fixed = await llm.chat_once(provider, model, [{"role": "system", "content": _fix_sys}, {"role": "user", "content": out}], temperature=0.2, max_tokens=12000, thinking="off")
+            _fixed = _pfmt.finalize_prompt(kind_pg, _fixed, _dur_pg, len(_vsl_pg.get("img") or []), len(_vsl_pg.get("aud") or []), len(_vsl_pg.get("vid") or []))
+            _fixed = writing_spec.clip_prompt(_fixed)
             if _fixed and len(_fixed) >= 20:
-                _new_issues = check_text(rules=_rules_pg, scope="prompt", text=_fixed, ctx=shot_check_ctx(s))
+                _new_issues = _filter_pg_issues(check_text(rules=_rules_pg, scope="prompt", text=_fixed, ctx=shot_check_ctx(s)), kind_pg) + [x for x in _pfmt.check_format_issues(kind_pg, _fixed, _dur_pg, _img_cap, len(_vsl_pg.get("img") or []), 0, 0) if x.get("level") == "error"]
                 _e0 = len([x for x in _pg_issues if x.get("level") == "error"])
                 _e1 = len([x for x in _new_issues if x.get("level") == "error"])
-                if _e1 < _e0:
-                    out = _fixed; _pg_issues = _new_issues; _afix = {"attempted": True, "improved": True}
-                else:
-                    _afix = {"attempted": True, "improved": False}
-            else:
-                _afix = {"attempted": True, "improved": False}
+                if _e1 <= _e0:
+                    out = _fixed; _pg_issues = _new_issues; _afix = {"attempted": True, "improved": _e1 < _e0}
         except Exception:
             _afix = {"attempted": True, "improved": False}
     _quality = score_prompt(out, _pg_issues)
@@ -1217,7 +1309,15 @@ async def shot_prompt_generate(sid: str, req: Request):
                 db.execute("DELETE FROM shot_prompt_versions WHERE id=?", (r["id"],))
     except Exception:
         pass
-    _cn_pg = await _pg_translate_cn(out, provider, model)
+    if _non_h3:
+        _cn_pg = ""
+        try:
+            _raw_cn = await llm.chat_once(provider, model, [{"role": "system", "content": "你是影视提示词翻译。把给定的英文视频提示词完整、忠实翻译成简体中文（引号内的对白原文若已是中文则保留原文，不要翻译英文引号标记；不添加任何字段名、标题或解释，保持自然语言段落）。"}, {"role": "user", "content": out[:6000]}], temperature=0.2, max_tokens=6000, thinking="off")
+            _cn_pg = re.sub(r"^```[a-zA-Z]*\s*|\s*```$", "", (_raw_cn or "").strip()).strip()[:8000]
+        except Exception:
+            _cn_pg = ""
+    else:
+        _cn_pg = await _pg_translate_cn(out, provider, model)
     db.execute("UPDATE shots SET prompt=?, prompt_cn=? WHERE id=?", (out, _cn_pg, sid))
     try:
         from .. import write_skills as _wsk_mod
