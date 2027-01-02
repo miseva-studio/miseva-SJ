@@ -384,6 +384,52 @@ def build_system_and_ctx_contract(kind, prompt_model, profile, dur_sec, roster_t
     return sys, prompt_model, False
 
 
+def retime_prompt_durations(text, new_dur, old_dur_hint=0):
+    """时长区间重算专用：按旧总时长把提示词内 [Shot N] At MM:SS.mmm 时间码等比缩放到新时长区间内，并同步总时长文字。"""
+    t = str(text or "").strip()
+    try:
+        nd = float(new_dur or 0)
+    except Exception:
+        return t
+    if not t or nd <= 0:
+        return t
+    # 1) 提取正文明确总时长（支持数字与英文数词，如 fifteen seconds）
+    pat_sec = re.compile(r"(" + _NUM_DUR_WORD + r")\s+seconds?\b", re.I)
+    _w2n = {"one":1,"two":2,"three":3,"four":4,"five":5,"six":6,"seven":7,"eight":8,"nine":9,"ten":10,"eleven":11,"twelve":12,"thirteen":13,"fourteen":14,"fifteen":15,"sixteen":16,"seventeen":17,"eighteen":18,"nineteen":19,"twenty":20,"thirty":30,"forty":40,"sixty":60}
+    body_ds = []
+    for m in pat_sec.finditer(t):
+        tok = m.group(1).lower()
+        v = float(tok) if re.match(r"^[\d.]+$", tok) else float(_w2n.get(tok, 0))
+        if 2 <= v <= 90:
+            body_ds.append(v)
+    old_d = max(body_ds) if body_ds else 0.0
+    tcs = []
+    for m in re.finditer(r"\bAt\s+(\d{1,2}):(\d{1,2}(?:\.\d+)?)", t):
+        tcs.append((m.group(0), int(m.group(1)) * 60 + float(m.group(2))))
+    max_tc = max((x[1] for x in tcs), default=0.0)
+    if old_d <= 0:
+        try:
+            h = float(old_dur_hint or 0)
+        except Exception:
+            h = 0.0
+        old_d = h if h > 2 else 0.0
+    # 若提示词最后一个时间码超出或紧贴旧时长（说明旧时长提示小于提示词实际跨度），按最大时间码 + 单镜余量推断
+    if max_tc > 0 and max_tc >= old_d - 0.3:
+        old_d = max(old_d, max_tc + min(4.0, max(2.5, max_tc * 0.3)))
+    if old_d <= 0 and max_tc > 0:
+        old_d = max_tc + 3.5
+    if old_d > 0 and abs(old_d - nd) > 0.05 and tcs:
+        def _scale_tc(m):
+            mm, ss = int(m.group(1)), float(m.group(2))
+            sec = (mm * 60 + ss) * nd / old_d
+            sec = max(0.05, min(nd - 0.25, sec))
+            n_mm = int(sec // 60)
+            n_ss = sec - 60 * n_mm
+            return f"At {n_mm:02d}:{n_ss:06.3f}"
+        t = re.sub(r"\bAt\s+(\d{1,2}):(\d{1,2}(?:\.\d+)?)", _scale_tc, t)
+    return normalize_duration_text(t, int(round(nd)))
+
+
 def finalize_prompt(kind, text, dur_sec=8, n_img=0, n_aud=0, n_vid=0, has_first=True):
     t = str(text or "").strip()
     t = re.sub(r"<!--\s*options\s*-->[\s\S]*?<!--\s*/options\s*-->", "", t, flags=re.I)

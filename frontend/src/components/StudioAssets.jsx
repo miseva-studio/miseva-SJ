@@ -3,6 +3,7 @@ import { get, post, patch, del } from '../api.js'
 import { toast, uiConfirm } from '../ui.js'
 import AssetLightbox from './AssetLightbox.jsx'
 import SmartMenu from './SmartMenu.jsx'
+import ChrVariantsModal from './ChrVariantsModal.jsx'
 
 /* 短剧工作室 · 制作素材（项目资产）：按当前集提取资产清单（LLM 素材清单分析）/ 优化提示词 / 生成资产图 */
 const CATS = [['all', '全部'], ['CHR', '人物'], ['SCN', '场景'], ['PRP', '道具'], ['VFX', '视觉特效'], ['AUD', '音色素材'], ['OTHER', '其他']]
@@ -75,6 +76,7 @@ export default function StudioAssets({ pid, cur, shots, assets, reload, setTab }
   const [optDoneIds, setOptDoneIds] = useState({})
   const [menuId, setMenuId] = useState('')
   const [menuAnchor, setMenuAnchor] = useState(null)
+  const [variantsFor, setVariantsFor] = useState(null)
   const [edit, setEdit] = useState(null)
   const [edName, setEdName] = useState('')
   const [edPrompt, setEdPrompt] = useState('')
@@ -550,6 +552,7 @@ export default function StudioAssets({ pid, cur, shots, assets, reload, setTab }
                     <button onClick={() => openPromptView(a)}>查看提示词</button>
                     <button onClick={() => { setMenuId(''); setViewer({ kind: 'intro', asset: a }) }}>素材介绍</button>
                     {GEN_KINDS.includes(c) ? <button disabled={!!busy} onClick={() => optOne(a)}>{busy === 'opt:' + a.id ? '正在优化…' : (busy === 'optimize' ? '批量优化中…' : '优化描述')}</button> : null}
+                    {isChr ? <button onClick={() => { setMenuId(''); setVariantsFor(a) }}>造型与服饰管理（多套造型）</button> : null}
                     {isChr ? <button onClick={() => { setMenuId(''); setViewer({ kind: 'profile', asset: a }) }}>角色档案</button> : null}
                     {isChr ? <button onClick={() => { setMenuId(''); setLayoutFor(a) }}>角色卡版式{layoutChosen ? ` · ${layoutChosen}` : ''}</button> : null}
                     {GEN_KINDS.includes(c) ? <button onClick={() => pickReplace(a)}>替换素材</button> : null}
@@ -920,12 +923,20 @@ export default function StudioAssets({ pid, cur, shots, assets, reload, setTab }
               <button className="sta-btn accent" onClick={saveEdit}>保存</button>
             </div>
           </div>
-        </>
+</>
       )}
 
       {preview && (
         <AssetLightbox asset={preview} onClose={() => setPreview(null)} onRegen={() => { const p = preview; setPreview(null); oneGen(p) }} />
       )}
+      {variantsFor ? (
+        <ChrVariantsModal
+          asset={variantsFor}
+          onClose={() => setVariantsFor(null)}
+          onChanged={async () => { if (reload) await reload() }}
+        />
+      ) : null}
+
     </div>
   )
 }

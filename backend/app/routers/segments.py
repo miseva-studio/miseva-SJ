@@ -263,7 +263,14 @@ def _seg_build(content: str, dur_min: int = 4, dur_max: int = 15):
     flush()
     out = []
     for i, b in enumerate(blocks, 1):
-        out.append({"idx": i, "title": _seg_title_rule(b, i), "content": b, "duration": _seg_duration(b, dur_min, dur_max)})
+        out.append({"id": str(i), "idx": i, "title": _seg_title_rule(b, i), "content": b, "duration": _seg_duration(b, dur_min, dur_max)})
+    if int(dur_max) > int(dur_min) and len(out) > 1:
+        _dm = assign_segment_durations(out, int(dur_min), int(dur_max))
+        for _item in out:
+            if str(_item.get("id")) in _dm:
+                _item["duration"] = int(_dm[str(_item["id"])])
+        for _item in out:
+            _item.pop("id", None)
     return out
 
 
@@ -1045,6 +1052,13 @@ async def shot_prompt_generate(sid: str, req: Request):
     if _plan_pstyle:
         _plan_pref.append("提示词写法：" + _plan_pstyle + (("（" + str(plan_pg.get("promptNote") or "").strip() + "）") if str(plan_pg.get("promptNote") or "").strip() else ""))
     _plan_pref_txt = ("项目创作方案偏好（来自「创作方案」页，必须在提示词中体现）：\n- " + "\n- ".join(_plan_pref) + "\n\n") if _plan_pref else ""
+    # 导演台按本段场景、人物状态与场合智能选择角色造型变体（用户未手动锁定时自动匹配并落库，确保提示词与参考图同源）
+    try:
+        from .. import asset_variants as _av_smart_pg
+        await _av_smart_pg.smart_bind_shot_variants(s, seg_text=str((seg or {}).get("content") or ""))
+        s = db.one("SELECT * FROM shots WHERE id=?", (sid,)) or s
+    except Exception:
+        pass
     # 本段槽位 → 参考标签（与导演台一致：只有已就绪的素材才占编号）
     _pg_slots = db.jload(s.get("slots"), {}) or {}
     if not isinstance(_pg_slots, dict):
@@ -1716,6 +1730,63 @@ async def api_sync_plan_duration(pid: str, req: Request):
     return res
 
 
+def assign_segment_durations(segs: list, dur_min: int, dur_max: int) -> dict:
+    """区间模式按各段内容（台词字数、旁白、动作叙事量）在 [dur_min, dur_max] 内自动分配最合适秒数：
+    先估每段内容时长需求 raw（台词 3.8 字/秒 + 动作 9 字/秒），再用 P15~P85 分位映射拉开到整个区间，避免所有段都挤在下限。"""
+    import math as _m
+    lo, hi = int(dur_min), int(dur_max)
+    out = {}
+    if not segs:
+        return out
+    raws = []
+    for sg in segs:
+        t = str(sg.get("content") or "")
+        t_clean = re.sub(r"——本集完——|---+", " ", t)
+        n_all = len(re.sub(r"[\s△■●▲【】\[\]｜|]+", "", t_clean))
+        dlg_chars = 0
+        speakers = set()
+        for raw in t_clean.split("\n"):
+            ln = raw.strip()
+            if not ln:
+                continue
+            m = re.match(r"^([^（(\s：:]{1,12})(?:[（(][^）)]*[）)])?\s*[：:]\s*(.+)$", ln)
+            if m and m.group(1) not in ("场景", "时间", "地点", "人物", "景别", "画面", "镜头"):
+                speakers.add(m.group(1))
+                dlg_chars += len(re.findall(r"[\u4e00-\u9fff]", m.group(2)))
+            else:
+                if ln.startswith("（旁白）") or ln.startswith("(旁白)"):
+                    dlg_chars += len(re.findall(r"[\u4e00-\u9fff]", ln))
+                for q in re.findall(r"[“\"]([^”\"]{2,120})[”\"]", ln):
+                    dlg_chars += len(re.findall(r"[\u4e00-\u9fff]", q))
+                    if len(re.findall(r"[\u4e00-\u9fff]", q)) >= 6 and "_inline" not in speakers:
+                        speakers.add("_inline")
+        act_chars = max(0, n_all - dlg_chars)
+        raw_i = dlg_chars / 3.8 + act_chars / 9.0 + max(0, len(speakers) - 1) * 0.4
+        raws.append((sg["id"], raw_i))
+    if hi <= lo:
+        for sid, _ in raws:
+            out[sid] = lo
+        return out
+    vals = sorted(v for _, v in raws)
+    n = len(vals)
+    def _pct(p):
+        if n <= 1:
+            return vals[0]
+        pos = p * (n - 1)
+        i0 = int(_m.floor(pos))
+        i1 = min(n - 1, i0 + 1)
+        return vals[i0] + (vals[i1] - vals[i0]) * (pos - i0)
+    p_lo, p_hi = _pct(0.15), _pct(0.85)
+    if p_hi - p_lo < 0.8:
+        p_lo, p_hi = vals[0], vals[-1]
+    span = max(0.8, p_hi - p_lo)
+    for sid, rv in raws:
+        norm = max(0.0, min(1.0, (rv - p_lo) / span)) ** 1.3
+        d = int(round(lo + norm * (hi - lo)))
+        out[sid] = max(lo, min(hi, d))
+    return out
+
+
 def sync_project_duration(pid: str, script_id: str = "", skip_done: bool = False):
     """按创作方案 output.duration（固定值或区间）重算分段时长，并同步 shots.duration / params.duration / 提示词英文总时长秒数。"""
     from .. import prompt_format as _pfmt
@@ -1726,31 +1797,57 @@ def sync_project_duration(pid: str, script_id: str = "", skip_done: bool = False
     q = "SELECT * FROM script_segments WHERE project_id=?" + (" AND script_id=?" if script_id else "") + " ORDER BY script_id, idx"
     args = (pid, script_id) if script_id else (pid,)
     segs = db.query(q, args) or []
-    n_seg, n_shot, n_prompt, skipped_lock = 0, 0, 0, 0
+    _dur_map = assign_segment_durations(segs, lo, hi)
+    n_seg, n_shot, n_prompt, skipped_lock, skipped_done = 0, 0, 0, 0, 0
     for sg in segs:
         content = sg.get("content") or ""
-        new_d = int(_seg_duration(content, lo, hi))
+        new_d = int(_dur_map.get(sg["id"]) or _seg_duration(content, lo, hi))
+        _seg_has_done = False
+        try:
+            for _sh0 in (db.query("SELECT id, duration FROM shots WHERE segment_id=?", (sg["id"],)) or []):
+                if db.one("SELECT id FROM shot_takes WHERE shot_id=? AND status='done' AND chosen=1 LIMIT 1", (_sh0["id"],)):
+                    _seg_has_done = True
+                    new_d = int(_sh0.get("duration") or new_d)
+                    break
+        except Exception:
+            pass
         if new_d != int(sg.get("duration") or 0):
             db.execute("UPDATE script_segments SET duration=? WHERE id=?", (new_d, sg["id"]))
             n_seg += 1
         dur_str = str(new_d)
-        shots_l = db.query("SELECT id, prompt, params, prompt_locked FROM shots WHERE segment_id=?", (sg["id"],)) or []
+        shots_l = db.query("SELECT id, duration, prompt, params, prompt_locked FROM shots WHERE segment_id=?", (sg["id"],)) or []
         for sh in shots_l:
+            # 已出片且被采用的段落保持与成片一致的时长，避免改区间后音画错位
+            try:
+                _done_tk = db.one("SELECT id FROM shot_takes WHERE shot_id=? AND status='done' AND chosen=1 LIMIT 1", (sh["id"],))
+            except Exception:
+                _done_tk = None
+            try:
+                _cur_sh_d = int(float(sh.get("duration") or 0))
+            except Exception:
+                _cur_sh_d = 0
+            sh_d = _cur_sh_d if (_done_tk and _cur_sh_d > 0) else int(new_d)
+            if _done_tk:
+                skipped_done += 1
+            sh_dur_str = str(sh_d)
             try:
                 p_dict = json.loads(sh.get("params") or "{}") or {}
                 if not isinstance(p_dict, dict):
                     p_dict = {}
             except Exception:
                 p_dict = {}
-            p_dict["duration"] = dur_str
+            _p_dur_old = str(p_dict.get("duration") or "")
+            p_dict["duration"] = sh_dur_str
             old_p = str(sh.get("prompt") or "")
             new_p = old_p
             if old_p and not sh.get("prompt_locked"):
-                new_p = _pfmt.fix_false_weak_reference(_pfmt.normalize_duration_text(old_p, new_d))
-            elif old_p and sh.get("prompt_locked"):
+                if not _done_tk and sh_d != _cur_sh_d:
+                    new_p = _pfmt.fix_false_weak_reference(_pfmt.retime_prompt_durations(old_p, sh_d, old_dur_hint=_cur_sh_d))
+            elif old_p and sh.get("prompt_locked") and (not _done_tk) and sh_d != _cur_sh_d:
                 skipped_lock += 1
-            db.execute("UPDATE shots SET duration=?, params=?, prompt=? WHERE id=?", (new_d, json.dumps(p_dict, ensure_ascii=False), new_p, sh["id"]))
-            n_shot += 1
+            if sh_d != _cur_sh_d or new_p != old_p or _p_dur_old != sh_dur_str:
+                db.execute("UPDATE shots SET duration=?, params=?, prompt=? WHERE id=?", (sh_d, json.dumps(p_dict, ensure_ascii=False), new_p, sh["id"]))
+                n_shot += 1
             if new_p != old_p:
                 n_prompt += 1
                 try:
@@ -1759,5 +1856,5 @@ def sync_project_duration(pid: str, script_id: str = "", skip_done: bool = False
                                (db.uid(), sh["id"], old_p, "plan-duration-sync", db.now()))
                 except Exception:
                     pass
-    return {"ok": True, "range": [lo, hi], "segmentsUpdated": n_seg, "shotsUpdated": n_shot, "promptsUpdated": n_prompt, "skippedLockedPrompts": skipped_lock}
+    return {"ok": True, "range": [lo, hi], "segmentsUpdated": n_seg, "shotsUpdated": n_shot, "promptsUpdated": n_prompt, "skippedLockedPrompts": skipped_lock, "skippedDoneSegments": skipped_done}
 

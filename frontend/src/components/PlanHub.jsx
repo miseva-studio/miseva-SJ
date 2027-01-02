@@ -520,7 +520,7 @@ export default function PlanHub(props) {
             <div className="pst-row">
               <span className="pst-label">默认工作流 <i>新段未单独保存时继承</i></span>
               <select className="pst-select" value={(draft.output && draft.output.workflowId) || ''} onChange={e => applyOut({ workflowId: e.target.value })}>
-                <option value="">未设（跟随导演台）</option>
+                <option value="">跟随导演台（不绑定固定工作流）</option>
                 {workflows.map(w => <option key={w.id} value={w.id}>{w.name || w.id}</option>)}
               </select>
             </div>
@@ -531,8 +531,11 @@ export default function PlanHub(props) {
               </select>
             </div>
             <div className="pst-row">
-              <span className="pst-label">单段时长（秒）</span>
-              <input className="pst-input" value={(draft.output && draft.output.duration) || ''} onChange={e => applyOut({ duration: e.target.value })} placeholder="如 15 或 10-15" maxLength={12} />
+              <span className="pst-label">单段时长（秒）<i>固定值或区间</i></span>
+              <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                <input className="pst-input" style={{ flex: 1 }} value={(draft.output && draft.output.duration) || ''} onChange={e => applyOut({ duration: e.target.value })} placeholder="固定如 15，区间如 10-15" maxLength={12} />
+                <button type="button" className="pst-mini-btn" title="按内容自动分配区间秒数" onClick={() => { const v = String((draft.output && draft.output.duration) || '').trim(); applyOut({ duration: /[-~—–]|至|到/.test(v) ? v : '10-15' }) }}>设为区间</button>
+              </div>
             </div>
             {(() => {
               const rawD = String((draft.output && draft.output.duration) || '').trim()
@@ -541,7 +544,7 @@ export default function PlanHub(props) {
               if (!rawD) return <div className="pst-hint">可填固定值（如 15）或区间（如 10-15）。分段时长、出片参数与提示词时长会严格按此执行。</div>
               if (mR) {
                 const a = Number(mR[1]), b = Number(mR[2])
-                return <div className="pst-hint" style={{ color: '#6ee7b7' }}>已识别：区间 {Math.min(a, b)}~{Math.max(a, b)} 秒，各段将按剧情内容量在区间内自动分配并同步提示词。</div>
+                return <div className="pst-hint" style={{ color: '#6ee7b7' }}>已识别：区间 {Math.min(a, b)}~{Math.max(a, b)} 秒，每段按剧情台词与动作量自动选区间内最合适的秒数（各段可不同）；未出片段自动重算同步，已出片采用段保留成片时长。</div>
               }
               if (mS) return <div className="pst-hint" style={{ color: '#6ee7b7' }}>已识别：固定 {Math.round(Number(mS[1]))} 秒，所有分段与提示词均按 {Math.round(Number(mS[1]))} 秒执行。</div>
               return <div className="pst-hint" style={{ color: '#fca5a5' }}>格式暂不能识别，请填如「15」或「10-15」；保存合法格式后会自动同步到现有分段。</div>
@@ -561,7 +564,7 @@ export default function PlanHub(props) {
               <input className="pst-input" value={(draft.output && draft.output.seed) || ''} onChange={e => applyOut({ seed: e.target.value })} placeholder="留空自动抽取" maxLength={16} />
             </div>
           </div>
-          <div className="pst-hint">方案级出片设置：工作流、画幅、分辨率、步数、种子在导演台自动继承；单段时长为统一硬标准，修改并自动保存后会立即重算并同步到现有分段（分段时长、出片参数、提示词时长三处一致），无需逐段手动修改。</div>
+          <div className="pst-hint">方案级出片设置：默认工作流选「跟随导演台」时新段继承导演台当前工作流；单段时长支持固定值或区间（如 10-15），区间模式按各段内容自动分配最合适的秒数并同步分段时长、出片参数与提示词时间码。</div>
         </>
       ))}
 
