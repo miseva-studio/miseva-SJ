@@ -197,6 +197,16 @@ async def _startup():
     try:
         # 上次进程退出时未完成的任务标记为失败，避免永久“进行中”
         db.execute("UPDATE tasks SET status='failed', progress=100, error='服务重启，任务已中断', updated_at=? WHERE status IN ('running','pending')", (db.now(),))
+        # 同步复位资产卡 meta.status='generating' 残留，避免卡片永久显示「生成中」
+        for _ar in db.query("SELECT id, path, meta FROM assets"):
+            try:
+                _m = db.jload(_ar.get("meta"), {}) or {}
+                if _m.get("status") == "generating":
+                    _m["status"] = "ready" if (_ar.get("path") or "").strip() else "pending"
+                    _m["error"] = "上次生成被服务重启中断，请按需重新生成" if _m["status"] != "ready" else ""
+                    db.execute("UPDATE assets SET meta=? WHERE id=?", (json.dumps(_m, ensure_ascii=False), _ar["id"]))
+            except Exception:
+                pass
     except Exception:
         pass
     try:
