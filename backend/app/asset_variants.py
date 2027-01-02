@@ -410,13 +410,12 @@ async def _run_variant_image(tid: str, vid: str, aid: str, pid: str, prompt: str
     try:
         async with _IMG_SEM:
             update_task(tid, status="running", progress=10)
+            from . import prompt_format as _pf_cv
             edit_prompt = (
-                "严格保持参考图中人物的脸部五官、脸型、肤色与人物身份完全不变（必须是同一个人的脸，不换人、不整容、不改骨相）；"
+                "严格保持参考图中人物的脸部五官、脸型、骨相、肤色与人物身份完全不变（四个视图必须是同一个人的脸，不换人、不整容）；"
                 "仅按照下面的造型要求改变人物的服装、配饰、布料新旧破损/污渍褶皱状态，以及造型要求中明确提到的发型或神态：\n"
-                + (user_prompt or prompt) +
-                "\n【出图硬性要求】画面只出现同一个人物的单人正面全身立绘，人物居中站立、占画面主要高度；"
-                "严禁三视图、严禁多角度并排、严禁拼贴分格、严禁左侧大面积空白；纯色简洁浅灰背景，均匀柔和棚拍光，无场景环境，画面清晰无文字。"
-                "若造型要求中提到了酒渍、脏污、褶皱、破旧、血迹、湿透等状态特征，必须在服装上清晰画出来，不能忽略。"
+                + (user_prompt or prompt) + "\n"
+                + _pf_cv.CHR_FOUR_VIEW_PROMPT
             )
             wf_id = str(opts.get("workflow_id") or "cinecore-qwen-turbo-edit")
             params = {"prompt": edit_prompt, "images": [ref_url] if ref_url else [], "seed": int(_t.time()) % 2000000000}
@@ -445,6 +444,9 @@ async def _run_variant_image(tid: str, vid: str, aid: str, pid: str, prompt: str
         a = db.one("SELECT meta FROM assets WHERE id=?", (aid,)) or {}
         w, h = dims_for_aspect(opts.get("aspect") or "3:4")
         neg = opts.get("negative") or negative_prompts(kind="CHR")
+        from . import prompt_format as _pf_fb
+        if _pf_fb.CHR_FOUR_VIEW_PROMPT not in prompt:
+            prompt = prompt + "，" + _pf_fb.CHR_FOUR_VIEW_PROMPT
         img_bytes = None
         if ref_rel:
             fp = os.path.join(str(_cfg2.ASSET_DIR), ref_rel)
@@ -566,13 +568,16 @@ async def api_gen_variant_image(vid: str, body: dict = None):
             if _vv.get("image_path"):
                 ref_rel = _vv["image_path"]
                 break
-    full_prompt = user_prompt + "，角色造型参考图，单人正面自然站姿，纯中性浅灰背景，均匀柔和棚拍光，无场景环境光，画面清晰无文字"
+    full_prompt = user_prompt + "，标准角色四视图设定参考图，纯色浅灰背景，无文字"
     meta = db.jload(a.get("meta"), {}) or {}
-    aspect = str(b.get("aspect") or meta.get("aspect") or "3:4")
-    if aspect not in ("3:4", "16:9", "9:16", "1:1", "4:3"):
-        aspect = "3:4"
+    aspect = str(b.get("aspect") or meta.get("aspect") or "16:9")
+    if aspect not in ("16:9", "21:9", "4:3"):
+        aspect = "16:9"
     tid = create_task(cur["project_id"], "image", {"asset_id": cur["parent_id"], "variant_id": vid, "name": f"{a.get('name') or '角色'}·{cur['label']}", "prompt": full_prompt[:80]})
-    opts = {"aspect": aspect, "negative": b.get("negative") or meta.get("negative") or "", "mode": b.get("mode") or "", "provider_id": b.get("provider_id"), "model": b.get("model")}
+    from . import prompt_format as _pf_vn
+    _neg_v = str(b.get("negative") or meta.get("negative") or "").strip()
+    _neg_v = (_neg_v + ", " if _neg_v else "") + _pf_vn.CHR_FOUR_VIEW_NEGATIVE
+    opts = {"aspect": aspect, "negative": _neg_v, "mode": b.get("mode") or "", "provider_id": b.get("provider_id"), "model": b.get("model")}
     asyncio.create_task(_run_variant_image(tid, vid, cur["parent_id"], cur["project_id"], full_prompt, opts, user_prompt=user_prompt, ref_rel=ref_rel))
     return {"ok": True, "task_id": tid}
 

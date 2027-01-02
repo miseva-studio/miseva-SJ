@@ -83,3 +83,14 @@ body.light .gtf-item { background: #f8fafc; border-color: #e2e8f0; }
 body.light .gtf-item-name { color: #334155; }
 body.light .gtf-meta, body.light .gtf-foot-tip, body.light .gtf-vram { color: #64748b; }
 body.light .gtf-ic { background: #f1f5f9; color: #475569; }
+
+
+/* 渲染状态明细：进度条+百分比同行、卡片内实时预览图 */
+.gtf-bar-line { display: flex; align-items: center; gap: 8px; margin: 2px 0 5px; }
+.gtf-bar-line .gtf-track { flex: 1 1 auto; }
+.gtf-pct-num { flex: none; min-width: 34px; text-align: right; font-size: 11px; font-weight: 600; color: #67e8f9; font-variant-numeric: tabular-nums; }
+.gtf-item.pend .gtf-pct-num { color: #94a3b8; }
+.gtf-item-preview { position: relative; margin-top: 7px; height: 108px; border-radius: 7px; overflow: hidden; background: #090d16; border: 1px solid rgba(103, 232, 249, .22); }
+.gtf-item-preview img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.gtf-item .gtf-item-r3 { margin-top: 0; }
+.gtf-meta { font-size: 10.5px; color: #a5b4cf; }

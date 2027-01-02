@@ -778,13 +778,19 @@ async def generate_asset_image(pid: str, aid: str, req: Request):
     if not prompt:
         raise HTTPException(400, "该资产还没有提示词，请先「提取资产清单」或编辑提示词")
     _layout = str(meta.get("layout") or "").strip()
-    if _layout and (a.get("kind") or "").upper() == "CHR":
-        _lh = {"三视图": "character turnaround sheet: front / side / back views, full body",
-               "多视图": "character multi-view sheet with expressions and detail views",
-               "半身像": "character half-body portrait, upper body",
-               "表情组": "character expression sheet: happy / angry / sad / surprised"}.get(_layout, _layout)
-        if _lh and _lh.lower() not in prompt.lower():
-            prompt = prompt + "；版式要求：" + _lh
+    kind_u_pre = (a.get("kind") or "").upper()
+    if kind_u_pre == "CHR":
+        from .. import prompt_format as _pf_lay
+        if _layout in ("半身像", "表情组", "多视图"):
+            _lh = {"多视图": "character multi-view sheet with expressions and detail views",
+                   "半身像": "character half-body portrait, upper body",
+                   "表情组": "character expression sheet: happy / angry / sad / surprised"}.get(_layout, _layout)
+            if _lh and _lh.lower() not in prompt.lower():
+                prompt = prompt + "；版式要求：" + _lh
+        else:
+            # 角色母图默认统一标准四视图：左正面胸口以上胸像 + 右侧正/侧/背全身三视图（含用户选「三视图」「四视图」或未选版式时）
+            if "四视图版式硬性要求" not in prompt:
+                prompt = prompt + "，" + _pf_lay.CHR_FOUR_VIEW_PROMPT
     kind_u = (a.get("kind") or "").upper()
     plan_a = plan_aspect_of(pid, meta.get("script_id") or "")
     if b.get("aspect") and norm_aspect(b.get("aspect")):
@@ -803,6 +809,14 @@ async def generate_asset_image(pid: str, aid: str, req: Request):
     if not opts.get("negative"):
         try:
             opts["negative"] = negative_prompts(kind=kind_u)
+        except Exception:
+            pass
+    if kind_u == "CHR":
+        try:
+            from .. import prompt_format as _pf_neg
+            _fvn = _pf_neg.CHR_FOUR_VIEW_NEGATIVE
+            if _fvn.lower() not in str(opts.get("negative") or "").lower():
+                opts["negative"] = (str(opts.get("negative") or "") + (", " if opts.get("negative") else "") + _fvn).strip(", ")
         except Exception:
             pass
     _prop_spec_log = None

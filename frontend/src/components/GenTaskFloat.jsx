@@ -79,6 +79,7 @@ export default function GenTaskFloat({ onOpenDrawer }) {
   const [results, setResults] = useState([]) // { id, ok, text, ts }
   const [busyId, setBusyId] = useState('')
   const prevStatusRef = useRef({})
+  const pctTrackRef = useRef({})
   const prevActiveIdsRef = useRef(new Set())
   const modeRef = useRef('open')
   modeRef.current = mode
@@ -164,6 +165,7 @@ export default function GenTaskFloat({ onOpenDrawer }) {
       // 有新任务提交时立即拉一次任务列表，保证状态最新
       try { window.dispatchEvent(new Event('aistudio:refresh-tasks')) } catch (e) {}
     }
+    try { const keep = new Set(activeTasks.map(x => x.id)); for (const k of Object.keys(pctTrackRef.current)) { if (!keep.has(k)) delete pctTrackRef.current[k] } } catch (e) {}
     setResults(nextResults.slice(-4))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tasks])
@@ -215,7 +217,8 @@ export default function GenTaskFloat({ onOpenDrawer }) {
   if (mode === 'mini') {
     if (!items.length) return <div className="gtf-pill-wrap" style={{ bottom: bottomOff }}>{renderResultRows()}</div>
     const first = items[0]
-    const lp = first._live && live && live.progress_max >= 2 ? Math.min(100, Math.round((live.progress / live.progress_max) * 100)) : null
+    const ftp0 = (live && live.task_progress && live.task_progress[first.id]) || null
+    const lp = (ftp0 && ftp0.pct != null) ? Math.min(99, Math.max(0, ftp0.pct)) : (first._live && live && live.progress_max >= 2 ? Math.min(100, Math.round((live.progress / live.progress_max) * 100)) : null)
     return (
       <div className="gtf-pill-wrap" style={{ bottom: bottomOff }}>
         {results.length ? renderResultRows() : null}
@@ -261,7 +264,7 @@ export default function GenTaskFloat({ onOpenDrawer }) {
         </div>
       </div>
 
-      {showPreviewImg ? (
+      {showPreviewImg && !(live && live.task_progress && Object.keys(live.task_progress).length) ? (
         <div className="gtf-preview-strip">
           <img src={live.image} alt="实时生成预览" />
           {live.progress_max > 0 && <span className="gtf-preview-tag">{live.progress}/{live.progress_max} 步</span>}
@@ -269,37 +272,64 @@ export default function GenTaskFloat({ onOpenDrawer }) {
       ) : null}
 
       <div className="gtf-list">
-        {shown.map((t, idx) => {
+        {shown.map((t) => {
           const lv = (t._live && live) ? live : null
-          const hasStep = !!(lv && lv.progress_max >= 2)
-          const stepPct = hasStep ? Math.min(100, Math.round((lv.progress / lv.progress_max) * 100)) : null
-          const dbPct = (!hasStep && t.progress >= 20 && t.progress < 100) ? Number(t.progress) : null
-          const pct = stepPct != null ? stepPct : dbPct
+          const tp = (live && live.task_progress && live.task_progress[t.id]) || null
+          const isPend = t.status === 'pending' || (tp && tp.phase === 'queue')
+          let step = 0, mx = 0, pct = null, stage = '', imgPrev = ''
+          if (tp) {
+            step = tp.max_step >= 2 ? Number(tp.step || 0) : 0
+            mx = Number(tp.max_step || 0)
+            pct = tp.pct != null ? Math.max(0, Math.min(99, Number(tp.pct))) : null
+            stage = tp.stage || ''
+            imgPrev = tp.image || ''
+          } else if (lv) {
+            if (lv.progress_max >= 2) { step = Number(lv.progress || 0); mx = Number(lv.progress_max || 0) }
+            pct = mx ? Math.min(100, Math.round((step / mx) * 100)) : (t.progress > 0 && t.progress < 100 ? Number(t.progress) : null)
+            imgPrev = t._live ? (lv.image || '') : ''
+          } else if (t.progress > 0 && t.progress < 100) {
+            pct = Number(t.progress)
+          }
+          // 排队时百分比清零；运行中做单调递增保护避免阶段切换数字倒退
+          if (isPend) { pct = 0 } else if (pct != null) {
+            const prevP = Number(pctTrackRef.current[t.id] || 0)
+            pct = Math.max(prevP, Math.min(99, Math.round(pct)))
+            pctTrackRef.current[t.id] = pct
+          }
           const elapsed = t.virtualLive ? 0 : Math.max(0, nowSec - (Number(t.created_at) || nowSec))
-          const statusTxt = t.status === 'pending'
-            ? '排队等待'
-            : hasStep ? `采样 ${lv.progress}/${lv.progress_max} 步` : (lv ? '加载/编码中' : '渲染中')
+          const statusTxt = isPend
+            ? (tp && tp.queue_pos ? `排队 第${tp.queue_pos}位` : '排队等待')
+            : (step && mx ? `渲染 ${step}/${mx} 步` : (stage || '渲染中'))
+          const subStage = isPend
+            ? (tp && tp.queue_pos ? `渲染引擎队列第 ${tp.queue_pos} 位，轮到自动开始` : '等待调度分配渲染资源')
+            : (stage || (step && mx ? '模型正在逐帧渲染中' : '模型正在处理中'))
           return (
-            <div key={t.id} className={'gtf-item ' + (t.status === 'pending' ? 'pend' : '')}>
+            <div key={t.id} className={'gtf-item ' + (isPend ? 'pend' : '')}>
               <div className="gtf-item-r1">
                 <span className={'gtf-badge t-' + (t.type || 'workflow')}>{taskKindLabel(t)}</span>
-                <span className="gtf-item-name" title={taskTitle(t, t._live && live ? live.desc : '')}>
-                  {taskTitle(t, t._live && live ? live.desc : '')}
-                </span>
+                <span className="gtf-item-name" title={taskTitle(t, '')}>{taskTitle(t, '')}</span>
                 <span className="gtf-item-st">{statusTxt}</span>
               </div>
-              <div className={'gtf-track' + (pct == null ? ' indet' : '')}>
-                <i style={pct != null ? { width: Math.max(3, pct) + '%' } : undefined} />
+              <div className="gtf-bar-line">
+                <div className={'gtf-track' + (pct == null ? ' indet' : '')}>
+                  <i style={pct != null ? { width: Math.max(2, pct) + '%' } : undefined} />
+                </div>
+                <span className="gtf-pct-num">{pct != null ? pct + '%' : '···'}</span>
               </div>
               <div className="gtf-item-r3">
-                <span className="gtf-meta">
-                  {t.status === 'pending' ? '等待调度' : (t.virtualLive ? '正在处理' : '已运行 ' + fmtDur(elapsed))}
-                  {t._live && lv && lv.node ? ' · 节点 ' + lv.node : ''}
+                <span className="gtf-meta" title={subStage}>
+                  {subStage}{!isPend && !t.virtualLive ? ' · 已运行 ' + fmtDur(elapsed) : ''}
                 </span>
                 {!t.virtualLive && (
                   <button type="button" className="gtf-stop" disabled={busyId === t.id} onClick={() => cancelTask(t)}>{busyId === t.id ? '停止中…' : '停止'}</button>
                 )}
               </div>
+              {imgPrev && !isPend ? (
+                <div className="gtf-item-preview">
+                  <img src={imgPrev} alt="实时渲染预览" />
+                  <span className="gtf-preview-tag">{step && mx ? `实时预览 ${step}/${mx} 步` : '实时渲染预览'}</span>
+                </div>
+              ) : null}
             </div>
           )
         })}

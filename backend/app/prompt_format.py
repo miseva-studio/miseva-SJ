@@ -384,6 +384,17 @@ def build_system_and_ctx_contract(kind, prompt_model, profile, dur_sec, roster_t
     return sys, prompt_model, False
 
 
+# 角色标准四视图版式：左侧正面胸口以上胸像特写 + 右侧正/侧/背全身三视图（角色母图与造型变体统一执行）
+CHR_FOUR_VIEW_PROMPT = (
+    "【四视图版式硬性要求】生成一张标准角色设定四视图（character turnaround sheet），横向宽画幅、严格四格横向并排布局："
+    "最左侧第 1 格（约占画面总宽度四分之一）为同一角色的正面胸口以上特写肖像（front-facing bust close-up portrait: head, face and chest above only, looking straight at camera），清晰展示五官与发型细节；"
+    "右侧剩余区域从左到右依次并排三格全身视图：第 2 格为正面全身立绘（full body front view）、第 3 格为侧面全身立绘（side profile full body view）、第 4 格为背面全身立绘（back full body view）；"
+    "右侧三幅全身立绘必须从头到底完整入画（头顶到鞋底完整不裁切），四格人物互不重叠、间距均匀、底部脚线对齐；"
+    "四个视图中的角色必须是同一个人：五官骨相、脸型、肤色、发型发色、服装款式颜色、配饰细节完全一致；"
+    "纯色简洁浅灰或米白色背景，均匀柔和棚拍光，无场景环境、无道具、无地面杂物；严禁在画面中出现任何文字、字母、标注线、编号、水印或边框。"
+)
+CHR_FOUR_VIEW_NEGATIVE = "text, letters, label, caption, watermark, dimension lines, cropped feet, cut off head, overlapping figures, messy layout, extra views, duplicate panels, blurry face, inconsistent outfit, dark background"
+
 def retime_prompt_durations(text, new_dur, old_dur_hint=0):
     """时长区间重算专用：按旧总时长把提示词内 [Shot N] At MM:SS.mmm 时间码等比缩放到新时长区间内，并同步总时长文字。"""
     t = str(text or "").strip()

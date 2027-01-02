@@ -9,7 +9,7 @@ import ChrVariantsModal from './ChrVariantsModal.jsx'
 const CATS = [['all', '全部'], ['CHR', '人物'], ['SCN', '场景'], ['PRP', '道具'], ['VFX', '视觉特效'], ['AUD', '音色素材'], ['OTHER', '其他']]
 const CAT_LABEL = { CHR: '人物', SCN: '场景', PRP: '道具', VFX: '视觉特效', AUD: '音色素材', OTHER: '其他' }
 const GEN_KINDS = ['CHR', 'SCN', 'PRP', 'VFX']
-const LAYOUT_OPTS = ['三视图', '多视图', '半身像', '表情组']
+const LAYOUT_OPTS = ['四视图', '三视图', '多视图', '半身像', '表情组']
 
 const catOf = (a) => {
   const k = String((a && a.kind) || '').toUpperCase()
@@ -687,7 +687,7 @@ export default function StudioAssets({ pid, cur, shots, assets, reload, setTab }
                 <div><b>版本</b><span>{(viewer.asset.meta || {}).version || 'v1'}</span></div>
                 <div><b>描述</b><span>{((viewer.asset.meta || {}).desc || '—')}</span></div>
                 <div><b>音色</b><span>{((viewer.asset.meta || {}).voice || '未选择')}</span></div>
-                <div><b>角色卡版式</b><span>{((viewer.asset.meta || {}).layout || '默认三视图')}</span></div>
+                <div><b>角色卡版式</b><span>{((viewer.asset.meta || {}).layout || '默认四视图')}</span></div>
                 <div><b>出图提示词</b><span className="pre">{(viewer.asset.prompt || '—')}</span></div>
               </div>
             )}
@@ -829,7 +829,7 @@ export default function StudioAssets({ pid, cur, shots, assets, reload, setTab }
               {LAYOUT_OPTS.map(op => (
                 <button key={op} className={'sta-voice-item' + (((layoutFor.meta || {}).layout || '') === op ? ' on' : '')} onClick={() => setLayout(layoutFor, op)}>
                   <span className="sta-voice-n">{op}</span>
-                  <span className="sta-voice-d">{op === '三视图' ? '正面 / 侧面 / 背面，一卡多用' : op === '多视图' ? '含表情与细节视角' : op === '半身像' ? '近景半身定妆' : '表情组：喜 / 怒 / 哀 / 惊'}</span>
+                  <span className="sta-voice-d">{op === '四视图' ? '左正面胸像特写 + 右正/侧/背全身三视图' : op === '三视图' ? '四视图版式（正/侧/背全身）' : op === '多视图' ? '含表情与细节视角' : op === '半身像' ? '近景半身定妆' : '表情组：喜 / 怒 / 哀 / 惊'}</span>
                 </button>
               ))}
             </div>

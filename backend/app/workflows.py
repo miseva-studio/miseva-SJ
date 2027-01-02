@@ -632,10 +632,29 @@ async def _run_workflow_once(task_id, wid, project_id, params, raise_on_error=Fa
             if task_id:
                 _TASK_PROMPTS[task_id] = pid
         deadline = time.time() + 1800
+        _last_db_prog = 15
+        _poll_i = 0
         while time.time() < deadline:
             if task_id and task_id in _CANCELLED:
                 raise asyncio.CancelledError("manual stop")
             await asyncio.sleep(2)
+            _poll_i += 1
+            if task_id and _poll_i % 2 == 1:
+                try:
+                    from . import comfy as _cfm
+                    _rec_p = (_cfm._PROG_BY_PID or {}).get(pid) or {}
+                    _pv_p, _mx_p = int(_rec_p.get("progress") or 0), int(_rec_p.get("max") or 0)
+                    if _mx_p >= 2 and _pv_p >= 0:
+                        _calc_p = int(18 + min(1.0, _pv_p / float(_mx_p)) * 70)
+                    elif _rec_p.get("node"):
+                        _calc_p = max(_last_db_prog, 17)
+                    else:
+                        _calc_p = _last_db_prog
+                    if abs(_calc_p - _last_db_prog) >= 3:
+                        _last_db_prog = _calc_p
+                        appmain.update_task(task_id, progress=_calc_p)
+                except Exception:
+                    pass
             async with httpx.AsyncClient(timeout=30) as client:
                 r = await client.get(f"{base}/history/{pid}")
                 h = r.json() if r.status_code == 200 else {}

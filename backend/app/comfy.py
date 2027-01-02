@@ -4,7 +4,9 @@ import httpx
 from . import db
 
 # ComfyUI 实时预览（生成中的 latent 预览图 + 进度；由 _run 期间的 WebSocket 监听更新）
-_LIVE = {"n": 0, "active": False, "image": "", "progress": 0, "progress_max": 0, "updated": 0.0, "node": ""}
+_LIVE = {"n": 0, "active": False, "image": "", "progress": 0, "progress_max": 0, "updated": 0.0, "node": "", "prompt_id": ""}
+_PROG_BY_PID = {}
+_WS_STATS = {"connected": False, "last_msg": 0.0}
 _MON_TASK = None
 
 
@@ -40,7 +42,7 @@ def _graph_kind_desc(g):
 
 
 async def _live_monitor_loop():
-    """常驻监听 aistudio 客户端的 ComfyUI WebSocket（覆盖 workflows.py 提交的视频/图像/音频工作流）。"""
+    """常驻监听 ComfyUI WebSocket：同时按 prompt_id 维护每个任务的实时渲染进度（步数、节点、阶段与预览图）。"""
     import asyncio as _a
     try:
         import websockets
@@ -51,49 +53,88 @@ async def _live_monitor_loop():
             base = _base()
             url = (base.replace("https://", "wss://").replace("http://", "ws://")) + "/ws?clientId=aistudio"
             async with websockets.connect(url, max_size=16 * 1024 * 1024, open_timeout=5) as ws:
+                _WS_STATS["connected"] = True
                 while True:
                     try:
                         msg = await _a.wait_for(ws.recv(), timeout=15)
                     except _a.TimeoutError:
                         continue
                     try:
+                        _WS_STATS["last_msg"] = time.time()
                         if isinstance(msg, (bytes, bytearray)):
                             if len(msg) > 8 and int.from_bytes(msg[:4], "big") == 1:
-                                _LIVE["image"] = "data:image/jpeg;base64," + base64.b64encode(bytes(msg[4:])).decode("ascii")
+                                _b64img = "data:image/jpeg;base64," + base64.b64encode(bytes(msg[4:])).decode("ascii")
+                                _LIVE["image"] = _b64img
                                 _LIVE["active"] = True
                                 _LIVE["updated"] = time.time()
+                                _cpid = _LIVE.get("prompt_id") or ""
+                                if _cpid and _cpid in _PROG_BY_PID:
+                                    _PROG_BY_PID[_cpid]["image"] = _b64img
                             continue
                         m = json.loads(msg)
                         tp = m.get("type")
                         d = m.get("data") or {}
-                        if tp == "progress":
+                        _pid = str(d.get("prompt_id") or "") or str(_LIVE.get("prompt_id") or "")
+                        if tp == "execution_start":
+                            _pid = str(d.get("prompt_id") or "")
+                            if _pid:
+                                _LIVE["prompt_id"] = _pid
+                                _PROG_BY_PID[_pid] = {"progress": 0, "max": 0, "node": "", "state": "running", "image": "", "updated": time.time()}
+                        elif tp == "progress":
                             _LIVE["progress"] = int(d.get("value") or 0)
                             _LIVE["progress_max"] = int(d.get("max") or 0)
                             _LIVE["active"] = True
                             _LIVE["updated"] = time.time()
+                            if _pid:
+                                _r0 = _PROG_BY_PID.setdefault(_pid, {})
+                                _r0.update({"progress": _LIVE["progress"], "max": _LIVE["progress_max"], "state": "running", "updated": time.time()})
                         elif tp == "progress_state":
                             nodes = d.get("nodes") or {}
                             for _, nv in nodes.items():
-                                if isinstance(nv, dict) and nv.get("max"):
+                                if isinstance(nv, dict) and nv.get("max") and int(nv.get("max") or 0) > 1:
                                     _LIVE["progress"] = int(nv.get("value") or 0)
                                     _LIVE["progress_max"] = int(nv.get("max") or 0)
                                     _LIVE["active"] = True
                                     _LIVE["updated"] = time.time()
                                     break
+                            if _pid:
+                                _r0 = _PROG_BY_PID.setdefault(_pid, {})
+                                _r0.update({"progress": int(_LIVE.get("progress") or 0), "max": int(_LIVE.get("progress_max") or 0), "state": "running", "updated": time.time()})
                         elif tp == "executing":
                             _LIVE["node"] = str(d.get("node") or "")
                             if d.get("node") is not None:
                                 _LIVE["active"] = True
+                                if _pid:
+                                    _LIVE["prompt_id"] = _pid
+                                    _r0 = _PROG_BY_PID.setdefault(_pid, {})
+                                    _old_node = _r0.get("node")
+                                    _r0["node"] = str(d.get("node") or "")
+                                    if _old_node != _r0["node"]:
+                                        _r0["progress"] = 0
+                                        _r0["max"] = 0
+                                    _r0["state"] = "running"
+                                    _r0["updated"] = time.time()
+                            else:
+                                if _pid and _pid in _PROG_BY_PID:
+                                    _PROG_BY_PID[_pid]["state"] = "finishing"
                             _LIVE["updated"] = time.time()
-                        elif tp == "execution_start":
-                            _LIVE["progress"] = 0
-                            _LIVE["progress_max"] = 0
-                            _LIVE["active"] = True
-                            _LIVE["updated"] = time.time()
+                        elif tp in ("execution_success", "execution_error", "execution_interrupted"):
+                            if _pid and _pid in _PROG_BY_PID:
+                                _PROG_BY_PID[_pid]["state"] = "error" if tp in ("execution_error", "execution_interrupted") else "done"
+                                _PROG_BY_PID[_pid]["image"] = ""
+                                _PROG_BY_PID[_pid]["updated"] = time.time()
+                            if _pid == _LIVE.get("prompt_id"):
+                                _LIVE["image"] = ""
+                        if len(_PROG_BY_PID) > 60:
+                            _cut = time.time() - 180
+                            for _k in list(_PROG_BY_PID.keys()):
+                                if float(_PROG_BY_PID[_k].get("updated") or 0) < _cut:
+                                    _PROG_BY_PID.pop(_k, None)
                     except Exception:
                         pass
         except Exception:
             pass
+        _WS_STATS["connected"] = False
         try:
             await _a.sleep(3)
         except Exception:
@@ -110,9 +151,31 @@ def start_live_monitor():
         pass
 
 
+_STAGE_RULES = [
+    (("ksampler", "samplercustom", "sampler", "sampling"), "采样渲染中"),
+    (("checkpointloader", "unetloader", "vaeloader", "loraloader", "loader", "loadimage", "modelpatch", "modelload"), "加载模型与素材中"),
+    (("textencode", "cliptextencode", "qwenimage21", "encode"), "编码提示词中"),
+    (("vaedecode", "decode"), "解码生成画面中"),
+    (("saveimage", "savevideo", "saveaudio", "vhs_", "preview", "output"), "保存输出文件中"),
+    (("upscale", "seedvr", "flashvsr"), "超分放大处理中"),
+    (("audio", "tts", "music"), "合成音频中"),
+]
+
+
+def _stage_for_class(ct: str) -> str:
+    c = str(ct or "").lower()
+    if not c:
+        return "准备执行节点中"
+    for keys, label in _STAGE_RULES:
+        for k in keys:
+            if k in c:
+                return label
+    return "执行模型节点中"
+
+
 def live_state():
-    # 始终以 ComfyUI 真实队列为兜底准绳：只要队列里有运行/排队任务就保持激活（覆盖 workflows.py 等所有提交路径）
     q_ok, running_n, pending_n, cur_item = False, 0, 0, None
+    run_list, pend_list = [], []
     try:
         r = httpx.get(_base() + "/queue", timeout=1.0)
         if r.status_code == 200:
@@ -144,10 +207,94 @@ def live_state():
             kind, desc = _graph_kind_desc(graph)
         except Exception:
             pass
+
+    task_progress = {}
+    try:
+        _run_pids = {}
+        for _it in run_list:
+            if isinstance(_it, (list, tuple)) and len(_it) > 2:
+                _run_pids[str(_it[1])] = _it[2]
+        _pend_pids = {}
+        for _qi, _it in enumerate(pend_list):
+            if isinstance(_it, (list, tuple)) and len(_it) > 1:
+                _pend_pids[str(_it[1])] = _qi + 1
+        _tmap = {}
+        try:
+            from . import workflows as _wfm
+            _tmap = dict(_wfm._TASK_PROMPTS)
+        except Exception:
+            pass
+        _rows = db.query("SELECT id, type, status, progress, payload FROM tasks WHERE status IN ('running','pending') ORDER BY created_at DESC LIMIT 40") or []
+        _single_run_graph = next(iter(_run_pids.values())) if len(_run_pids) == 1 else None
+        _single_run_pid = next(iter(_run_pids.keys())) if len(_run_pids) == 1 else None
+        _run_tasks_cnt = sum(1 for r0 in _rows if r0.get("status") == "running")
+        for _tr in _rows:
+            _tid = str(_tr.get("id") or "")
+            if not _tid:
+                continue
+            _st_db = str(_tr.get("status") or "")
+            _tprog = int(_tr.get("progress") or 0)
+            _tp_pl = db.jload(_tr.get("payload"), {}) or {}
+            if _st_db == "pending":
+                task_progress[_tid] = {"phase": "queue", "queue_pos": None, "pct": 0, "step": 0, "max_step": 0, "stage": "任务排队等待调度中", "image": ""}
+                continue
+            _pid = str(_tmap.get(_tid) or "")
+            _entry = None
+            if _pid and _pid in _pend_pids:
+                _qpos = _pend_pids[_pid]
+                task_progress[_tid] = {"phase": "queue", "queue_pos": _qpos, "pct": 0, "step": 0, "max_step": 0, "stage": f"渲染引擎排队中（第 {_qpos} 位）", "image": ""}
+                continue
+            if _pid and _pid in _run_pids:
+                _entry = _run_pids[_pid]
+            elif not _pid and _single_run_pid and _run_tasks_cnt == 1:
+                _entry = _single_run_graph
+            if _entry is not None:
+                _eff_pid = _pid if _pid in _run_pids else (_single_run_pid or "")
+                _rec = _PROG_BY_PID.get(_eff_pid) or {}
+                _node_id = str(_rec.get("node") or (_LIVE.get("node") if _eff_pid == _LIVE.get("prompt_id") else "") or "")
+                _ct = ""
+                if isinstance(_entry, dict) and _node_id and isinstance(_entry.get(_node_id), dict):
+                    _ct = str(_entry[_node_id].get("class_type") or "")
+                _stage = _stage_for_class(_ct)
+                _pv = int(_rec.get("progress") or 0)
+                _pmx = int(_rec.get("max") or 0)
+                _step, _mx = (_pv, _pmx) if _pmx >= 2 and _pv >= 0 else (0, 0)
+                if _step:
+                    _pct = max(22, min(92, int(25 + (_pv / max(1, _pmx)) * 65)))
+                elif "解码" in _stage:
+                    _pct = 94
+                elif "保存" in _stage:
+                    _pct = 97
+                elif "加载" in _stage:
+                    _pct = max(10, min(22, _tprog if 10 <= _tprog <= 22 else 14))
+                elif "编码" in _stage:
+                    _pct = 20
+                else:
+                    _pct = max(12, min(85, _tprog if 15 < _tprog < 90 else 16))
+                _img = ""
+                if _LIVE.get("image") and _LIVE.get("prompt_id") and _LIVE.get("prompt_id") == _eff_pid:
+                    _img = _LIVE.get("image")
+                elif _rec.get("image") and _rec.get("state") == "running":
+                    _img = _rec.get("image")
+                task_progress[_tid] = {"phase": "run", "queue_pos": 0, "pct": _pct, "step": _step, "max_step": _mx, "stage": _stage, "node_type": _ct[:40], "image": _img}
+            else:
+                _is_cloud = bool(_tp_pl.get("cloud") or _tp_pl.get("endpoint") == "cloud") if isinstance(_tp_pl, dict) else False
+                if _tprog >= 75 or (not _pid and _tprog >= 20):
+                    _pst = "视频后处理/超分/补帧中" if _tprog < 100 else "整理结果中"
+                    task_progress[_tid] = {"phase": "post", "queue_pos": 0, "pct": max(_tprog, 85) if _tprog < 100 else 96, "step": 0, "max_step": 0, "stage": _pst, "image": ""}
+                elif _is_cloud:
+                    task_progress[_tid] = {"phase": "cloud", "queue_pos": 0, "pct": max(5, min(95, _tprog)), "step": 0, "max_step": 0, "stage": "云端模型渲染中", "image": ""}
+                else:
+                    task_progress[_tid] = {"phase": "submit", "queue_pos": 0, "pct": max(6, min(18, _tprog)), "step": 0, "max_step": 0, "stage": "提交渲染引擎与加载参数中", "image": ""}
+    except Exception:
+        pass
+
     return {"active": active, "image": _LIVE.get("image") or "",
             "progress": int(_LIVE.get("progress") or 0), "progress_max": int(_LIVE.get("progress_max") or 0),
             "node": _LIVE.get("node") or "", "kind": kind, "desc": desc,
             "running_count": running_n, "pending_count": pending_n,
+            "ws_connected": bool(_WS_STATS.get("connected")),
+            "task_progress": task_progress,
             "updated": _LIVE.get("updated") or 0}
 
 
