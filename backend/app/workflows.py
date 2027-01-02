@@ -589,7 +589,7 @@ def _classify_outputs(outputs):
     return res
 
 
-async def run_workflow(task_id, wid, project_id, params, raise_on_error=False):
+async def _run_workflow_once(task_id, wid, project_id, params, raise_on_error=False):
     from . import main as appmain  # reuse task/asset helpers
     from . import dispatch as _dispatch
     token = None
@@ -728,3 +728,94 @@ async def run_workflow(task_id, wid, project_id, params, raise_on_error=False):
         appmain.update_task(task_id, status="failed", error=str(ex)[:500])
         if raise_on_error:
             raise
+
+
+_OOM_PATTERNS = ("out of memory", "allocation on device", "cuda oom", "torch.outofmemoryerror", "cuda out of memory")
+
+
+def _is_oom_err(msg):
+    low = str(msg or "").lower()
+    return any(p in low for p in _OOM_PATTERNS)
+
+
+def _oom_degrade_params(params, attempt):
+    """OOM 自动省显存重试参数：保持时长 seconds 不变，仅降低采样像素量 megapixels 并将二采放大倍率降为 1.0。"""
+    import copy as _cp
+    p2 = _cp.deepcopy(params or {})
+    factor = 0.62 if attempt == 1 else 0.42
+    gs = p2.get("graphSets")
+    if not isinstance(gs, list):
+        gs = []
+    gs = [dict(x) for x in gs if isinstance(x, dict) and x.get("target")]
+    has_mp = False
+    for item in gs:
+        t = str(item.get("target") or "")
+        if t.endswith(":megapixels"):
+            try:
+                cur = float(item.get("value") or 0.4)
+            except Exception:
+                cur = 0.4
+            item["value"] = round(max(0.12, cur * factor), 3)
+            has_mp = True
+    # 若原 graphSets 没有 megapixels 项，从原图默认值补一项（通过 chain/entry 常见 ResolutionSelector 兜底）
+    try:
+        from . import model_catalog as _mc
+        wid_m = str(p2.get("workflowId") or "")
+        wm = (_mc.workflow_models().get(wid_m) or {}) if wid_m else {}
+        chain = ((wm.get("resolution") or {}).get("chain") or {})
+        ct = chain.get("target") if chain.get("kind") == "scale" else None
+        if ct:
+            found_ct = False
+            for item in gs:
+                if item.get("target") == ct:
+                    item["value"] = 1.0
+                    found_ct = True
+            if not found_ct:
+                gs.append({"target": ct, "value": 1.0})
+        # 若原 graphSets 缺 megapixels 但有 resNode，补默认像素量再乘系数
+        rn = (wm.get("resolution") or {}).get("resNode")
+        if rn and not has_mp:
+            gs.append({"target": "%s:megapixels" % rn, "value": round(0.4 * factor, 3)})
+    except Exception:
+        pass
+    p2["graphSets"] = gs
+    return p2
+
+
+async def run_workflow(task_id, wid, project_id, params, raise_on_error=False):
+    """外层包装：遇到 ComfyUI 显存 OOM 时自动卸载显存缓存、保持时长不变并降低清采样像素量重试（最多重试 2 次）。"""
+    cur = dict(params or {})
+    cur.setdefault("workflowId", wid)
+    for attempt in range(3):
+        try:
+            if attempt > 0:
+                try:
+                    async with httpx.AsyncClient(timeout=10) as _fc:
+                        await _fc.post(_base() + "/free", json={"unload_models": True, "free_memory": True})
+                except Exception:
+                    pass
+                try:
+                    from . import config as _cfg
+                    async with httpx.AsyncClient(timeout=5) as _uc:
+                        await _uc.post(_cfg.LOCAL_AI_BASE + "/unload")
+                except Exception:
+                    pass
+                try:
+                    from . import main as _am
+                    _am.update_task(task_id, status="running", progress=15)
+                except Exception:
+                    pass
+            return await _run_workflow_once(task_id, wid, project_id, cur, raise_on_error=True)
+        except asyncio.CancelledError:
+            raise
+        except Exception as ex:
+            if attempt < 2 and _is_oom_err(str(ex)):
+                cur = _oom_degrade_params(params, attempt + 1)
+                if "workflowId" not in cur:
+                    cur["workflowId"] = wid
+                continue
+            if raise_on_error:
+                raise
+            # raise_on_error=False 的调用方：内部 _run_workflow_once 已把任务标 failed，这里保持返回 None
+            return None
+

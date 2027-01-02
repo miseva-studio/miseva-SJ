@@ -136,6 +136,83 @@ def feed_mode_for(wid, e, params=None, n_img=0, prompt="", img_cap_override=None
     return "fl2va"
 
 
+_DUR_RANGE_RE = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*(?:s|秒)?\s*(?:[-~—–]|至|到){1}\s*(\d+(?:\.\d+)?)\s*(?:s|秒)?\s*$", re.I)
+_DUR_SINGLE_RE = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*(?:s|秒)?\s*$", re.I)
+
+
+def parse_duration_range(v):
+    """解析方案时长为 (lo, hi) 整数秒：支持 15 / 15s / 15秒 固定值与 10-15 / 10~15 / 10至15 区间；非法返回 None。"""
+    if v is None:
+        return None
+    s = str(v).strip()
+    if not s:
+        return None
+    m = _DUR_RANGE_RE.match(s)
+    if m:
+        a, b = float(m.group(1)), float(m.group(2))
+        lo, hi = max(1, int(round(min(a, b)))), max(1, int(round(max(a, b))))
+        return (lo, hi)
+    m = _DUR_SINGLE_RE.match(s)
+    if m:
+        n = max(1, int(round(float(m.group(1)))))
+        return (n, n)
+    return None
+
+
+def plan_duration_range(pid, script_id=""):
+    """读取项目当前生效创作方案的 output.duration 解析为 (lo, hi)；未设置或非法返回 None。"""
+    if not pid:
+        return None
+    try:
+        from . import plan_store
+        eff = plan_store.effective(pid, script_id or "") or {}
+        out = eff.get("output") if isinstance(eff.get("output"), dict) else {}
+        return parse_duration_range(out.get("duration"))
+    except Exception:
+        return None
+
+
+_NUM_DUR_WORD = r"(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|sixty|\d+(?:\.\d+)?)"
+
+
+def normalize_duration_text(text, dur_sec):
+    """把提示词正文中描述总时长的英文秒数表述统一为 dur_sec（如 across the full six seconds -> across the full 15 seconds）。"""
+    t = str(text or "")
+    if not t or not dur_sec:
+        return t
+    ds = ("%g" % float(dur_sec))
+    # 修饰语 + 数词/数字 + seconds
+    pat1 = re.compile(r"\b((?:across|through|throughout|over|for|during|lasting|lasts|spans|spanning|totaling|totalling)\s+(?:the\s+)?(?:full\s+|entire\s+|whole\s+)?)(" + _NUM_DUR_WORD + r")(\s+seconds?\b)", re.I)
+    t = pat1.sub(lambda m: m.group(1) + ds + m.group(3), t)
+    # full/entire X seconds
+    pat2 = re.compile(r"\b((?:full|entire|whole)\s+)(" + _NUM_DUR_WORD + r")(\s+seconds\b)", re.I)
+    t = pat2.sub(lambda m: m.group(1) + ds + m.group(3), t)
+    # a six-second shot / a six second clip
+    pat3 = re.compile(r"\b(" + _NUM_DUR_WORD + r")(\s*-\s*second|\s+second)(\s+(?:shot|take|clip|segment|video)\b)", re.I)
+    t = pat3.sub(lambda m: ds + m.group(2) + m.group(3), t)
+    return t
+
+
+def fix_false_weak_reference(text):
+    """若主体在定义行已绑定 <Picture K>，retention 行却仍写 no image asset is bound / weak_reference，修正为 fully_preserved 并指向对应图。"""
+    t = str(text or "")
+    if "no image asset is bound" not in t.lower():
+        return t
+    subj_pic = {}
+    for m in re.finditer(r"<Subject\s+(\d+)>[^\n]*?<Picture\s+(\d+)>", t, re.I):
+        subj_pic[int(m.group(1))] = int(m.group(2))
+    if not subj_pic:
+        return t
+    out_lines = []
+    for ln in t.splitlines():
+        ms = re.match(r"^(\s*<Subject\s+(\d+)>\s*\([^\n]*?\)\s*:\s*)(.*)$", ln)
+        if ms and int(ms.group(2)) in subj_pic and "no image asset is bound" in ms.group(3).lower():
+            pk = subj_pic[int(ms.group(2))]
+            ln = ms.group(1) + "fully_preserved — identity, appearance and key visual details follow <Picture %d> consistently." % pk
+        out_lines.append(ln)
+    return "\n".join(out_lines)
+
+
 def derive_format(wid, e, params=None, slots=None, shot_duration=None, is_h3=None, default_unet="", prompt=""):
     """根据工作流 entry、参数与槽位推导提示词目标格式与时长。
 
@@ -426,6 +503,8 @@ def finalize_prompt(kind, text, dur_sec=8, n_img=0, n_aud=0, n_vid=0, has_first=
             rest_ln = re.sub(r"^\s+At\s+\d{1,2}:\d{2}(?:\.\d{3})?", "", rest_ln, flags=re.I)
             new_seg = new_seg[:st] + mm_br.group(1) + tc_str + rest_ln + new_seg[en:]
         t = t[:seg_a] + new_seg + t[seg_b:]
+    t = normalize_duration_text(t, dur_sec)
+    t = fix_false_weak_reference(t)
     return t.strip()
 
 
@@ -593,4 +672,5 @@ def ensure_h3_references(prompt, img_roster, n_aud=0, n_vid=0):
             while pos_r > m_ret.start(1) and t[pos_r - 1] in " \t\r\n":
                 pos_r -= 1
             t = t[:pos_r] + "\n" + "\n".join(add_lines) + "\n\n" + t[pos_r:].lstrip("\r\n")
+    t = fix_false_weak_reference(t)
     return t.strip()

@@ -256,6 +256,8 @@ async def set_project_plan(pid: str, req: Request):
     force_version = bool(b.get("__forceVersion"))
     quiet = bool(b.get("__quiet"))
     body = {k: v for k, v in b.items() if not str(k).startswith("__")}
+    _old_eff = plan_store.effective(pid, script_id if scope == "episode" else "") or {}
+    _old_dur = ((_old_eff.get("output") or {}).get("duration")) if isinstance(_old_eff.get("output"), dict) else None
     res = plan_store.save(pid, body, scope=("episode" if scope == "episode" and script_id else "project"), script_id=script_id, note=note, force_version=force_version, make_version=(not quiet))
     cur = db.get_setting("plan_" + pid, {}) or {}
     try:
@@ -269,7 +271,17 @@ async def set_project_plan(pid: str, req: Request):
             stale.mark_project_stale(pid, "创作方案已更新，请核对出片参数", video=True)
     except Exception:
         pass
-    return {"ok": True, "scope": res.get("scope"), "changed": res.get("changed") or [], "version": res.get("version"), **cur}
+    _dur_sync_res = None
+    try:
+        from .. import prompt_format as _pfmt_d
+        _new_eff = plan_store.effective(pid, script_id if scope == "episode" else "") or {}
+        _new_dur = ((_new_eff.get("output") or {}).get("duration")) if isinstance(_new_eff.get("output"), dict) else None
+        if str(_old_dur or "") != str(_new_dur or "") and _pfmt_d.parse_duration_range(_new_dur):
+            from . import segments as _seg_mod
+            _dur_sync_res = _seg_mod.sync_project_duration(pid, script_id if scope == "episode" else "")
+    except Exception as _ds_ex:
+        _dur_sync_res = {"ok": False, "reason": str(_ds_ex)[:120]}
+    return {"ok": True, "scope": res.get("scope"), "changed": res.get("changed") or [], "version": res.get("version"), "durationSync": _dur_sync_res, **cur}
 
 
 @router.post("/api/projects/{pid}/plan/episode")

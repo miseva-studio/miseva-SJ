@@ -208,6 +208,12 @@ def _seg_line_end_sentence(line: str) -> bool:
     return bool(re.search(r"[。！？!?…][”\"]?\s*$", line or ""))
 
 
+def _plan_dur_rng(script_id="", pid=""):
+    from .. import prompt_format as _pfmt_rng
+    r = _pfmt_rng.plan_duration_range(pid, script_id)
+    return r if r else (4, 15)
+
+
 def _seg_build(content: str, dur_min: int = 4, dur_max: int = 15):
     """按场景 / 说话人 / 完整句边界切分（不再按 80 字硬切半句）；单块时长目标落在 dur_min~dur_max 内。"""
     lines = [l.strip() for l in (content or "").replace("\r", "").split("\n")]
@@ -317,7 +323,7 @@ async def gen_segments(sid: str, req: Request):
     if not (sc.get("content") or "").strip():
         raise HTTPException(400, "剧本正文为空，无法分段")
     _tid_seg = _llm_task(sc["project_id"], "segments", "剧本分段：" + (sc.get("title") or "")[:26], {"script_id": sid})
-    segs = _seg_build(sc["content"])
+    segs = _seg_build(sc["content"], *_plan_dur_rng("", sc.get("project_id") or ""))
     if not segs:
         _llm_fail(_tid_seg, "没有可分段的剧情内容")
         raise HTTPException(400, "没有可分段的剧情内容")
@@ -369,7 +375,7 @@ async def gen_all_segments(pid: str, req: Request):
             cnt = db.one("SELECT COUNT(*) n FROM script_segments WHERE script_id=?", (sc["id"],))["n"]
             if cnt:
                 continue
-        segs = _seg_build(sc["content"])
+        segs = _seg_build(sc["content"], *_plan_dur_rng("", sc.get("project_id") or ""))
         if segs:
             plan.append((sc, segs))
     if not plan:
@@ -455,6 +461,15 @@ def _seg_shot_sync(pid):
                 else:
                     ops.append(("UPDATE shots SET idx=?, title=?, duration=? WHERE id=?",
                                 (sg.get("idx") or 0, sg.get("title") or "", dur, sh["id"])))
+                try:
+                    _sp_existing = json.loads(sh.get("params") or "{}") or {}
+                    if not isinstance(_sp_existing, dict):
+                        _sp_existing = {}
+                except Exception:
+                    _sp_existing = {}
+                if str(_sp_existing.get("duration") or "") != str(dur):
+                    _sp_existing["duration"] = str(dur)
+                    ops.append(("UPDATE shots SET params=? WHERE id=?", (json.dumps(_sp_existing, ensure_ascii=False), sh["id"])))
         orphan_ids = [r["id"] for r in olds if r["segment_id"] not in seg_ids]
         if ops or orphan_ids:
             with db.tx() as c:
@@ -1665,4 +1680,61 @@ def delete_segment_archive(aid: str):
     seg_archive.delete(aid)
     return {"ok": True}
 
+
+@router.post("/api/projects/{pid}/segments/sync-plan-duration")
+async def api_sync_plan_duration(pid: str, req: Request):
+    b = {}
+    try:
+        b = await req.json()
+    except Exception:
+        pass
+    sid_f = str((b or {}).get("script_id") or "")
+    res = sync_project_duration(pid, sid_f)
+    return res
+
+
+def sync_project_duration(pid: str, script_id: str = "", skip_done: bool = False):
+    """按创作方案 output.duration（固定值或区间）重算分段时长，并同步 shots.duration / params.duration / 提示词英文总时长秒数。"""
+    from .. import prompt_format as _pfmt
+    rng = _pfmt.plan_duration_range(pid, script_id)
+    if not rng:
+        return {"ok": False, "reason": "创作方案中未设置合法的单段时长（可填如 15 或 10-15）", "segmentsUpdated": 0}
+    lo, hi = rng
+    q = "SELECT * FROM script_segments WHERE project_id=?" + (" AND script_id=?" if script_id else "") + " ORDER BY script_id, idx"
+    args = (pid, script_id) if script_id else (pid,)
+    segs = db.query(q, args) or []
+    n_seg, n_shot, n_prompt, skipped_lock = 0, 0, 0, 0
+    for sg in segs:
+        content = sg.get("content") or ""
+        new_d = int(_seg_duration(content, lo, hi))
+        if new_d != int(sg.get("duration") or 0):
+            db.execute("UPDATE script_segments SET duration=? WHERE id=?", (new_d, sg["id"]))
+            n_seg += 1
+        dur_str = str(new_d)
+        shots_l = db.query("SELECT id, prompt, params, prompt_locked FROM shots WHERE segment_id=?", (sg["id"],)) or []
+        for sh in shots_l:
+            try:
+                p_dict = json.loads(sh.get("params") or "{}") or {}
+                if not isinstance(p_dict, dict):
+                    p_dict = {}
+            except Exception:
+                p_dict = {}
+            p_dict["duration"] = dur_str
+            old_p = str(sh.get("prompt") or "")
+            new_p = old_p
+            if old_p and not sh.get("prompt_locked"):
+                new_p = _pfmt.fix_false_weak_reference(_pfmt.normalize_duration_text(old_p, new_d))
+            elif old_p and sh.get("prompt_locked"):
+                skipped_lock += 1
+            db.execute("UPDATE shots SET duration=?, params=?, prompt=? WHERE id=?", (new_d, json.dumps(p_dict, ensure_ascii=False), new_p, sh["id"]))
+            n_shot += 1
+            if new_p != old_p:
+                n_prompt += 1
+                try:
+                    db.execute("CREATE TABLE IF NOT EXISTS shot_prompt_versions(id TEXT PRIMARY KEY, shot_id TEXT, prompt TEXT DEFAULT '', source TEXT DEFAULT '', created_at INTEGER)")
+                    db.execute("INSERT INTO shot_prompt_versions(id,shot_id,prompt,source,created_at) VALUES(?,?,?,?,?)",
+                               (db.uid(), sh["id"], old_p, "plan-duration-sync", db.now()))
+                except Exception:
+                    pass
+    return {"ok": True, "range": [lo, hi], "segmentsUpdated": n_seg, "shotsUpdated": n_shot, "promptsUpdated": n_prompt, "skippedLockedPrompts": skipped_lock}
 

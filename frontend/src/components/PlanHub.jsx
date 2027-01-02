@@ -177,6 +177,9 @@ export default function PlanHub(props) {
       if (r && (r.version || r.plan)) {
         setEff(e => e ? { ...e, version: r.version != null ? r.version : (e.version || 0), epOverride: sc === 'episode' ? (r.epOverride || {}) : e.epOverride } : e)
       }
+      if (r && r.durationSync && r.durationSync.ok) {
+        toast('单段时长规则已自动应用到现有分段：分段 ' + r.durationSync.segmentsUpdated + ' 处、分镜 ' + r.durationSync.shotsUpdated + ' 处' + (r.durationSync.promptsUpdated ? '，同步提示词时长 ' + r.durationSync.promptsUpdated + ' 处' : ''))
+      }
       if (opts.version) { toast('已保存并记为第 ' + (r && r.version) + ' 版'); setNote(''); await loadVersions() }
     } catch (e) { toast('保存失败：' + (e.message || e)) } finally { setSaving('') }
   }
@@ -528,9 +531,21 @@ export default function PlanHub(props) {
               </select>
             </div>
             <div className="pst-row">
-              <span className="pst-label">默认时长（秒）</span>
-              <input className="pst-input" value={(draft.output && draft.output.duration) || ''} onChange={e => applyOut({ duration: e.target.value })} placeholder="如 9" maxLength={8} />
+              <span className="pst-label">单段时长（秒）</span>
+              <input className="pst-input" value={(draft.output && draft.output.duration) || ''} onChange={e => applyOut({ duration: e.target.value })} placeholder="如 15 或 10-15" maxLength={12} />
             </div>
+            {(() => {
+              const rawD = String((draft.output && draft.output.duration) || '').trim()
+              const mR = rawD.match(/^(\d+(?:\.\d+)?)\s*(?:s|秒)?\s*(?:[-~—–]|至|到)\s*(\d+(?:\.\d+)?)\s*(?:s|秒)?$/i)
+              const mS = rawD.match(/^(\d+(?:\.\d+)?)\s*(?:s|秒)?$/i)
+              if (!rawD) return <div className="pst-hint">可填固定值（如 15）或区间（如 10-15）。分段时长、出片参数与提示词时长会严格按此执行。</div>
+              if (mR) {
+                const a = Number(mR[1]), b = Number(mR[2])
+                return <div className="pst-hint" style={{ color: '#6ee7b7' }}>已识别：区间 {Math.min(a, b)}~{Math.max(a, b)} 秒，各段将按剧情内容量在区间内自动分配并同步提示词。</div>
+              }
+              if (mS) return <div className="pst-hint" style={{ color: '#6ee7b7' }}>已识别：固定 {Math.round(Number(mS[1]))} 秒，所有分段与提示词均按 {Math.round(Number(mS[1]))} 秒执行。</div>
+              return <div className="pst-hint" style={{ color: '#fca5a5' }}>格式暂不能识别，请填如「15」或「10-15」；保存合法格式后会自动同步到现有分段。</div>
+            })()}
             <div className="pst-row">
               <span className="pst-label">默认步数</span>
               <input className="pst-input" value={(draft.output && draft.output.steps) || ''} onChange={e => applyOut({ steps: e.target.value })} placeholder="如 8" maxLength={8} />
@@ -546,7 +561,7 @@ export default function PlanHub(props) {
               <input className="pst-input" value={(draft.output && draft.output.seed) || ''} onChange={e => applyOut({ seed: e.target.value })} placeholder="留空自动抽取" maxLength={16} />
             </div>
           </div>
-          <div className="pst-hint">这里是方案级出片偏好：新建或未单独保存参数的段，在导演台会自动继承（工作流、画幅、分辨率、时长、步数、种子模式与种子）；导演台仍可按段单独修改并保存，修改后以段参数为准。</div>
+          <div className="pst-hint">方案级出片设置：工作流、画幅、分辨率、步数、种子在导演台自动继承；单段时长为统一硬标准，修改并自动保存后会立即重算并同步到现有分段（分段时长、出片参数、提示词时长三处一致），无需逐段手动修改。</div>
         </>
       ))}
 

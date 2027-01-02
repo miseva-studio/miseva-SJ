@@ -102,7 +102,12 @@ const planOutputDefaults = (planCfg) => {
   const asp = String(pc.aspect || '')
   if (['16:9', '9:16', '1:1', '4:3', '3:4'].includes(asp)) d.ratio = asp
   if (out.resolution && PLAN_RES_MP[out.resolution]) d.resolution = PLAN_RES_MP[out.resolution]
-  if (out.duration && /^\d+(\.\d+)?$/.test(String(out.duration).trim())) d.duration = String(out.duration).trim()
+  if (out.duration) {
+    const _sd = String(out.duration).trim()
+    const _m1 = _sd.match(/^(\d+(?:\.\d+)?)\s*(?:s|秒)?$/i)
+    if (_m1) d.duration = String(Math.max(1, Math.round(Number(_m1[1]))))
+    // 区间格式（如 10-15）由分段按内容量分配具体秒数并写入 params.duration，此处不强行覆盖
+  }
   if (out.steps && /^\d+$/.test(String(out.steps).trim())) d.steps = String(out.steps).trim()
   if (out.seedMode === '固定' || out.seedMode === '随机') d.seedMode = out.seedMode
   if (out.seed && /^\d+$/.test(String(out.seed).trim())) d.seed = String(out.seed).trim()
