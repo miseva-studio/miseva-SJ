@@ -619,3 +619,10 @@ body.light .fx-cine-card .fx-kind-badge {
 .fx-search-wrap:hover .fx-search-ic { color: #b9c6ff; }
 body.light .fx-search-ic { color: #64748b; }
 body.light .fx-search-wrap:hover .fx-search-ic { color: #5b52d6; }
+
+/* 方案 A：封面纯图形徽章（无文字，永不溢出） */
+.fx-3d-nocover .fx-book-emblem {
+  width: 62%; max-width: 58px; height: auto; display: block; margin: 0 auto;
+  filter: drop-shadow(0 2px 8px rgba(4, 10, 32, 0.32));
+}
+.fx-3d-nocover:has(.fx-book-emblem) { padding: 8px 10px 8px 14px; }

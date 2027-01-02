@@ -165,6 +165,7 @@ async def extract_assets(pid: str, req: Request):
         "①按类型区分背景与构图：人物=背景简洁干净衬托主体、写透五官骨相/发丝/服装织纹刺绣与气质；场景=严格无人空镜、写全空间纵深结构/陈设材质/光源介质与空气透视；道具=单件完整入画不裁切、背景为干净简洁浅色纯色背景、写透结构比例/材质肌理/工艺篆刻与使用痕迹，绝不写剧情环境陈设或手持人物；特效=深黑背景衬托、写透能量形态/内中外三层辉光/粒子层次与体积光。"
         "②提示词正文严禁写任何画幅比例数字（如16:9、1:1、3:4等），画幅由系统按创作方案自动控制；美学风格或局部色调预设只采纳其色彩倾向、影调光比与材质质感，禁止把其中的场景名词（如霓虹街道、雨夜、古堡等）强加到无关道具或人物背景。"
         "③多写具体物理细节，少堆空洞废词：「超清/高清/杰作/8k」类画质词全文最多出现1次；道具或器物若设定带有特定文字铭文，必须在提示词中写明文字内容、位置与字体，不要遗漏。"
+        "④人物与道具去剧情化硬规则：人物(CHR)的 prompt 必须写【跨段落恒定外观】——骨相五官比例、发型发色、基础肤色、最常见的基础整洁常服（衣服完好干净、写明款式面料颜色）、均匀中性棚拍柔光与干净纯色背景；严禁把本集某一场戏的落魄、衣服破脏、酒意、伤痕淤青、疲惫神态或场景主光色温写进基础人物 prompt（单场特殊服装由造型变体承载）。道具(PRP)的 prompt 只写静态外观结构材质颜色与磨损痕迹，严禁写入正在震动、被人物拿在手里、在口袋中等剧情动作或存放位置。"
     )
     _r_ext = _rules()
     _ctx_ex = compose_prompt_context("asset_extract", rules=_r_ext, script=script, extra={"pid": pid, "script_id": script_id, "kinds": ["CHR", "SCN", "PRP", "VFX"], "text": (script.get("title") or "")}) 
@@ -239,6 +240,19 @@ async def extract_assets(pid: str, req: Request):
 
     added, updated = 0, 0
     seen = set()
+    # 同物道具预索引（如手机类）：同一核心类别在项目中已有卡或本批多张卡时合并到同一 key
+    _grp_existing = {}
+    try:
+        from .. import physics_guard as _pg0
+        _grp_existing_row = {}
+        for _r0 in db.query("SELECT id,name,kind,prompt FROM assets WHERE project_id=? AND kind='PRP'", (pid,)) or []:
+            _g0 = _pg0.prop_group_of(_r0)
+            if _g0:
+                _grp_existing_row.setdefault(_g0, _r0)
+        for _g0, _r0 in _grp_existing_row.items():
+            _grp_existing[("PRP", _g0)] = _r0
+    except Exception:
+        pass
     now = int(db.now())
     ep_title = (script.get("title") or "").strip()[:40]
     for it in items[:60]:
@@ -248,9 +262,21 @@ async def extract_assets(pid: str, req: Request):
         if not name:
             continue
         kind = _norm_kind(it.get("type") or it.get("kind"), name)
-        key = (kind, name.lower())
-        if key in seen:
+        _grp_key = None
+        if kind == "PRP":
+            try:
+                from .. import physics_guard as _pg
+                _g = _pg.prop_group_of({"kind": "PRP", "name": name, "prompt": it.get("prompt") or ""})
+                if _g:
+                    _grp_key = (kind, _g)
+            except Exception:
+                pass
+        key = _grp_key or (kind, name.lower())
+        if not _grp_key and key in seen:
             continue
+        if _grp_key and key not in by_key and key in _grp_existing:
+            _ex_old = _grp_existing[key]
+            by_key[key] = {"id": _ex_old["id"], "kind": kind, "name": _ex_old.get("name") or name}
         seen.add(key)
         desc = " ".join(str(it.get("desc") or it.get("description") or "").split())[:300]
         prompt = " ".join(str(it.get("prompt") or "").split())[:1200] or (f"{name}，{desc}" if desc else name)
@@ -261,7 +287,7 @@ async def extract_assets(pid: str, req: Request):
             meta = db.jload(old.get("meta"), {}) or {}
             meta.update({"desc": desc or meta.get("desc") or "", "ep": ep_title, "script_id": script_id, "kind_label": KIND_LABEL.get(kind, "")})
             if shot_used:
-                meta["shots"] = shot_used
+                meta["shots"] = list(dict.fromkeys(list(meta.get("shots") or []) + list(shot_used)))
             if not meta.get("aspect"):
                 meta["aspect"] = aspect
             new_prompt = prompt if prompt and (not (old.get("prompt") or "").strip() or not meta.get("optimized")) else (old.get("prompt") or prompt)

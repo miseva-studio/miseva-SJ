@@ -884,3 +884,25 @@ body.light .scr-hist-pv { background: #f8fafc; border-color: #dbe3ee; color: #33
 .dd-params .dd-param-row .dd-param-sel.res-sel { flex: 0 1 164px; }
 .dd-params .dd-param-row .dd-param-sel.dur-sel { flex: 0 1 72px; }
 .dd-params .dd-param-row.second .dd-param-note { margin-left: 4px; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
+
+/* 角色造型变体：左上小胶囊显示当前段造型（不占额外卡片高度、不挤按钮） */
+.dd-card-var-badge {
+  position: absolute; left: 5px; top: 5px; z-index: 4; max-width: calc(100% - 34px);
+  padding: 2px 7px; font-size: 10px; line-height: 1.3; border-radius: 999px;
+  background: rgba(14, 28, 56, 0.86); color: #9fd8ff; border: 1px solid rgba(88, 196, 255, 0.45);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+}
+.dd-card-var-badge:hover { background: rgba(20, 52, 98, 0.95); color: #fff; border-color: rgba(88,196,255,0.85); }
+.dd-cv-pop {
+  position: fixed; z-index: 9999; width: 208px; padding: 6px;
+  background: #101a2e; border: 1px solid rgba(96, 156, 235, 0.38); border-radius: 8px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+}
+.dd-cv-pop-t { font-size: 11px; color: #8ea6cf; padding: 4px 8px 6px; border-bottom: 1px solid rgba(255,255,255,0.07); margin-bottom: 4px; }
+.dd-cv-pop button {
+  display: block; width: 100%; text-align: left; padding: 6px 9px; font-size: 12px; color: #dce8ff;
+  background: transparent; border: none; border-radius: 6px; cursor: pointer;
+}
+.dd-cv-pop button:hover { background: rgba(64, 132, 228, 0.18); }
+.dd-cv-pop button.on { color: #5ce1e6; background: rgba(45, 180, 200, 0.14); font-weight: 600; }

@@ -178,14 +178,21 @@ def _shot_fmt(shot, params=None, wid_override=""):
 
 
 def _image_refs(shot):
+    from .. import asset_variants as _av_img
     slots = _slots(shot)
     imgs = []
     for aid in slots.get("img") or []:
         if not aid:
             continue
         a = db.one("SELECT id,path FROM assets WHERE id=?", (aid,))
-        if a and a.get("path"):
-            imgs.append("/media/" + a["path"])
+        _vp = ""
+        try:
+            _vp = _av_img.variant_path_override(shot, aid) or ""
+        except Exception:
+            _vp = ""
+        _final_p = _vp or (a.get("path") if a else "")
+        if _final_p:
+            imgs.append("/media/" + _final_p)
     return imgs
 
 
@@ -284,6 +291,22 @@ def _issues(shot, prompt, params=None, catalog=None):
     all_slots = imgs + auds + vids
     if len(all_slots) != len(set(all_slots)):
         issues.append({"level": "warn", "code": "slot_dup", "message": "资产卡有素材被绑定到了多个槽位"})
+    try:
+        from .. import physics_guard as _pg_chk
+        if _pg_chk.detect_prop_vibration_issue(p):
+            issues.append({"level": "warn", "code": "prop_physical_vibration", "message": "道具震动描写缺少防位移/防弹跳约束，模型易把震动画成上下跳动；建议一键修正为「机身固定于口袋内、外层口袋布料局部高频微颤」"})
+        _img_aids = list((_slots(shot).get("img")) or [])
+        _grp_seen = {}
+        for _aid_g in _img_aids:
+            _ra = db.one("SELECT id,name,kind,prompt FROM assets WHERE id=?", (_aid_g,)) or {}
+            _gkey = _pg_chk.prop_group_of(_ra)
+            if _gkey:
+                _grp_seen.setdefault(_gkey, []).append((_aid_g, _ra.get("name") or _aid_g))
+        for _gkey, _lst in _grp_seen.items():
+            if len(_lst) > 1:
+                issues.append({"level": "warn", "code": "duplicate_prop_subjects", "message": "同一道具被重复绑定多张参考卡（" + "、".join(x[1] for x in _lst) + "），会导致画面出现多个同款主体或外观冲突；重新生成提示词会自动去重，也可在资产卡移除多余槽位"})
+    except Exception:
+        pass
     try:
         for _x in check_text(scope="prompt", text=p, ctx=shot_check_ctx(shot)):
             _code = _x.get("code") or "rule"
@@ -457,6 +480,11 @@ async def prompt_fix(sid: str, req: Request):
     all_a_pf = {r["id"]: (db.one("SELECT id,name,kind,prompt,meta FROM assets WHERE id=?", (r["id"],)) or {}) for r in (img_r_pf + aud_r_pf + vid_r_pf)}
 
     def _desc_pf(a):
+        try:
+            from .. import asset_variants as _av_pf
+            a = _av_pf.apply_variant_to_asset(shot, a)
+        except Exception:
+            pass
         m_a = db.jload(a.get("meta"), {}) or {}
         desc_a = " ".join(str(m_a.get("desc") or "").split()).strip()[:240]
         pr_a = " ".join(str(a.get("prompt") or "").split()).strip()[:360]
@@ -497,6 +525,11 @@ async def prompt_fix(sid: str, req: Request):
         _hk_pf = _ctx_txt_pf[:_ti_pf] if _ti_pf >= 0 else _ctx_txt_pf
         _ctx_txt_pf = _hk_pf[:_ctx_lim_pf] + "\n……（次要规则按预算精简）\n" + _tk_pf
     sys = sys + _ctx_txt_pf
+    try:
+        from .. import physics_guard as _pg_sys_pf
+        sys = sys + _pg_sys_pf.PHYSICS_WRITING_RULE
+    except Exception:
+        pass
     _sk_user_pf = _ctx_pf.get("user_text") or ""
     _sk_pf = skill_engine.prepare("prompt_fix", shot.get("project_id"), prompt[:1200]) if _use_sk_pf else None
     if _sk_pf and _use_sk_pf:
@@ -522,6 +555,11 @@ async def prompt_fix(sid: str, req: Request):
         out = normalize_prompt_sections(out)
     if _kind_pf == "h3_ref2va":
         out = _pfmt.ensure_h3_references(out, img_r_pf, len(aud_r_pf), len(vid_r_pf))
+    try:
+        from .. import physics_guard as _pg_fin_pf
+        out = _pg_fin_pf.enforce_physics_prompt(out)
+    except Exception:
+        pass
     if not out:
         _llm_fail(_tid_pf, "模型没有返回修正稿（可能是思考过程占用过多输出额度，请重试）")
         raise HTTPException(502, "模型没有返回修正稿，请重试或检查写作模型状态")
@@ -1180,6 +1218,11 @@ async def takes_generate(sid: str, req: Request):
     if isinstance(b.get("params"), dict):
         params.update(b.get("params") or {})
     prompt = (b.get("prompt") if b.get("prompt") is not None else shot.get("prompt") or "").strip()
+    try:
+        from .. import physics_guard as _pg_tg
+        prompt = _pg_tg.enforce_physics_prompt(prompt)
+    except Exception:
+        pass
     if not prompt:
         raise HTTPException(400, "请先生成或填写本段提示词")
     count = max(1, min(4, int(b.get("count") or 1)))

@@ -18,6 +18,7 @@ from .routers import chat as chat_router, events as events_router, images as ima
 from .routers import mobile_auth as mobile_auth_router, mobile_api as mobile_api_router
 from .routers import creator_studio as creator_studio_router
 from .routers import novel_system as novel_system_router
+from . import asset_variants as asset_variants_router
 
 setup_logging()
 LOG = logging.getLogger("aistudio")
@@ -62,6 +63,7 @@ app.include_router(mobile_auth_router.router)
 app.include_router(mobile_api_router.router)
 app.include_router(creator_studio_router.router)
 app.include_router(novel_system_router.router)
+app.include_router(asset_variants_router.router)
 
 
 async def _startup_maintenance_loop():

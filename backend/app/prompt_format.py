@@ -505,6 +505,11 @@ def finalize_prompt(kind, text, dur_sec=8, n_img=0, n_aud=0, n_vid=0, has_first=
         t = t[:seg_a] + new_seg + t[seg_b:]
     t = normalize_duration_text(t, dur_sec)
     t = fix_false_weak_reference(t)
+    try:
+        from .physics_guard import enforce_physics_prompt
+        t = enforce_physics_prompt(t)
+    except Exception:
+        pass
     return t.strip()
 
 

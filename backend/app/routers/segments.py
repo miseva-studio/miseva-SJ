@@ -1053,8 +1053,26 @@ async def shot_prompt_generate(sid: str, req: Request):
 
     def _pg_asset(_id):
         if _id not in _asset_cache:
-            _asset_cache[_id] = db.one("SELECT id,name,kind,prompt,meta,path FROM assets WHERE id=?", (_id,)) or None
+            _row_a = db.one("SELECT id,name,kind,prompt,meta,path FROM assets WHERE id=?", (_id,)) or None
+            if _row_a:
+                try:
+                    from .. import asset_variants as _av_spg
+                    _row_a = _av_spg.apply_variant_to_asset(s, _row_a)
+                except Exception:
+                    pass
+            _asset_cache[_id] = _row_a
         return _asset_cache[_id]
+
+    # 同物道具槽位去重（如「智能手机」与「手机」同时绑定图3图4导致两个手机主体）：保留一张主卡并写回 DB，使参考图与提示词 <Picture N> 严格一致
+    try:
+        from .. import physics_guard as _pg_dedup
+        _clean_img_pg, _chg_pg, _rem_pg = _pg_dedup.dedup_prop_ids(list(_pg_slots.get("img") or []), lambda x: _pg_asset(x))
+        if _chg_pg:
+            _pg_slots["img"] = _clean_img_pg
+            db.execute("UPDATE shots SET slots=? WHERE id=?", (json.dumps(_pg_slots, ensure_ascii=False), sid))
+            s["slots"] = json.dumps(_pg_slots, ensure_ascii=False)
+    except Exception:
+        pass
 
     _slot_ids = []
     for _k in ("img", "aud", "vid"):
@@ -1106,7 +1124,7 @@ async def shot_prompt_generate(sid: str, req: Request):
     for aid in asset_ids[:15]:
         if aid in _seen_pg:
             continue
-        a = db.one("SELECT id,name,kind,prompt,meta,path FROM assets WHERE id=?", (aid,))
+        a = dict(_pg_asset(aid)) if _pg_asset(aid) else None
         if a:
             a["_ref"] = ""
             assets.append(a)
@@ -1249,6 +1267,11 @@ async def shot_prompt_generate(sid: str, req: Request):
         _hk_pg = _ctx_txt_pg[:_ti_pg] if _ti_pg >= 0 else _ctx_txt_pg
         _ctx_txt_pg = _hk_pg[:_ctx_lim_pg] + "\n……（次要规则按预算精简）\n" + _tk_pg
     sys = sys + _ctx_txt_pg
+    try:
+        from .. import physics_guard as _pg_sys_spg
+        sys = sys + _pg_sys_spg.PHYSICS_WRITING_RULE
+    except Exception:
+        pass
     _sk_user_pg = _ctx_pg.get("user_text") or ""
     _sk_pg = skill_engine.prepare("prompt", s.get("project_id"), ((seg.get("content") or s.get("description") or "")[:800] + " " + instruction)) if _use_sk else None
     if _sk_pg and _use_sk:

@@ -63,10 +63,19 @@ function MetaPills({ p }) {
   return <div className="fx-meta-pills">{items}</div>
 }
 
-function VerticalTitle({ name }) {
-  const raw = String(name || '未命名项目').split(/[（(]/)[0].trim() || '未命名项目'
-  const chars = raw.slice(0, 8).split('')
-  return <div className="fx-vchars">{chars.map((ch, i) => <span key={i}>{ch}</span>)}</div>
+function CoverEmblem() {
+  // 纯图形徽章：无文字节点，彻底杜绝书名溢出；细圆环 + 翻开的书 + 聚光光束 + 胶片齿孔几何线条
+  return (
+    <svg className="fx-book-emblem" viewBox="0 0 96 112" fill="none" aria-hidden="true">
+      <circle cx="48" cy="50" r="38" stroke="rgba(236,242,255,0.34)" strokeWidth="1.1" />
+      <circle cx="48" cy="50" r="32.5" stroke="rgba(236,242,255,0.16)" strokeWidth="0.8" strokeDasharray="2 4" />
+      <path d="M48 14v6M48 80v6M12 50h6M78 50h6" stroke="rgba(236,242,255,0.42)" strokeWidth="1.1" strokeLinecap="round" />
+      <path d="M29 42c7-2.5 13.5-1.5 19 2.5 5.5-4 12-5 19-2.5v23c-7-2.5-13.5-1.5-19 2.5-5.5-4-12-5-19-2.5V42z" stroke="rgba(240,245,255,0.92)" strokeWidth="1.8" strokeLinejoin="round" />
+      <path d="M48 44.5v23M34 47.5c4-0.8 8-0.3 10.5 1M51.5 48.5c2.5-1.3 6.5-1.8 10.5-1" stroke="rgba(240,245,255,0.58)" strokeWidth="1.2" strokeLinecap="round" />
+      <path d="M57 21l8 8-5 12-4-4-5 1 1-5-4-4 9-8z" fill="rgba(240,245,255,0.82)" />
+      <path d="M30 99h36M38 104h20" stroke="rgba(236,242,255,0.34)" strokeWidth="1.2" strokeLinecap="round" />
+    </svg>
+  )
 }
 
 export default function HomeFeed(P) {
@@ -220,8 +229,7 @@ export default function HomeFeed(P) {
                         <div className="fx-3d-pages" />
                         <div className="fx-3d-face">
                           <div className="fx-3d-nocover">
-                            <i className="fx-vbook-frame"><VerticalTitle name={p.name} /></i>
-                            <span>MISEVA</span>
+                            <CoverEmblem />
                           </div>
                           <div className="fx-3d-sheen" />
                         </div>

@@ -171,6 +171,28 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
   const projectAssets = useMemo(() => (assets || []).filter(a => a && a.id), [assets])
   const assetReady = (a) => !!(a && String(a.path || "").trim() && a.exists !== false)
   const assetMap = useMemo(() => { const m = {}; for (const a of assets || []) if (a) m[a.id] = a; return m }, [assets])
+  const [charVariants, setCharVariants] = useState({})
+  const [cvMenu, setCvMenu] = useState(null)
+  const loadCharVariants = async (sidArg) => {
+    const sid = sidArg || (curShot && curShot.id)
+    if (!sid) { setCharVariants({}); return }
+    try {
+      const r = await get('/api/shots/' + encodeURIComponent(sid) + '/char-variants')
+      const m = {}
+      for (const it of (r && r.items) || []) m[it.asset_id] = it
+      setCharVariants(m)
+    } catch (e) { setCharVariants({}) }
+  }
+  const setShotCharVariant = async (aid, vid) => {
+    if (!curShot) return
+    try {
+      await post('/api/shots/' + encodeURIComponent(curShot.id) + '/char-variants', { asset_id: aid, variant_id: vid })
+      setCvMenu(null)
+      await loadCharVariants(curShot.id)
+      const selOpt = (charVariants[aid]?.variants || []).find(x => x.id === vid)
+      toast('本段造型已设为「' + (selOpt ? selOpt.label : vid) + '」' + (vid === 'auto' ? '，已按本段剧情匹配' : '') + '；重新生成提示词后文字描述同步更新')
+    } catch (e) { toast('切换造型失败：' + (e.message || e)) }
+  }
 
   const [segments, setSegments] = useState([])
   const [selId, setSelId] = useState('')
@@ -340,6 +362,10 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
   }, [segList])
   const seg = segList.find(x => x.id === selId) || segList[0] || null
   const curShot = seg ? (seg._shot || myShots.find(s => s.segment_id === seg.id) || myShots.find(s => s.id === seg.id) || null) : null
+
+  const _cvImgKey = (((typeof slots !== 'undefined' && slots) || {}).img || []).join(',')
+  useEffect(() => { loadCharVariants(curShot ? curShot.id : '') }, [curShot && curShot.id, _cvImgKey])
+
   const segNo = seg ? String(seg.idx || (segList.findIndex(x => x.id === seg.id) + 1)).padStart(2, '0') : '--'
   const curShotId = curShot?.id || ''
   curShotIdRef.current = curShotId
@@ -917,10 +943,18 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
     const LIM = { img: 6, aud: 3, vid: 3 }
     let added = 0
     const rm = removedRef.current[curShot.id]
+    const _isPhonePrp = (obj) => {
+      if (!obj || String(obj.kind || '').toUpperCase() !== 'PRP') return false
+      const nm = String(obj.name || '').toLowerCase()
+      if (/手机壳|手机套|手机店|手机膜|手机链|手机支架|数据线|充电器|充电宝/.test(nm)) return false
+      return /手机|智能机|smartphone|handset/.test(nm) || /\bphone\b/.test(nm)
+    }
     for (const a of planned) {
       if (rm && rm.has(a.id)) continue
       const t = assetTypeKey(a)
       if (!next[t]) continue
+      // 同物道具防重：本段槽位里已有同类手机道具时，不再自动补入第二张手机参考卡
+      if (t === 'img' && _isPhonePrp(a) && next.img.some(id => _isPhonePrp(assetMap[id]))) continue
       if (next[t].includes(a.id) || next.img.includes(a.id) || next.aud.includes(a.id) || next.vid.includes(a.id)) continue
       const free = next[t].findIndex((x, i) => i < LIM[t] && !x)
       if (free >= 0) { next[t][free] = a.id; added += 1 }
@@ -2195,8 +2229,12 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
                       onDragOver={e => dragOverSlot(e, type, item.idx)} onDrop={e => dropOnSlot(e, type, item.idx)} />
                   )
                 }
+                const _cvInfo = (type === 'img' && a && String(a.kind || '').toUpperCase() === 'CHR') ? charVariants[item.aid] : null
+                const _cardAsset = _cvInfo ? { ...a, url: _cvInfo.imageUrl || a.url } : a
                 return (
-                  <SlotCard key={type + 'b' + item.idx} type={type} idx={item.idx} label={lb} asset={a}
+                  <SlotCard key={type + 'b' + item.idx} type={type} idx={item.idx} label={lb} asset={_cardAsset}
+                    variantLabel={_cvInfo ? _cvInfo.label : ''}
+                    onVariantMenu={_cvInfo ? (rect) => setCvMenu({ assetId: item.aid, name: a.name, selected: _cvInfo.selected, label: _cvInfo.label, variants: _cvInfo.variants || [], left: rect.left, top: rect.bottom + 6 }) : null}
                     onClick={openPicker}
                     onClear={clearSlot}
                     onClearImage={() => clearAssetImage(a)}
@@ -2216,6 +2254,17 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
                 onDragOver={e => dragOverSlot(e, type, item.idx)} onDrop={e => dropOnSlot(e, type, item.idx)} />
             }))}
           </div>
+          {cvMenu && (
+            <>
+              <div style={{ position: 'fixed', inset: 0, zIndex: 9998 }} onClick={() => setCvMenu(null)} />
+              <div className="dd-cv-pop" style={{ left: Math.max(8, Math.min(cvMenu.left || 0, (window.innerWidth || 1440) - 220)), top: cvMenu.top || 80 }} onClick={e => e.stopPropagation()}>
+                <div className="dd-cv-pop-t">{cvMenu.name || '角色'} · 本段造型</div>
+                {(cvMenu.variants || []).map(opt => (
+                  <button key={opt.id} className={cvMenu.selected === opt.id ? 'on' : ''} onClick={() => setShotCharVariant(cvMenu.assetId, opt.id)}>{opt.label}{cvMenu.selected === opt.id ? ' ✓' : ''}</button>
+                ))}
+              </div>
+            </>
+          )}
 
           {/* 03 镜头提示词 */}
           <div className="dd-sec-head dd-prompt-head">
@@ -3226,7 +3275,7 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
   )
 }
 
-function SlotCard({ type, idx, label, asset, onClick, onClear, onClearImage, onUpload, onEdit, onHover, isTarget, onDragStart, onDragEnd, onDragOver, onDrop }) {
+function SlotCard({ type, idx, label, asset, variantLabel, onVariantMenu, onClick, onClear, onClearImage, onUpload, onEdit, onHover, isTarget, onDragStart, onDragEnd, onDragOver, onDrop }) {
   const [menu, setMenu] = useState(null)
   const hasUrl = !!(asset && asset.url)
   const kind = String((asset && asset.kind) || '').toUpperCase()
@@ -3259,6 +3308,10 @@ function SlotCard({ type, idx, label, asset, onClick, onClear, onClearImage, onU
         {type === 'img' && hasUrl
           ? <img src={asset.url} alt="" draggable={false} />
           : (type === 'vid' && hasUrl ? <video src={asset.url} muted preload="metadata" /> : <span className="dd-card-slot-ic">{type === 'aud' ? '♫' : '▶'}</span>)}
+        {variantLabel && onVariantMenu ? (
+          <button className="dd-card-var-badge" title="本段造型（默认按剧情自动匹配，点击可切换本段参考造型）"
+            onClick={e => { e.stopPropagation(); onVariantMenu(e.currentTarget.getBoundingClientRect()) }}>{variantLabel}</button>
+        ) : null}
         <div className="dd-card-cap"><b>{label}</b><span title={(asset && asset.name) || ''}>{stripExt((asset && asset.name) || '') || label}</span></div>
       </div>
       <div className="dd-card-actions">
