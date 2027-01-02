@@ -365,6 +365,51 @@ def _apply(g, e, params, uploaded, audios_up=None, videos_up=None):
                     changed = True
         if not changed:
             break
+    g = _bypass_sage_patches(g)
+    return g
+
+
+_SAGE_OK_CACHE = None
+
+
+def _sage_patch_available():
+    """与 KJNodes ltxv_nodes.py 完全一致地检测本机 sageattention 可用性（进程内只测一次）。"""
+    global _SAGE_OK_CACHE
+    if _SAGE_OK_CACHE is None:
+        try:
+            from sageattention.core import get_cuda_arch_versions
+            _SAGE_OK_CACHE = bool(get_cuda_arch_versions())
+        except Exception:
+            _SAGE_OK_CACHE = False
+    return _SAGE_OK_CACHE
+
+
+def _bypass_sage_patches(g):
+    """本机无可用 sageattention 时，把 KJNodes 实验性 SageAttentionPatch 节点做标准 MODEL 透传旁路，
+    下游直接连接它的上游主模型，不改动工作流 JSON 原文件，画质逻辑不受影响。"""
+    if _sage_patch_available():
+        return g
+    sids = [
+        nid for nid, n in list(g.items())
+        if isinstance(n, dict)
+        and "SageAttentionPatch" in str(n.get("class_type") or "")
+        and isinstance((n.get("inputs") or {}).get("model"), list)
+        and len(n["inputs"]["model"]) == 2
+    ]
+    for nid in sids:
+        if nid not in g:
+            continue
+        src = g[nid]["inputs"]["model"]
+        sid_str = str(nid)
+        for _k2, n2 in list(g.items()):
+            if not isinstance(n2, dict):
+                continue
+            ins2 = n2.get("inputs") or {}
+            for ik, iv in list(ins2.items()):
+                if isinstance(iv, list) and len(iv) == 2 and str(iv[0]) == sid_str:
+                    # 保留上游源节点 id 的原始字符串形态
+                    ins2[ik] = [str(src[0]), src[1]]
+        g.pop(nid, None)
     return g
 
 
