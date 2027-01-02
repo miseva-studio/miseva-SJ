@@ -1208,7 +1208,23 @@ async def shot_prompt_generate(sid: str, req: Request):
             _asset_lines.append(((_tag_s + "｜") if _tag_s else "- ") + "%s｜%s｜%s" % (a.get("kind") or "素材", a.get("name") or "", _pg_asset_full_text(a)) + _extra_note + _suffix)
         asset_txt = "\n".join(_asset_lines) or "（未选资产卡素材）"
 
-    sys, _model_for_compose, _use_sk = _pfmt.build_system_and_ctx_contract(kind_pg, _pg_model, _mp, _dur_pg)
+    _img_roster_pg = []
+    for a in assets:
+        _tg_i = str(a.get("_ref") or "")
+        _m_pi = re.match(r"<Picture\s+(\d+)>", _tg_i, re.I)
+        if _m_pi:
+            _img_roster_pg.append({"n": int(_m_pi.group(1)), "id": a.get("id"), "name": a.get("name") or "", "kind": a.get("kind") or ""})
+    _img_roster_pg.sort(key=lambda x: x["n"])
+    _roster_lines_pg = []
+    for _r in _img_roster_pg:
+        _aa = next((x for x in assets if x.get("id") == _r["id"]), None) or {}
+        _roster_lines_pg.append("Picture %d＝%s（%s）" % (_r["n"], _r["name"], str(_aa.get("kind") or "参考图")))
+    for _a in assets:
+        _tg_a = str(_a.get("_ref") or "")
+        if _tg_a.startswith("<Audio") or _tg_a.startswith("<Video"):
+            _roster_lines_pg.append(_tg_a.replace("<", "").replace(">", "") + "＝" + str(_a.get("name") or ""))
+    _roster_txt_pg = "；\n".join(_roster_lines_pg) if _roster_lines_pg else "（本段未绑定已生成图片的参考素材，按文字描述立 Subject，不要虚构 Picture 编号）"
+    sys, _model_for_compose, _use_sk = _pfmt.build_system_and_ctx_contract(kind_pg, _pg_model, _mp, _dur_pg, roster_text=_roster_txt_pg)
     _ctx_pg = compose_prompt_context("prompt", rules=_rules_pg, shot=s, script=sc, model=_model_for_compose, extra={"text": instruction, "script_id": s.get("script_id") or "", "pid": s.get("project_id") or ""})
     _ctx_txt_pg = _ctx_pg.get("text") or ""
     _ctx_lim_pg = 3000 if _non_h3 else 4600
@@ -1253,6 +1269,8 @@ async def shot_prompt_generate(sid: str, req: Request):
     if _non_h3:
         user_txt += f"请直接输出符合上方模型契约的{'中文' if _lang_zh else '英文'}连续提示词正文（不要任何栏名、标签或解释）："
     elif kind_pg == "h3_ref2va":
+        user_txt += ("特别提醒：上面列出的每一个 <Picture K> 都必须在 subject_definitions 的某个 <Subject N> 定义行内出现（形如 \"<Subject 1> is ... from <Picture 1>, ...\"），"
+                     "并且在 detailed_description 的 [Shot 1] 叙述中点名对应的 <Subject N>；<Picture K> 的编号 K 必须与素材清单严格一致。\n")
         user_txt += "请直接输出 H3 Ref2VA 六段式提示词正文（subject_definitions / summary / retention_analysis / detailed_description / overall_soundscape / non_diegetic_music，顺序固定、栏名各起一行加英文冒号）："
     else:
         user_txt += "请直接输出 H3 三栏提示词正文（integrated_multimodal_description / overall_soundscape / non_diegetic_music，栏名各起一行加英文冒号）："
@@ -1263,13 +1281,15 @@ async def shot_prompt_generate(sid: str, req: Request):
     except Exception as e:
         _llm_fail(_tid_pg, f"生成提示词失败：{str(e)[:200]}")
         raise HTTPException(502, f"生成提示词失败：{str(e)[:200]}")
-    out = _pfmt.finalize_prompt(kind_pg, out, _dur_pg, len(_vsl_pg.get("img") or []), len(_vsl_pg.get("aud") or []), len(_vsl_pg.get("vid") or []))
+    out = _pfmt.finalize_prompt(kind_pg, out, _dur_pg, len(_img_roster_pg), len(_vsl_pg.get("aud") or []), len(_vsl_pg.get("vid") or []))
     if not out:
         _llm_fail(_tid_pg, "模型没有返回提示词")
         raise HTTPException(502, "模型没有返回提示词正文（可能是思考过程占满输出额度，请重试或更换写作接口）")
     out = writing_spec.clip_prompt(out)
     if not _non_h3:
         out = normalize_prompt_sections(out)
+    if kind_pg == "h3_ref2va":
+        out = _pfmt.ensure_h3_references(out, _img_roster_pg)
     _pg_issues = _filter_pg_issues(check_text(rules=_rules_pg, scope="prompt", text=out, ctx=shot_check_ctx(s)), kind_pg)
     _exist_codes = {x.get("code") for x in _pg_issues}
     for _fi in _pfmt.check_format_issues(kind_pg, out, _dur_pg, _img_cap, len(_vsl_pg.get("img") or []), len(_vsl_pg.get("aud") or []), len(_vsl_pg.get("vid") or [])):
@@ -1284,16 +1304,29 @@ async def shot_prompt_generate(sid: str, req: Request):
                 "需要修正的问题：\n" + "\n".join("- %s %s" % (x.get("code"), x.get("message")) for x in _pg_issues if x.get("level") == "error")
             ) + "\n\n" + sys[:6000]
             _fixed = await llm.chat_once(provider, model, [{"role": "system", "content": _fix_sys}, {"role": "user", "content": out}], temperature=0.2, max_tokens=12000, thinking="off")
-            _fixed = _pfmt.finalize_prompt(kind_pg, _fixed, _dur_pg, len(_vsl_pg.get("img") or []), len(_vsl_pg.get("aud") or []), len(_vsl_pg.get("vid") or []))
+            _fixed = _pfmt.finalize_prompt(kind_pg, _fixed, _dur_pg, len(_img_roster_pg), len(_vsl_pg.get("aud") or []), len(_vsl_pg.get("vid") or []))
             _fixed = writing_spec.clip_prompt(_fixed)
+            if not _non_h3 and _fixed:
+                _fixed = normalize_prompt_sections(_fixed)
+            if kind_pg == "h3_ref2va" and _fixed:
+                _fixed = _pfmt.ensure_h3_references(_fixed, _img_roster_pg)
             if _fixed and len(_fixed) >= 20:
-                _new_issues = _filter_pg_issues(check_text(rules=_rules_pg, scope="prompt", text=_fixed, ctx=shot_check_ctx(s)), kind_pg) + [x for x in _pfmt.check_format_issues(kind_pg, _fixed, _dur_pg, _img_cap, len(_vsl_pg.get("img") or []), 0, 0) if x.get("level") == "error"]
+                _new_issues = _filter_pg_issues(check_text(rules=_rules_pg, scope="prompt", text=_fixed, ctx=shot_check_ctx(s)), kind_pg) + [x for x in _pfmt.check_format_issues(kind_pg, _fixed, _dur_pg, _img_cap, len(_img_roster_pg), len(_vsl_pg.get("aud") or []), len(_vsl_pg.get("vid") or [])) if x.get("level") == "error"]
                 _e0 = len([x for x in _pg_issues if x.get("level") == "error"])
                 _e1 = len([x for x in _new_issues if x.get("level") == "error"])
                 if _e1 <= _e0:
                     out = _fixed; _pg_issues = _new_issues; _afix = {"attempted": True, "improved": _e1 < _e0}
         except Exception:
             _afix = {"attempted": True, "improved": False}
+    if kind_pg == "h3_ref2va":
+        out = _pfmt.ensure_h3_references(out, _img_roster_pg)
+        # 同步刷新最终 issues 列表，避免已补上的引用仍显示旧告警
+        _pg_issues = _filter_pg_issues(check_text(rules=_rules_pg, scope="prompt", text=out, ctx=shot_check_ctx(s)), kind_pg)
+        _exist_codes2 = {x.get("code") for x in _pg_issues}
+        for _fi in _pfmt.check_format_issues(kind_pg, out, _dur_pg, _img_cap, len(_img_roster_pg), len(_vsl_pg.get("aud") or []), len(_vsl_pg.get("vid") or [])):
+            if _fi.get("code") not in _exist_codes2:
+                _pg_issues.append(_fi)
+                _exist_codes2.add(_fi.get("code"))
     _quality = score_prompt(out, _pg_issues)
     if dry_run:
         _llm_done(_tid_pg, {"shot_id": sid, "chars": len(out), "dry_run": True})

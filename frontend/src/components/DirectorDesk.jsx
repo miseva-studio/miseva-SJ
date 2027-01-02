@@ -476,21 +476,20 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
   }
   const updateParams = (patchObj) => {
     const sidNow = curShot?.id || ''
-    setParams(prev => {
-      const next = { ...prev, ...patchObj }
-      paramsRef.current = next
-      if (sidNow) {
-        paramsPendingRef.current = { sid: sidNow, val: next }
-        clearTimeout(paramsTimer.current)
-        paramsTimer.current = setTimeout(() => {
-          const p = paramsPendingRef.current
-          if (!p) return
-          paramsPendingRef.current = null
-          try { patch(`/api/shots/${encodeURIComponent(p.sid)}/director`, { params: p.val }).catch(() => {}) } catch (e) {}
-        }, 500)
-      }
-      return next
-    })
+    const next = { ...(paramsRef.current || params || {}), ...patchObj }
+    paramsRef.current = next
+    setParams(next)
+    if (sidNow) {
+      paramsPendingRef.current = { sid: sidNow, val: next }
+      clearTimeout(paramsTimer.current)
+      paramsTimer.current = setTimeout(() => {
+        const p = paramsPendingRef.current
+        if (!p) return
+        paramsPendingRef.current = null
+        try { patch(`/api/shots/${encodeURIComponent(p.sid)}/director`, { params: p.val }).catch(() => {}) } catch (e) {}
+      }, 500)
+    }
+    return next
   }
   /* 切段/离开时把尚未落库的参数写回原段，避免 500ms 内切换丢设置 */
   useEffect(() => () => {
@@ -614,20 +613,48 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
     if (arr.some(x => x.id === params.workflowId)) return arr
     return [{ id: params.workflowId, name: params.workflowId, durationMin: 1, durationMax: 15 }, ...arr]
   }, [cat.workflows, params.workflowId])
-  const [wfShowAllManual, setWfShowAllManual] = useState(false)
   const imgBoundCount = ((slots && slots.img) || []).filter(Boolean).length
-  useEffect(() => { if (imgBoundCount <= 2 && wfShowAllManual) setWfShowAllManual(false) }, [imgBoundCount, wfShowAllManual])
-  const wfMultiFilterOn = imgBoundCount > 2 && !wfShowAllManual
-  const wfMultiList = useMemo(() => (workflows || []).filter(w => w && w.multiRef), [workflows])
+  const imgReadyCount = ((slots && slots.img) || []).filter(id => id && assetReady(assetMap[id])).length
+  const wfMultiList = useMemo(() => (workflows || []).filter(w => w && w.multiRef && w.runnable !== false)
+    .concat((workflows || []).filter(w => w && w.multiRef && w.runnable === false)), [workflows])
   const wfOtherList = useMemo(() => (workflows || []).filter(w => w && !w.multiRef), [workflows])
   const defaultMultiWf = useMemo(() => {
     if (!wfMultiList.length) return null
-    return wfMultiList.find(w => w.id === 'hyperflow-h3-flash-ref2va')
-      || wfMultiList.find(w => w.id === 'pika-h3-flex-ref2va')
-      || wfMultiList.find(w => /多参考/.test(String(w.name || '')) && !/community/i.test(String(w.id || '')))
-      || wfMultiList.find(w => !/community/i.test(String(w.id || '')))
+    return wfMultiList.find(w => w.id === 'hyperflow-h3-flash-ref2va' && w.runnable !== false)
+      || wfMultiList.find(w => w.id === 'pika-h3-flex-ref2va' && w.runnable !== false)
+      || wfMultiList.find(w => w.runnable !== false && /多参考/.test(String(w.name || '')) && !/community/i.test(String(w.id || '')))
+      || wfMultiList.find(w => w.runnable !== false)
       || wfMultiList[0]
   }, [wfMultiList])
+  /* 投喂模式（参考机 params.workflow）：ref2va 多参参考 / fl2va 单首帧 / flf 首尾帧 / t2va 纯文生；与工作流档解耦 */
+  const feedModeNow = useMemo(() => {
+    const fm = String(params.feedMode || '').toLowerCase()
+    if (['ref2va', 'fl2va', 'flf', 't2va'].includes(fm)) return fm
+    if (/subject_definitions\s*:|<Subject\s+\d+>/i.test(prompt || '')) return 'ref2va'
+    if (imgReadyCount >= 2 && wfCur && wfCur.multiRef) return 'ref2va'
+    if (imgReadyCount >= 3) return 'ref2va'
+    if (wfCur && wfCur.multiRef) return 'ref2va'
+    if (wfCur && (wfCur.frameMode === 'flf' || wfCur.id === 'ltx25-fl2v')) return 'flf'
+    if (wfCur && Number(wfCur.imgCap ?? 1) === 0) return 't2va'
+    return 'fl2va'
+  }, [params.feedMode, prompt, imgReadyCount, wfCur])
+  const wfListForMode = (m) => {
+    const all = (cat.workflows && cat.workflows.length ? cat.workflows : workflows) || []
+    const runnableFirst = arr => [...arr.filter(w => w && w.runnable !== false), ...arr.filter(w => w && w.runnable === false)]
+    if (m === 'ref2va') return runnableFirst(all.filter(w => w && w.multiRef))
+    if (m === 'fl2va') return runnableFirst(all.filter(w => w && !w.multiRef && Number(w.imgCap) > 0 && w.frameMode !== 'flf' && w.id !== 'ltx25-fl2v'))
+    if (m === 'flf') return runnableFirst(all.filter(w => w && (w.frameMode === 'flf' || w.id === 'ltx25-fl2v')))
+    return runnableFirst(all.filter(w => w && Number(w.imgCap) === 0))
+  }
+  const defaultWfForMode = (m) => {
+    const lst = wfListForMode(m)
+    if (!lst.length) return null
+    if (m === 'ref2va') return defaultMultiWf || lst[0]
+    const prefer = { fl2va: 'ltx25-i2v', flf: 'ltx25-fl2v', t2va: 'ltx25-t2v' }[m]
+    return lst.find(w => w.id === prefer && w.runnable !== false) || lst[0]
+  }
+  const wfModeList = useMemo(() => wfListForMode(feedModeNow), [feedModeNow, cat.workflows, workflows])
+  const wfMultiFilterOn = feedModeNow === 'ref2va'
   const wfDurRange = useMemo(() => {
     const lo = Number(wfCur?.durationMin), hi = Number(wfCur?.durationMax)
     const minD = Number.isFinite(lo) && lo > 0 ? Math.round(lo) : 4
@@ -652,7 +679,7 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
       patch(`/api/shots/${encodeURIComponent(curShot.id)}/director`, { params: { ...paramsRef.current, duration: v }, duration: Number(v) || undefined }).catch(() => {})
     }
   }
-  const changeWorkflow = (newWid) => {
+  const changeWorkflow = (newWid, nextFeedMode) => {
     const w = (cat.workflows || []).find(x => x.id === newWid) || {}
     const lo = Number(w.durationMin), hi = Number(w.durationMax)
     const hasLo = Number.isFinite(lo) && lo > 0, hasHi = Number.isFinite(hi) && hi > 0
@@ -660,15 +687,46 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
     if (!w.durationByInput) {
       if (hasLo && d < lo) d = lo
       if (hasHi && d > hi) d = hi
-      if (w.defaultSeconds && Number(w.defaultSeconds) >= (hasLo ? lo : 0) && Number(w.defaultSeconds) <= (hasHi ? hi : 999)) {
-        // 若旧秒数不在新工作流范围内已在上面收敛；在工作流范围内则尽量保留用户秒数
-      }
     }
     const ds = String(Math.round(d))
-    updateParams({ workflowId: newWid, duration: ds, unetFile: '', clipFile: '', turboFile: '', extraLora: '', finalScale: '', lowresScale: '', lowresSteps: '', pass2Steps: '', refImageSize: '', loraSets: {} })
-    if (curShot) {
-      patch(`/api/shots/${encodeURIComponent(curShot.id)}/director`, { params: { ...paramsRef.current, duration: ds }, duration: Number(ds) || undefined }).catch(() => {})
+    let fm = nextFeedMode || paramsRef.current.feedMode || feedModeNow
+    if (!nextFeedMode) {
+      // 手动选档时同步投喂模式与档能力一致，避免选 LTX 后还挂着多参标签
+      if (w.multiRef) fm = 'ref2va'
+      else if (w.frameMode === 'flf' || w.id === 'ltx25-fl2v') fm = 'flf'
+      else if (Number(w.imgCap) === 0) fm = 't2va'
+      else fm = 'fl2va'
     }
+    const nextP = updateParams({
+      workflowId: newWid, feedMode: fm, duration: ds, unetFile: '', clipFile: '', turboFile: '', extraLora: '',
+      finalScale: '', lowresScale: '', lowresSteps: '', pass2Steps: '', refImageSize: '', loraSets: {},
+    })
+    if (curShot) {
+      clearTimeout(paramsTimer.current)
+      paramsPendingRef.current = null
+      patch(`/api/shots/${encodeURIComponent(curShot.id)}/director`, { params: nextP, duration: Number(ds) || undefined }).catch(() => {})
+      const kindN = w.promptKind || (w.multiRef ? 'h3_ref2va' : (w.imgCap === 0 ? 'h3_t2va' : (w.promptKind === 'freeform' ? 'freeform' : '')))
+      const oldIsSix = /subject_definitions\s*:/i.test(prompt || '')
+      const oldIsFree = prompt && !oldIsSix && !/integrated_multimodal_description\s*:/i.test(prompt)
+      if ((kindN === 'freeform' && !oldIsFree) || ((kindN === 'h3_ref2va' || kindN === 'h3_t2va' || kindN === 'h3_fl2va') && oldIsFree)) {
+        try { toast('已切换工作流：新工作流的提示词格式与当前旧稿不同，建议点「重新生成提示词」或「一键修正」按新格式重写后再出片') } catch (e) {}
+      }
+    }
+  }
+  const changeFeedMode = (m) => {
+    const lst = wfListForMode(m)
+    const curOk = lst.some(w => w.id === paramsRef.current.workflowId && w.runnable !== false)
+    if (curOk) {
+      const nextP = updateParams({ feedMode: m })
+      if (curShot) {
+        clearTimeout(paramsTimer.current); paramsPendingRef.current = null
+        patch(`/api/shots/${encodeURIComponent(curShot.id)}/director`, { params: nextP }).catch(() => {})
+      }
+      return
+    }
+    const defW = defaultWfForMode(m)
+    if (defW) changeWorkflow(defW.id, m)
+    else updateParams({ feedMode: m })
   }
   const wfCapSummary = (() => {
     const w = wfCur
@@ -702,19 +760,22 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
   }
   const autoWfSwitchRef = useRef('')
   useEffect(() => {
-    if (!wfMultiFilterOn || !modelCat || !(modelCat.workflows || []).length || !defaultMultiWf) return
+    if (!modelCat || !(modelCat.workflows || []).length || !curShot || !wfModeList.length) return
     const curId = params.workflowId || ''
-    if (wfMultiList.some(w => w.id === curId)) return
-    const sig = curId + '->' + defaultMultiWf.id
+    const hit = wfModeList.find(w => w.id === curId)
+    if (hit && hit.runnable !== false) return
+    const target = defaultWfForMode(feedModeNow)
+    if (!target || target.id === curId) return
+    const sig = (curShot.id || '') + '|' + curId + '->' + target.id + ':' + feedModeNow
     if (autoWfSwitchRef.current === sig) return
     autoWfSwitchRef.current = sig
-    updateParams({
-      workflowId: defaultMultiWf.id, unetFile: '', clipFile: '', turboFile: '', extraLora: '',
-      finalScale: '', lowresScale: '', lowresSteps: '', pass2Steps: '', refImageSize: '', loraSets: {},
-    })
-    try { toast(`已绑 ${imgBoundCount} 张图片，自动切换为多图参考工作流：${defaultMultiWf.name}（原工作流不支持多图参考；可点「重新生成提示词」生成对应提示词）`) } catch (e) {}
+    changeWorkflow(target.id, feedModeNow)
+    try {
+      const labelMap = { ref2va: '多参参考', fl2va: '单首帧图生', flf: '首尾帧衔接', t2va: '纯文生' }
+      toast(`${labelMap[feedModeNow] || ''}模式下当前工作流不支持该投喂方式，已自动切换为：${target.name || target.id}（下拉仅显示该模式支持的工作流）`)
+    } catch (e) {}
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [wfMultiFilterOn, modelCat, defaultMultiWf, wfMultiList, params.workflowId, imgBoundCount])
+  }, [modelCat, feedModeNow, params.workflowId, curShot?.id, wfModeList])
   /* ---------- 分辨率档位与显存风险（显存 × 时长 × 二采/低清倍率） ---------- */
   const resSpec = wfm?.resolution || null
   const resChain = resSpec?.chain || null
@@ -1348,6 +1409,35 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
     const tokens = Math.round(words * 1.3 + cjk * 1.6)
     return { chars: noSpace.length, words, cjk, usedRefs, tokens, lines: s.split(/\n+/).filter(x => x.trim()).length }
   }, [prompt, refTags])
+
+  const missingImgRefCount = useMemo(() => {
+    return refTags.filter(r => r.kind === 'img' && !(prompt || '').includes(r.tag)).length
+  }, [refTags, prompt])
+  const [refFixBusy, setRefFixBusy] = useState(false)
+  const ensureRefsNow = async () => {
+    if (!curShot || refFixBusy) return
+    setRefFixBusy(true)
+    try {
+      const r = await post(`/api/shots/${encodeURIComponent(curShot.id)}/prompt/ensure-refs`, {})
+      if (r && r.ok && r.prompt) {
+        setPrompt(r.prompt); setPromptSid(curShot.id); setSaveSt('saved'); setLang('en')
+        if (!r.multiWorkflow && feedModeNow !== 'ref2va') {
+          changeFeedMode('ref2va')
+          toast(`已补齐参考图标签引用（${r.usedImgs}/${r.totalImgs} 张图），并已切换为「多参参考」模式与多图工作流`)
+        } else {
+          toast(`已补齐参考图标签引用（当前引用 ${r.usedImgs}/${r.totalImgs} 张图）`)
+        }
+        setTimeout(() => runCheck(true), 300)
+      } else {
+        toast('当前提示词结构不完整，已自动转为按多参契约重写并补齐引用…')
+        setRefFixBusy(false)
+        await fixPrompt()
+        return
+      }
+    } catch (e) {
+      toast('补齐引用失败：' + (e.message || e))
+    } finally { setRefFixBusy(false) }
+  }
 
   /* ---------- 卡位体检（纯本地，只读） ---------- */
   const SLOT_MAX = { img: 6, aud: 3, vid: 3 }
@@ -2285,10 +2375,9 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
                 <span>正文 {prompt.length} 字符</span>
                 <span>· 上次投喂稿 {(curShot?.prompt || '').length} 字符</span>
                 <span>· 绑定素材 {refTags.length} 项{refTags.length ? `（正文标签引用 ${promptStats.usedRefs} 项）` : ''}</span>
+                {missingImgRefCount > 0 ? <span style={{ color: '#58a6ff', cursor: 'pointer', fontWeight: 600 }} onClick={ensureRefsNow} title="点击在正文中自动关联缺失的 <Picture N> 参考图标签（不重写剧情内容）">{refFixBusy ? '· 正在补齐引用…' : `· 缺 ${missingImgRefCount} 张图引用 · 点我一键补齐`}</span> : null}
                 {(() => { const w = wfCur; const needImg = w && w.required ? Number(w.required.images || 0) : 0; const nImgReady = refTags.filter(r => r.kind === 'img').length; const capImg = (w && w.mapping && Array.isArray(w.mapping.images) && w.mapping.images.length) ? w.mapping.images.length : Number((w && w.imgCap) || 0); const effCap = capImg || needImg; return effCap > 0 && nImgReady > effCap ? <span style={{ color: '#f5a623' }} title="当前工作流的参考图输入槽位有限，多绑的图片不会传给模型，需靠提示词写准外观或换多参考工作流">· 工作流仅用前 {effCap} 张图</span> : null })()}
-                {imgBoundCount > 2 ? (
-                  <span style={{ color: '#58a6ff', cursor: 'pointer' }} onClick={() => setWfShowAllManual(v => !v)} title="点击切换工作流下拉是否只显示支持多图参考的工作流">{wfMultiFilterOn ? '· 已仅列多参考工作流（点此看全部）' : '· 工作流正显示全部（点此仅看多参考）'}</span>
-                ) : null}
+                <span style={{ color: wfMultiFilterOn ? '#58a6ff' : '#8b949e' }} title="投喂模式可在下方左侧下拉切换（多参参考/单首帧图生/首尾帧衔接/纯文生）">{wfMultiFilterOn ? '· 多参模式：已仅列支持多图参考的工作流' : ('· 当前为' + ({ ref2va: '多参参考', fl2va: '单首帧图生', flf: '首尾帧', t2va: '纯文生' }[feedModeNow] || '') + '模式')}</span>
                 <span className={'dd-save-st ' + saveSt}>{saveSt === 'saving' ? '保存中…' : saveSt === 'error' ? '保存失败' : '已自动保存'}</span>
               </div>
             </>
@@ -2308,7 +2397,9 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
                 <span>正文 {prompt.length} 字符</span>
                 <span>· 上次投喂稿 {(curShot?.prompt || '').length} 字符</span>
                 <span>· 绑定素材 {refTags.length} 项{refTags.length ? `（正文标签引用 ${promptStats.usedRefs} 项）` : ''}</span>
+                {missingImgRefCount > 0 ? <span style={{ color: '#58a6ff', cursor: 'pointer', fontWeight: 600 }} onClick={ensureRefsNow} title="点击在正文中自动关联缺失的 <Picture N> 参考图标签（不重写剧情内容）">{refFixBusy ? '· 正在补齐引用…' : `· 缺 ${missingImgRefCount} 张图引用 · 点我一键补齐`}</span> : null}
                 {(() => { const w = wfCur; const needImg = w && w.required ? Number(w.required.images || 0) : 0; const nImgReady = refTags.filter(r => r.kind === 'img').length; const capImg = (w && w.mapping && Array.isArray(w.mapping.images) && w.mapping.images.length) ? w.mapping.images.length : Number((w && w.imgCap) || 0); const effCap = capImg || needImg; return effCap > 0 && nImgReady > effCap ? <span style={{ color: '#f5a623' }} title="当前工作流的参考图输入槽位有限，多绑的图片不会传给模型，需靠提示词写准外观或换多参考工作流">· 工作流仅用前 {effCap} 张图</span> : null })()}
+                <span style={{ color: wfMultiFilterOn ? '#58a6ff' : '#8b949e' }} title="切换下方「投喂模式」下拉可改选多参/单首帧/首尾帧/文生">{wfMultiFilterOn ? '· 多参模式：已仅列支持多图参考的工作流' : ('· 当前为' + ({ ref2va: '多参参考', fl2va: '单首帧图生', flf: '首尾帧', t2va: '纯文生' }[feedModeNow] || '') + '模式')}</span>
                 {viewMode === 'visual' ? <span>· 彩色视图（点「原文」可编辑）</span> : null}
                 <span className={'dd-save-st ' + saveSt}>{saveSt === 'saving' ? '保存中…' : saveSt === 'error' ? '保存失败' : '已自动保存'}</span>
               </div>
@@ -2352,18 +2443,18 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
                 <option value="local">本机能力</option>
                 <option value="cloud">云端视频接口</option>
               </select>
+              <select className="dd-param-sel" value={feedModeNow} onChange={e => changeFeedMode(e.target.value)}
+                title="投喂模式（参考机路由概念）：决定参考素材如何投喂给模型。多参参考＝多张参考图同时输入模型，下拉只显示支持多图参考的工作流">
+                <option value="ref2va">多参参考</option>
+                <option value="fl2va">单首帧图生</option>
+                <option value="flf">首尾帧衔接</option>
+                <option value="t2va">纯文生</option>
+              </select>
               <select className="dd-param-sel dd-param-wf" value={params.workflowId || ''} onChange={e => changeWorkflow(e.target.value)}
-                title={wfCapSummary + (wfMultiFilterOn ? `（已绑 ${imgBoundCount} 张图，当前只列出多图参考工作流）` : '')}>
-                {wfMultiFilterOn ? (
-                  <optgroup label={`支持多图参考的工作流（已隐藏不支持的 ${wfOtherList.length} 项）`}>
-                    {wfMultiList.map(w => <option key={w.id} value={w.id} disabled={w.runnable === false && w.id !== params.workflowId}>{wfTagLabel(w)}</option>)}
-                  </optgroup>
-                ) : (
-                  <>
-                    {wfMultiList.length ? <optgroup label="支持多图参考的工作流">{wfMultiList.map(w => <option key={w.id} value={w.id} disabled={w.runnable === false && w.id !== params.workflowId}>{wfTagLabel(w)}</option>)}</optgroup> : null}
-                    {wfOtherList.length ? <optgroup label="其他工作流（不支持多张参考图同时参考）">{wfOtherList.map(w => <option key={w.id} value={w.id} disabled={w.runnable === false && w.id !== params.workflowId}>{wfTagLabel(w)}</option>)}</optgroup> : null}
-                  </>
-                )}
+                title={wfCapSummary + (wfMultiFilterOn ? `（多参参考模式下已隐藏不支持多图参考的 ${wfOtherList.length} 个工作流）` : '')}>
+                <optgroup label={{ ref2va: '支持多图参考的工作流', fl2va: '支持单首帧图生的工作流', flf: '支持首尾帧的工作流', t2va: '支持纯文生的工作流' }[feedModeNow]}>
+                  {wfModeList.map(w => <option key={w.id} value={w.id} disabled={w.runnable === false}>{wfTagLabel(w)}</option>)}
+                </optgroup>
               </select>
               <select className={'dd-param-sel wide ' + (effRecModel ? 'cc-parameter-' + effRecModel.grade : '')} value={params.unetFile || ''}
                 onChange={e => updateParam('unetFile', e.target.value)}

@@ -106,7 +106,40 @@ def align_ltx_frames(seconds, fps=24.0):
     return frames, frames / fps
 
 
-def derive_format(wid, e, params=None, slots=None, shot_duration=None, is_h3=None, default_unet=""):
+def feed_mode_for(wid, e, params=None, n_img=0, prompt=""):
+    """投喂模式（参考机 params.workflow）：ref2va 多参参考 / fl2va 单首帧 / flf 首尾帧 / t2va 纯文生。
+
+    与具体本地档解耦：模式决定工作流候选与素材意图，档位必须收得下该模式。
+    """
+    params = params if isinstance(params, dict) else {}
+    fm = str(params.get("feedMode") or "").strip().lower()
+    if fm in ("ref2va", "fl2va", "flf", "t2va"):
+        return fm
+    if fm == "i2va":
+        return "fl2va"
+    e = e or {}
+    name = str(e.get("name") or "")
+    img_cap = len(_mapping_list(e, "images"))
+    fm_frame = str(e.get("frameMode") or "").lower()
+    multi_ref = bool(e.get("multiRef")) or (bool(is_h3_workflow(wid, e)) and img_cap >= 3)
+    if prompt and re.search(r"subject_definitions\s*:|<\s*Subject\s+\d+\s*>", str(prompt), re.I):
+        return "ref2va"
+    if n_img >= 2 and multi_ref:
+        return "ref2va"
+    if n_img >= 2 and (fm_frame == "flf" or "首尾" in name) and not multi_ref:
+        return "flf"
+    if n_img >= 3:
+        return "ref2va"
+    if multi_ref:
+        return "ref2va"
+    if fm_frame == "flf" or "首尾" in name:
+        return "flf"
+    if img_cap == 0:
+        return "t2va"
+    return "fl2va"
+
+
+def derive_format(wid, e, params=None, slots=None, shot_duration=None, is_h3=None, default_unet="", prompt=""):
     """根据工作流 entry、参数与槽位推导提示词目标格式与时长。
 
     返回 dict 关键字段：
@@ -133,6 +166,8 @@ def derive_format(wid, e, params=None, slots=None, shot_duration=None, is_h3=Non
     else:
         kind = "h3_ref2va"
 
+    feed_mode = feed_mode_for(wid, e, params=params, n_img=n_img, prompt=prompt)
+    multi_ref = bool((e or {}).get("multiRef"))
     prompt_model = "h3" if kind != "freeform" else ("ltx25" if ("ltx" in str(wid or "").lower() or not str(wid or "").startswith("wan")) else "wan")
 
     # 时长：优先 params.duration（已与 shots.duration 同步），其次 shot_duration，再其次工作流默认
@@ -165,6 +200,8 @@ def derive_format(wid, e, params=None, slots=None, shot_duration=None, is_h3=Non
         "wid": str(wid or ""),
         "kind": kind,
         "is_h3": is_h3,
+        "multi_ref": multi_ref,
+        "feed_mode": feed_mode,
         "prompt_model": prompt_model,
         "use_tags": kind in ("h3_ref2va", "h3_fl2va", "h3_flf"),
         "n_img": n_img,
@@ -205,25 +242,36 @@ _H3_THREE_RULES = (
 )
 
 _H3_REF2VA_SYSTEM = (
-    "你是短剧导演与 MiniMax H3 视频提示词专家。本段使用 H3 Ref2VA 多参考模式，必须严格输出 H3 官方六段式："
+    "你是短剧导演与 MiniMax H3 视频提示词专家。本段使用 H3 Ref2VA 多参考模式（ref2va），必须严格输出 H3 官方六段式："
     "六个字段名各占一行并以英文冒号结尾，顺序固定、一个都不能缺、顺序不能换：\n"
     "subject_definitions:\nsummary:\nretention_analysis:\ndetailed_description:\noverall_soundscape:\nnon_diegetic_music:\n"
-    "字段要求：\n"
-    "- subject_definitions：逐个定义参考实体，每个 <Subject N> 单独占一行；角色/场景/道具参考图并入对应 <Subject N> 定义行并在行内引用图片标签（形如 \"<Subject 1> is the young woman in <Picture 1>, ...\"），只写参考图真实可见且需要保留的身份、服装、环境、材质，不把剧本新增内容说成参考图特征；场景和道具也要各自立 <Subject N>；音频素材写 \"<Audio 1> is the voice-timbre reference for <Subject 1> (S1).\"；本段没有参考图/音频时仍按剧本为主要角色、场景、道具立 <Subject N>，但不要写不存在的 <Picture>/<Audio>/<Video> 标签。\n"
-    "- summary：用 2~3 句英文概述本稿；有参考素材时可用 [reference generation] 起头；只使用已定义的标签。\n"
-    "- retention_analysis：严格一行一个标签，形如 \"<Subject 1> (appears in [Shot 1], [Shot 2]): fully_preserved — brief English reason\"；Subject 条目必须注明实际出场镜头；画面保留值只用 fully_preserved / partially_preserved / attribute_transfer / weak_reference；音频保留值只用 fully_copy / partially_copy / reference / weak_reference；没有参考素材时用 weak_reference 并用英文说明按剧本文字描述。\n"
-    "- detailed_description：先用 1~2 句英文交代整片统一的画风、色板与光线；随后必须以 [Shot 1] 开始画面叙述（[Shot 1] 后面严禁加 At 时间码），点名本镜出场的 <Subject N>，写清景别、运镜、人物动作与表情、场景环境、光线氛围；只有真实切镜才另起 [Shot N] 且 N≥2 时必须紧跟 At MM:SS.mmm（形如 [Shot 2] At 00:04.500，时间码严格小于总时长），严禁出现不带 At 时间码的 [Shot 2] 等标记；不需要明确切镜时全篇只保留 [Shot 1] 单镜头叙述即可；对白写 <d>[Chinese] 台词</d>（保留原语言，且对白中的原台词文字必须原样出现在正文里），同一说话人用 (S1)、(S2) 编号；只引用素材清单里实际给出的参考标签编号。\n"
-    "- overall_soundscape：写环境声、动作音效、对白声场等；non_diegetic_music：写背景配乐；没有配乐时字段名单独一行「non_diegetic_music:」，下一行写 N/A。\n"
-    "- 每个字段都必须写出实际内容；没有配乐时 non_diegetic_music 统一写成两行「non_diegetic_music:」换行「N/A」；其他字段禁止写 N/A、None、无、暂无、TBD、待补充 等占位符。\n"
-    "- 字段内容用英文（对白、歌词、画面内文字保留原语言）；直接输出六段正文，不要解释、不要 Markdown 代码块、不要额外标题或编号。"
+    "字段要求（严格遵守编号铁律与引用规则）：\n"
+    "- 【编号铁律】素材清单里的顺序＝标签号＝实际提交给模型的参考文件顺序：第 1 张图就是 <Picture 1>、第 2 张图就是 <Picture 2>，依此类推；"
+    "一张不许跳、不许换、编号绝不许错位！严禁写出超过本稿实际图片张数的 <Picture K>，严禁写 <Picture 0>。<Audio K>/<Video K> 同理只能引用清单中列出的编号。\n"
+    "- subject_definitions：每个 <Subject N> 单独占一行，按本镜实际角色、场景、道具分别立主体。"
+    "【关键】有参考图的每个 <Subject N> 定义行内必须明确引用对应的 <Picture K>，推荐写成 \"<Subject 1> is the ... from <Picture 1>, ...\"（主体标签 is 身份或物名 from 对应图号）；"
+    "模型与系统正是通过定义行内的 <Picture K> 把主体与第 K 张输入图绑定的，漏写 <Picture K> 就等于这张图没被引用！"
+    "角色、场景、道具参考图都各自有对应的 <Subject N> 行和 <Picture K>；同一张参考图只并入一个主 Subject 行，同一角色的多张参考图合并到同一个 <Subject N> 行并写清每张 <Picture K> 的分工（如面容/全身/材质）。"
+    "只写参考图真实可见的身份、服装、环境、材质，不虚构；音频写 \"<Audio 1> is the voice-timbre reference for <Subject 1> (S1).\"；本稿没有参考图时立纯文字主体且不写任何 <Picture>/<Audio>/<Video> 标签。\n"
+    "- summary：用 1~2 句英文概括本段主事件（有参考素材时以 [reference generation] 起头），只使用已定义的标签。\n"
+    "- retention_analysis：严格一行一个标签，每个定义过的 <Subject N> 都要有一行，形如 \"<Subject 1> (appears in [Shot 1]): fully_preserved — brief English reason\"；"
+    "Subject 条目必须注明实际出场镜头；画面保留值只用 fully_preserved / partially_preserved / attribute_transfer / weak_reference（同一角色仅新增动作仍用 fully_preserved）；"
+    "音频保留值只用 fully_copy / partially_copy / reference / weak_reference；本段绝不出现 (Sx)。\n"
+    "- detailed_description：先用 1 句英文交代统一的画风、色板与光线，随后必须以 [Shot 1] 开始画面叙述（[Shot 1] 后面严禁加 At 时间码），点名本镜出场的 <Subject N> 并在动作描写中持续用 <Subject N> 指代各角色/场景/道具"
+    "（每个绑定参考图的主体都要在画面中真实出场发挥作用，不要让某张参考图对应的主体全程消失）；写清景别、运镜、人物动作与表情、场景环境、光线氛围；"
+    "只有真实切镜才另起 [Shot N] 且 N≥2 时必须紧跟 At MM:SS.mmm（形如 [Shot 2] At 00:04.500，时间码严格小于总时长）；不需要切镜时全篇只保留 [Shot 1] 单镜头叙述；"
+    "对白写 <d>[Chinese] 台词</d>（原台词一字不改保留原语言），同一说话人固定用 (S1)、(S2) 编号；只引用素材清单里实际给出的参考标签编号。\n"
+    "- overall_soundscape：只写环境声、动作音效、对白声场等已知剧内声音，不重复画面；non_diegetic_music：写已指定的画外配乐，没有配乐时字段名单独一行「non_diegetic_music:」下一行写 N/A。\n"
+    "- 字段内容用英文（对白、歌词、画面内文字保留原语言）；直接输出六段正文，不要解释、不要 Markdown 代码块、不要额外标题或编号。\n"
 )
 
 
-def build_system_and_ctx_contract(kind, prompt_model, profile, dur_sec):
+def build_system_and_ctx_contract(kind, prompt_model, profile, dur_sec, roster_text=""):
     """返回 (system_text, model_for_compose, use_skill_tools)。"""
     dur_txt = ("%g" % float(dur_sec))
     if kind == "h3_ref2va":
-        return _H3_REF2VA_SYSTEM + f"\n【本段时长】本段出片总时长为 {dur_txt} 秒，所有 [Shot N] At MM:SS.mmm 时间码必须大于 0 且严格小于 {dur_txt} 秒，动作与对白量要能在 {dur_txt} 秒内自然完成。再次强调：N≥2 的 [Shot N] 必须写成 [Shot N] At MM:SS.mmm，否则请只写 [Shot 1]。", "h3", True
+        ros_block = ("\n【本稿投喂素材清单（顺序＝标签号＝模型实际输入顺序，严格对号）】\n" + str(roster_text).strip() + "\n") if roster_text else ""
+        return _H3_REF2VA_SYSTEM + ros_block + f"\n【本段时长】本段出片总时长为 {dur_txt} 秒，所有 [Shot N] At MM:SS.mmm 时间码必须大于 0 且严格小于 {dur_txt} 秒，动作与对白量要能在 {dur_txt} 秒内自然完成。再次强调：N≥2 的 [Shot N] 必须写成 [Shot N] At MM:SS.mmm，否则请只写 [Shot 1]。", "h3", True
     if kind == "h3_fl2va":
         rule = ("<Picture 1> 是本段首帧参考图：开场第 0 帧充分对齐它，画面从首帧状态自然续动。正文里可以用 <Picture 1> 指代首帧画面锚点，"
                 "但严禁虚构尾帧或写出 <Picture 2>（本段只有首帧 1 张参考图），正文不使用 <Subject N>/<Audio N> 标签；"
@@ -288,7 +336,19 @@ def finalize_prompt(kind, text, dur_sec=8, n_img=0, n_aud=0, n_vid=0, has_first=
         return t
 
     # H3 系
-    if kind in ("h3_t2va",):
+    if kind == "h3_ref2va":
+        t = re.sub(r"<\s*Image\s+(\d+)\s*>", r"<Picture \1>", t, flags=re.I)
+        if n_img and int(n_img) > 0:
+            def _clean_over_pic(m):
+                k = int(m.group(1))
+                return f"<Picture {k}>" if 1 <= k <= int(n_img) else ""
+            t = re.sub(r"<\s*(?:Picture|Image)\s+(\d+)\s*>", _clean_over_pic, t, flags=re.I)
+            t = re.sub(r"[ \t]{2,}", " ", t)
+        else:
+            t = re.sub(r"<\s*(?:Picture|Image)\s+\d+\s*>", "", t, flags=re.I)
+            t = re.sub(r"<\s*Audio\s+\d+\s*>", "", t, flags=re.I)
+            t = re.sub(r"<\s*Video\s+\d+\s*>", "", t, flags=re.I)
+    elif kind in ("h3_t2va",):
         t = re.sub(r"<\s*(?:Picture|Image|Subject|Audio|Video)\s+\d+\s*>", "", t, flags=re.I)
     elif kind == "h3_fl2va":
         if n_img >= 1:
@@ -406,9 +466,25 @@ def check_format_issues(kind, prompt, dur_sec, img_cap, n_img, n_aud, n_vid):
             issues.append({"level": "error", "code": "wrong_format_for_flf", "message": "当前为首尾帧三栏格式，缺少 integrated_multimodal_description 栏名"})
     elif kind == "h3_ref2va":
         if "subject_definitions:" not in low:
-            issues.append({"level": "warn", "code": "missing_six_field", "message": "当前为 H3 多参考模式，建议包含 subject_definitions 等六段字段"})
-        if n_img and not has_picture_tag:
-            issues.append({"level": "info", "code": "ref_unused", "message": "已绑定 %d 张参考图，正文未用 <Picture N> 标签时请确认 <Subject N> 定义行已关联对应图片" % n_img})
+            issues.append({"level": "error", "code": "missing_six_field", "message": "当前为 H3 多参考模式，必须包含完整六段字段（含 subject_definitions）"})
+        pic_nums = [int(x) for x in re.findall(r"<\s*Picture\s+(\d+)\s*>", p, re.I)]
+        over_nums = [n for n in pic_nums if n < 1 or (n_img and n > n_img)]
+        if over_nums:
+            issues.append({"level": "error", "code": "ref_missing_image", "message": "提示词引用了越界的 <Picture %d>（本稿实际只投喂 %d 张参考图，合法编号 1~%d）" % (over_nums[0], n_img, n_img)})
+        if n_img:
+            missing_p = [i for i in range(1, int(n_img) + 1) if i not in pic_nums]
+            if missing_p:
+                issues.append({"level": "error", "code": "missing_picture_ref", "message": "第 %s 张参考图未在提示词中被 <Picture N> 标签引用（标签号必须与图片顺序一一对应）" % "、".join(str(x) for x in missing_p)})
+            m_sd = re.search(r"(?im)^\s*subject_definitions\s*:\s*([\s\S]*?)(?=^\s*summary\s*:|\Z)", p)
+            sd_txt = m_sd.group(1) if m_sd else ""
+            rows_s = [ln for ln in sd_txt.splitlines() if re.search(r"<Subject\s+\d+>", ln, re.I)]
+            orphan = [ln for ln in rows_s if "<picture" not in ln.lower()]
+            if rows_s and orphan:
+                issues.append({"level": "warn", "code": "subject_no_picture", "message": "部分 <Subject N> 定义行未在行内写对应 <Picture K>，建议补上行内图片标签以明确主体对应哪张参考图"})
+            m_desc = re.search(r"(?im)^\s*detailed_description\s*:\s*([\s\S]*?)(?=^\s*overall_soundscape\s*:|\Z)", p)
+            desc_txt = m_desc.group(1) if m_desc else ""
+            if desc_txt and not re.search(r"<Subject\s+\d+>", desc_txt, re.I):
+                issues.append({"level": "warn", "code": "desc_no_subject", "message": "画面叙述栏（detailed_description）未点名 <Subject N> 主体标签，建议直接引用已定义的主体标签"})
     # 通用：时间码不能超过目标时长 + 0.5s
     for mm, ss, _ms in re.findall(r"(\d{2}):(\d{2})\.(\d{3})", p):
         t = int(mm) * 60 + int(ss) + int(_ms) / 1000.0
@@ -416,3 +492,108 @@ def check_format_issues(kind, prompt, dur_sec, img_cap, n_img, n_aud, n_vid):
             issues.append({"level": "error", "code": "timecode_over_duration", "message": "提示词时间码 %s:%s 超过本段目标时长 %gs" % (mm, ss, float(dur_sec))})
             break
     return issues
+
+
+def _split_h3_sections(t):
+    matches = list(re.finditer(r"(?im)^\s*(" + "|".join(H3_FIELDS_SIX + H3_FIELDS_THREE) + r")\s*:\s*", t))
+    out = []
+    for i, m in enumerate(matches):
+        a = m.end()
+        b = matches[i + 1].start() if i + 1 < len(matches) else len(t)
+        out.append((m.group(1).lower(), t[a:b]))
+    return out
+
+
+def ensure_h3_references(prompt, img_roster, n_aud=0, n_vid=0):
+    """H3 多参稿引用确定性兜底（对齐参考机 payloadIssues 目标）：
+    1) 去掉越界 <Picture K>；2) 每个 <Subject> 定义行尽量带 <Picture K>（只补缺不改已有正确映射）；
+    3) 保证每张投喂图 1..N 都在正文中出现 <Picture K>；4) 补齐缺失 Subject 的 retention 行。
+    """
+    t = str(prompt or "").strip()
+    n_img = len(img_roster or [])
+    if not t or n_img <= 0 or "subject_definitions" not in t.lower():
+        return t
+    t = re.sub(r"<\s*Image\s+(\d+)\s*>", r"<Picture \1>", t, flags=re.I)
+
+    def _pic_ok(m):
+        k = int(m.group(1))
+        return "<Picture %d>" % k if 1 <= k <= n_img else ""
+    t = re.sub(r"<\s*Picture\s+(\d+)\s*>", _pic_ok, t)
+    t = re.sub(r"[ \t]{2,}", " ", t)
+
+    def _score_line_for_img(ln, im):
+        low_l = ln.lower()
+        nm = str(im.get("name") or "").lower()
+        score = 0
+        if nm and len(nm) >= 2 and nm in low_l:
+            score += 10
+        for w in re.findall(r"[a-z]{3,}", nm):
+            if w in low_l:
+                score += 4
+        pairs = [
+            (("酒", "瓶"), ("bottle", "liquor", "baijiu", "glass")),
+            (("天台", "楼顶", "夜景"), ("roof", "rooftop", "parapet", "skyline", "night")),
+            (("人", "男", "女", "角色"), ("man", "woman", "boy", "girl", "person", "young")),
+            (("车", "街", "城市"), ("car", "street", "city", "traffic")),
+        ]
+        for pair in pairs:
+            if any(z in nm for z in pair[0]) and any(en in low_l for en in pair[1]):
+                score += 3
+        return score
+
+    m_sd0 = re.search(r"(?ims)^\s*subject_definitions\s*:\s*([\s\S]*?)(?=^\s*summary\s*:|\Z)", t)
+    if not m_sd0:
+        return t
+    sd = m_sd0.group(1)
+    lines = sd.strip().splitlines()
+    line_pic = {}
+    for i, ln in enumerate(lines):
+        if not re.search(r"<Subject\s+\d+>", ln, re.I):
+            continue
+        pm = re.search(r"<Picture\s+(\d+)>", ln, re.I)
+        if pm and 1 <= int(pm.group(1)) <= n_img:
+            line_pic[i] = int(pm.group(1))
+
+    taken = set(line_pic.values())
+    for i, ln in enumerate(lines):
+        if not re.search(r"<Subject\s+\d+>", ln, re.I) or i in line_pic:
+            continue
+        cands = [im["n"] for im in img_roster if im["n"] not in taken]
+        if not cands:
+            continue
+        best_p = max(cands, key=lambda pn: _score_line_for_img(ln, next(x for x in img_roster if x["n"] == pn)))
+        taken.add(best_p)
+        clean_ln = re.sub(r"[.\.\s]+$", "", ln.rstrip())
+        lines[i] = clean_ln + ", referencing <Picture %d>." % best_p
+
+    t = t[:m_sd0.start(1)] + "\n" + "\n".join(lines) + "\n" + t[m_sd0.end(1):]
+
+    all_pics_now = {int(x) for x in re.findall(r"<Picture\s+(\d+)>", t, re.I)}
+    missing_pics = [k for k in range(1, n_img + 1) if k not in all_pics_now]
+    if missing_pics:
+        m_sd2 = re.search(r"(?ims)^\s*subject_definitions\s*:\s*([\s\S]*?)(?=^\s*summary\s*:|\Z)", t)
+        if m_sd2:
+            lines2 = m_sd2.group(1).strip().splitlines()
+            subj_idx = [i for i, ln in enumerate(lines2) if re.search(r"<Subject\s+\d+>", ln, re.I)]
+            if subj_idx:
+                for k in missing_pics:
+                    im = next(x for x in img_roster if x["n"] == k)
+                    best_i = max(subj_idx, key=lambda idx: _score_line_for_img(lines2[idx], im))
+                    cl = re.sub(r"[.\.\s]+$", "", lines2[best_i].rstrip())
+                    lines2[best_i] = cl + ", with <Picture %d>." % k
+                t = t[:m_sd2.start(1)] + "\n" + "\n".join(lines2) + "\n" + t[m_sd2.end(1):]
+
+    m_ret = re.search(r"(?ims)^\s*retention_analysis\s*:\s*([\s\S]*?)(?=^\s*detailed_description\s*:|\Z)", t)
+    m_sd3 = re.search(r"(?ims)^\s*subject_definitions\s*:\s*([\s\S]*?)(?=^\s*summary\s*:|\Z)", t)
+    if m_ret and m_sd3:
+        ret_subjs = set(re.findall(r"<Subject\s+(\d+)\s*>", m_ret.group(1), re.I))
+        sd_subjs = set(re.findall(r"<Subject\s+(\d+)\s*>", m_sd3.group(1), re.I))
+        add_lines = []
+        for s_n in sorted(sd_subjs - ret_subjs, key=lambda z: int(z)):
+            add_lines.append("<Subject %s> (appears in [Shot 1]): fully_preserved — preserves the referenced appearance and identity" % s_n)
+        if add_lines:
+            pos_r = m_ret.end(1)
+            while pos_r > m_ret.start(1) and t[pos_r - 1] in " \t\r\n":
+                pos_r -= 1
+            t = t[:pos_r] + "\n" + "\n".join(add_lines) + "\n\n" + t[pos_r:].lstrip("\r\n")
+    return t.strip()

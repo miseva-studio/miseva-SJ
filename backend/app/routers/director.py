@@ -130,10 +130,33 @@ def _valid_slots(shot):
         for aid in sl.get(k) or []:
             if not aid:
                 continue
-            if db.one("SELECT id FROM assets WHERE id=?", (aid,)):
+            row_a = db.one("SELECT id,path FROM assets WHERE id=?", (aid,))
+            if row_a and str(row_a.get("path") or "").strip():
                 arr.append(aid)
         out[k] = arr
     return out
+
+
+def _ref_roster(shot, img_cap=None, aud_cap=None, vid_cap=None):
+    """返回与模型实际输入、前端 refTags 完全一致的紧凑编号参考清单。"""
+    vs = _valid_slots(shot)
+    img_r, aud_r, vid_r = [], [], []
+    for i, aid in enumerate(vs.get("img") or []):
+        if img_cap is not None and len(img_r) >= int(img_cap):
+            break
+        a = db.one("SELECT id,name,kind FROM assets WHERE id=?", (aid,)) or {}
+        img_r.append({"n": len(img_r) + 1, "id": aid, "name": a.get("name") or aid, "kind": a.get("kind") or "img"})
+    for aid in vs.get("aud") or []:
+        if aud_cap is not None and len(aud_r) >= int(aud_cap):
+            break
+        a = db.one("SELECT id,name,kind FROM assets WHERE id=?", (aid,)) or {}
+        aud_r.append({"n": len(aud_r) + 1, "id": aid, "name": a.get("name") or aid, "kind": a.get("kind") or "aud"})
+    for aid in vs.get("vid") or []:
+        if vid_cap is not None and len(vid_r) >= int(vid_cap):
+            break
+        a = db.one("SELECT id,name,kind FROM assets WHERE id=?", (aid,)) or {}
+        vid_r.append({"n": len(vid_r) + 1, "id": aid, "name": a.get("name") or aid, "kind": a.get("kind") or "vid"})
+    return img_r, aud_r, vid_r
 
 
 def _shot_fmt(shot, params=None, wid_override=""):
@@ -149,6 +172,7 @@ def _shot_fmt(shot, params=None, wid_override=""):
         wid, e, params=prm, slots=_valid_slots(shot),
         shot_duration=prm.get("duration") or shot.get("duration"),
         default_unet=du,
+        prompt=(shot.get("prompt") or ""),
     )
     return fmt, prm, e
 
@@ -203,6 +227,8 @@ def _issues(shot, prompt, params=None, catalog=None):
 
     if wf:
         _img_cap = int(fmt.get("img_cap") or 0)
+        if fmt.get("feed_mode") == "ref2va" and not fmt.get("multi_ref") and int(fmt.get("img_cap") or 0) <= 2:
+            issues.append({"level": "error", "code": "feed_mode_workflow_mismatch", "message": "当前处于多参参考模式（已绑 %d 张参考图/多参提示词），但工作流「%s」只支持 %d 张图片输入：请切到多参考工作流，或将投喂模式改为「单首帧图生」" % (len(imgs), wf.get("name") or wid, _img_cap)})
         if _img_cap and len(imgs) > _img_cap:
             if fmt.get("is_h3"):
                 issues.append({"level": "error", "code": "slot_overflow_images", "message": "当前工作流只接收 %d 张参考图，已绑定 %d 张：超出的图传不进模型，请解绑多余图片或换多参考工作流" % (_img_cap, len(imgs))})
@@ -426,22 +452,36 @@ async def prompt_fix(sid: str, req: Request):
     _fmt_pf_d, _prm_pf, _e_pf = _shot_fmt(shot, b.get("params") if isinstance(b, dict) and isinstance(b.get("params"), dict) else None,
                                           str(b.get("workflowId") or "") if isinstance(b, dict) else "")
     _kind_pf = _fmt_pf_d.get("kind")
-    assets = _slot_assets(shot)
+    _cap_i_pf = int(_fmt_pf_d.get("img_cap") or 0) if _kind_pf != "freeform" else int(_fmt_pf_d.get("img_cap") or 0)
+    img_r_pf, aud_r_pf, vid_r_pf = _ref_roster(shot, img_cap=_cap_i_pf, aud_cap=int(_fmt_pf_d.get("aud_cap") or 0), vid_cap=int(_fmt_pf_d.get("vid_cap") or 0))
+    all_a_pf = {r["id"]: (db.one("SELECT id,name,kind,prompt,meta FROM assets WHERE id=?", (r["id"],)) or {}) for r in (img_r_pf + aud_r_pf + vid_r_pf)}
+
+    def _desc_pf(a):
+        m_a = db.jload(a.get("meta"), {}) or {}
+        desc_a = " ".join(str(m_a.get("desc") or "").split()).strip()[:240]
+        pr_a = " ".join(str(a.get("prompt") or "").split()).strip()[:360]
+        return (desc_a + "；" + pr_a).strip("；") or "按参考图可见外观"
+
     slot_lines = []
-    idx = {"image": 0, "audio": 0, "video": 0}
-    tag = {"image": "Picture", "audio": "Audio", "video": "Video"}
-    for a in assets:
-        k = a.get("slot_kind") or "image"
-        idx[k] += 1
-        _nm = a.get("name") or a.get("id")
+    for r in img_r_pf:
+        a = all_a_pf[r["id"]]
         if _kind_pf == "freeform":
-            _in_img = (k == "image" and idx[k] <= int(_fmt_pf_d.get("img_cap") or 0))
-            slot_lines.append(("实际入图参考素材" if _in_img else "仅文字外观参考素材（不作为图片传入）") + "：%s（%s）" % (_nm, a.get("purpose") or ""))
+            slot_lines.append("实际入图参考素材第 %d 张（%s）：%s" % (r["n"], r["name"], _desc_pf(a)))
         else:
-            slot_lines.append(f"<{tag[k]} {idx[k]}> = {_nm}（{a.get('purpose') or ''}）")
+            slot_lines.append("<Picture %d> = %s｜%s" % (r["n"], r["name"], _desc_pf(a)))
+    for r in aud_r_pf:
+        slot_lines.append("<Audio %d> = %s" % (r["n"], r["name"]))
+    for r in vid_r_pf:
+        slot_lines.append("<Video %d> = %s" % (r["n"], r["name"]))
+    _vs_all_pf = _valid_slots(shot)
+    _extra_imgs = [x for x in (_slots(shot).get("img") or []) if x and x not in [r["id"] for r in img_r_pf]]
+    for aid_x in _extra_imgs[:10]:
+        a_x = db.one("SELECT id,name,prompt,meta FROM assets WHERE id=?", (aid_x,)) or {}
+        slot_lines.append("仅文字外观参考素材（不分配 Picture 标签、不作为图片传入）：%s｜%s" % (a_x.get("name") or aid_x, _desc_pf(a_x)))
 
     _mp_pf = get_model_profile(_fmt_pf_d.get("prompt_model"))
-    _sys_base_pf, _model_pf, _use_sk_pf = _pfmt.build_system_and_ctx_contract(_kind_pf, _fmt_pf_d.get("prompt_model"), _mp_pf, _fmt_pf_d.get("dur_sec"))
+    _rt_pf = "\n".join("Picture %d＝%s" % (r["n"], r["name"]) for r in img_r_pf) if _kind_pf == "h3_ref2va" else ""
+    _sys_base_pf, _model_pf, _use_sk_pf = _pfmt.build_system_and_ctx_contract(_kind_pf, _fmt_pf_d.get("prompt_model"), _mp_pf, _fmt_pf_d.get("dur_sec"), roster_text=_rt_pf)
     _doctor_hdr = "你是短剧视频提示词医生。请修正用户给出的当前提示词，在保留原剧情与对白的前提下，把格式、标签、时长与画面动作修到完全符合下方契约要求。\n"
     sys = _doctor_hdr + _sys_base_pf
     _ov_pf = b.get("preset_override") if isinstance(b, dict) else None
@@ -476,10 +516,12 @@ async def prompt_fix(sid: str, req: Request):
     except Exception as e:
         _llm_fail(_tid_pf, f"提示词修正失败：{str(e)[:200]}")
         raise HTTPException(502, f"提示词修正失败：{str(e)[:200]}")
-    out = _pfmt.finalize_prompt(_kind_pf, out, _fmt_pf_d.get("dur_sec"), len(assets), 0, 0, has_first=(idx.get("image", 0) >= 1))
+    out = _pfmt.finalize_prompt(_kind_pf, out, _fmt_pf_d.get("dur_sec"), len(img_r_pf), len(aud_r_pf), len(vid_r_pf), has_first=(len(img_r_pf) >= 1))
     out = writing_spec.clip_prompt(out)
     if _kind_pf != "freeform":
         out = normalize_prompt_sections(out)
+    if _kind_pf == "h3_ref2va":
+        out = _pfmt.ensure_h3_references(out, img_r_pf, len(aud_r_pf), len(vid_r_pf))
     if not out:
         _llm_fail(_tid_pf, "模型没有返回修正稿（可能是思考过程占用过多输出额度，请重试）")
         raise HTTPException(502, "模型没有返回修正稿，请重试或检查写作模型状态")
@@ -504,10 +546,41 @@ async def prompt_fix(sid: str, req: Request):
     except Exception:
         pass
     _llm_done(_tid_pf, {"shot_id": sid, "chars": len(out), "cn_chars": len(_cn_pf)})
-    _pf_issues = check_text(rules=_rules_pf, scope="prompt", text=out, ctx=shot_check_ctx(shot))
+    _pf_issues = _issues(shot, out, params=_prm_pf)
     _pf_quality = score_prompt(out, _pf_issues)
     record_usage(_ctx_pf["trace"], _pf_quality, _pf_issues)
     return {"prompt": out, "prompt_cn": _cn_pf, "ok": True, "compose": _ctx_pf["trace"], "issues": _pf_issues, "quality": _pf_quality, "skills": _ctx_pf["trace"].get("skills")}
+
+
+@router.post("/api/shots/{sid}/prompt/ensure-refs")
+async def prompt_ensure_refs(sid: str, req: Request):
+    """零 LLM 调用：对 H3 多参六段稿确定性补齐 <Picture K> 标签关联并保存。"""
+    shot = _shot(sid)
+    if shot.get("prompt_locked"):
+        raise HTTPException(400, "提示词已锁定，请先解除锁定再补齐引用")
+    cur_p = str(shot.get("prompt") or "").strip()
+    if not cur_p:
+        return {"ok": False, "need_fix": True, "reason": "当前提示词为空"}
+    fmt, _prm_e, _wf_e = _shot_fmt(shot)
+    img_r, aud_r, vid_r = _ref_roster(shot, img_cap=9)
+    if "subject_definitions" not in cur_p.lower() or "<subject" not in cur_p.lower():
+        return {"ok": False, "need_fix": True, "reason": "当前正文不是标准六段多参结构，需按多参契约重写"}
+    out = _pfmt.ensure_h3_references(cur_p, img_r, len(aud_r), len(vid_r))
+    out = writing_spec.clip_prompt(out)
+    if out != cur_p:
+        try:
+            db.execute("CREATE TABLE IF NOT EXISTS shot_prompt_versions(id TEXT PRIMARY KEY, shot_id TEXT, prompt TEXT DEFAULT '', source TEXT DEFAULT '', created_at INTEGER)")
+            db.execute("INSERT INTO shot_prompt_versions(id,shot_id,prompt,source,created_at) VALUES(?,?,?,?,?)",
+                       (db.uid(), sid, cur_p, "ensure-refs", db.now()))
+        except Exception:
+            pass
+        db.execute("UPDATE shots SET prompt=? WHERE id=?", (out, sid))
+        try:
+            stale.clear_prompt_stale(sid)
+        except Exception:
+            pass
+    used = sum(1 for r in img_r if ("<Picture %d>" % r["n"]) in out)
+    return {"ok": True, "prompt": out, "usedImgs": used, "totalImgs": len(img_r), "multiWorkflow": bool(fmt.get("multi_ref")), "issues": _issues(shot, out)}
 
 
 @router.get("/api/shots/{sid}/prepare")
@@ -1163,6 +1236,8 @@ async def takes_generate(sid: str, req: Request):
         _audios_t = [u for u in (_asset_media_url(x) for x in _vs_t.get("aud") or []) if u]
         _videos_t = [u for u in (_asset_media_url(x) for x in _vs_t.get("vid") or []) if u]
         _fmt_t = _pfmt.derive_format(wid, _wfe_l, params=params, slots=_vs_t, shot_duration=params.get("duration") or shot.get("duration"), default_unet=params.get("unetFile") or "")
+        if _fmt_t.get("feed_mode") == "ref2va" and not _fmt_t.get("multi_ref") and _fmt_t.get("img_cap", 0) <= 2:
+            raise HTTPException(400, "当前为多参参考模式（绑定 %d 张参考图），而工作流「%s」最多只接收 %d 张图片输入；请切换为多参考工作流，或在投喂模式中改选「单首帧图生」" % (len(images), wf_entry.get("name") or wid, _fmt_t.get("img_cap", 0)))
         if len(images) < _fmt_t["img_req"]:
             raise HTTPException(400, "工作流「%s」至少需要 %d 张参考图，当前有效绑定 %d 张，请先绑定图片再出片" % (wf_entry.get("name") or wid, _fmt_t["img_req"], len(images)))
         if len(images) > _fmt_t["img_cap"] and _fmt_t["is_h3"]:
