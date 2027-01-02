@@ -727,11 +727,11 @@ function DeliverBoard({ myShots, assets, pad2, exportShots, setTab, cur, reload,
                 <div className="scr-deliver-tags">
                   <span className={'scr-dtag ' + (rv === 'accepted' ? 'ok' : rv === 'rework' ? 'bad' : 'warn')}>{rv === 'accepted' ? '已通过' : rv === 'rework' ? '需返工' : '待审核'}</span>
                   <span className={'scr-dtag ' + (chosen ? 'ok' : '')}>{chosen ? '已采用成片' : '未采用成片'}</span>
-                  {np ? <span className="scr-dtag bad" title="审核通过后采用成片已换新版，需复看核对">新版待复核</span> : null}
-                  {notes.length ? <span className="scr-dtag warn" title="本段问题标注数">{`问题 ${notes.length}`}</span> : null}
-                  {s.prompt_stale ? <span className="scr-dtag warn" title={s.prompt_stale}>提示词待更新</span> : null}
-                  {m.vs ? <span className="scr-dtag warn" title={m.vs}>视频需更新</span> : null}
-                  {m.ar ? <span className="scr-dtag warn" title="故事档案已变更，需复核提示词 / 成片">档案待复核</span> : null}
+                  {np && rv !== 'accepted' ? <span className="scr-dtag bad" title="采用成片换了新版，需复看核对">新版待复核</span> : null}
+                  {notes.length && rv !== 'accepted' ? <span className="scr-dtag warn" title="本段问题标注数">{`问题 ${notes.length}`}</span> : null}
+                  {s.prompt_stale && rv !== 'accepted' ? <span className="scr-dtag warn" title={s.prompt_stale}>提示词待更新</span> : null}
+                  {m.vs && rv !== 'accepted' ? <span className="scr-dtag warn" title={m.vs}>视频需更新</span> : null}
+                  {m.ar && rv !== 'accepted' ? <span className="scr-dtag warn" title="故事档案已变更，需复核提示词 / 成片">档案待复核</span> : null}
                 </div>
                 {focusId === s.id && focusNote ? (
                   <div className="scr-deliver-focus-note">

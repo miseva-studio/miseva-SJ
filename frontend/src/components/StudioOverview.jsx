@@ -70,13 +70,16 @@ function abCells(seg, shot, assets) {
     : !slotIds.length ? { st: 'warn', note: '素材已就绪，还没放进本段槽位' }
     : { st: 'ok', note: '素材齐全' }
   const pr = shot ? String(shot.prompt || '').trim() : ''
-  out.prompt = !shot || !pr ? { st: 'idle', note: '还没有提示词' }
+  const _accOk = (p.review || 'pending') === 'accepted'
+  out.prompt = _accOk ? { st: 'ok', note: '已通过审核（内容锁定）' }
+    : !shot || !pr ? { st: 'idle', note: '还没有提示词' }
     : shot.prompt_stale ? { st: 'warn', note: '提示词待更新：' + shot.prompt_stale }
     : shot.prompt_locked ? { st: 'ok', note: '提示词已锁定' }
     : !String(shot.prompt_cn || '').trim() ? { st: 'warn', note: '有提示词，中文对照还没做' }
     : { st: 'ok', note: '提示词齐全' }
   const st = shot ? String(shot.status || '') : ''
-  out.video = !shot ? { st: 'idle', note: '还没出片' }
+  out.video = _accOk ? { st: 'ok', note: '已通过审核' }
+    : !shot ? { st: 'idle', note: '还没出片' }
     : st === 'generating' ? { st: 'run', note: '正在生成视频' }
     : st === 'failed' ? { st: 'bad', note: '视频生成失败' }
     : p.chosenTakeId ? (shot.video_stale ? { st: 'warn', note: '视频需更新（已采用成片）' } : { st: 'ok', note: '已采用成片' })

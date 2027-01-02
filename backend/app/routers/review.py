@@ -55,6 +55,23 @@ def _take_public(r):
     return d
 
 
+def is_shot_accepted(sid):
+    row = db.one("SELECT params FROM shots WHERE id=?", (sid,))
+    if not row:
+        return False
+    p = db.jload(row.get("params"), {}) or {}
+    return str(p.get("review") or "") == "accepted"
+
+
+def assert_shot_editable(sid):
+    row = db.one("SELECT idx, params FROM shots WHERE id=?", (sid,))
+    if not row:
+        raise HTTPException(404, "分镜不存在")
+    p = db.jload(row.get("params"), {}) or {}
+    if str(p.get("review") or "") == "accepted":
+        raise HTTPException(400, f"第 {row.get('idx') or ''} 段已通过审核，处于锁定状态：不能编辑、重新生成或修改参数。如需修改，请先点击「撤回通过」。")
+
+
 def _chosen(sid):
     row = db.query("SELECT * FROM shot_takes WHERE shot_id=? AND chosen=1 ORDER BY updated_at DESC LIMIT 1", (sid,)) or []
     return _take_public(row[0]) if row else None
@@ -314,6 +331,7 @@ def dialogue_get(sid: str):
 
 @router.post("/api/shots/{sid}/dialogue")
 async def dialogue_save(sid: str, req: Request):
+    assert_shot_editable(sid)
     shot = _shot(sid)
     b = {}
     try:

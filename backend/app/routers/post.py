@@ -1274,7 +1274,84 @@ def _mix_opts(b):
         "keep_resolution": bool(b.get("keep_resolution")) if b.get("keep_resolution") is not None else False,
         "scoped": scoped,
         "shot_ids": _clean_shot_ids(raw_ids) if scoped else [],
+        "use_clip": b.get("use_clip", True) is not False,
+        "clip": b.get("clip") if isinstance(b.get("clip"), dict) else None,
     }
+
+
+def _clean_clip_cfg(raw, valid_ids=None):
+    raw = raw if isinstance(raw, dict) else {}
+    out = {"order": [], "items": {}}
+    order = raw.get("order") if isinstance(raw.get("order"), list) else []
+    seen = set()
+    for x in order:
+        sid = str(x or "").strip()
+        if sid and sid not in seen and (valid_ids is None or sid in valid_ids):
+            seen.add(sid)
+            out["order"].append(sid)
+    items = raw.get("items") if isinstance(raw.get("items"), dict) else {}
+    for k, v in items.items():
+        sid = str(k or "").strip()
+        if not sid or (valid_ids is not None and sid not in valid_ids) or not isinstance(v, dict):
+            continue
+        row = {}
+        if "in" in v and v.get("in") not in (None, ""):
+            try:
+                row["in"] = round(max(0.0, min(36000.0, float(v.get("in")))), 3)
+            except Exception:
+                pass
+        if "out" in v and v.get("out") not in (None, ""):
+            try:
+                row["out"] = round(max(0.0, min(36000.0, float(v.get("out")))), 3)
+            except Exception:
+                pass
+        if v.get("skip"):
+            row["skip"] = True
+        if row:
+            out["items"][sid] = row
+    return out
+
+
+@router.get("/api/scripts/{sid}/post/clip")
+def post_clip_get(sid: str):
+    sc = db.one("SELECT id FROM scripts WHERE id=?", (sid,))
+    if not sc:
+        raise HTTPException(404, "剧本不存在")
+    rows = db.query("SELECT * FROM shots WHERE script_id=? ORDER BY idx ASC, rowid ASC", (sid,)) or []
+    valid_ids = {str(r.get("id")) for r in rows}
+    cfg = _clean_clip_cfg(db.get_setting("post_clip_" + sid, {}) or {}, valid_ids)
+    items = []
+    for _i, sh in enumerate(rows, 1):
+        p = _params(sh)
+        take = rv._chosen(sh.get("id"))
+        url = ""
+        dur = float(take.get("duration") or 0) if take else 0.0
+        if take:
+            u = str(take.get("url") or "").strip()
+            f = str(take.get("file") or "").strip()
+            url = u if u.startswith("/") else (("/media/" + u) if u else (("/media/" + f) if f else ""))
+            fp = _resolve_media_path(take.get("file")) or _resolve_media_path(take.get("url"))
+            if fp:
+                pdur, _ha = _probe_av(fp)
+                if pdur > 0.2:
+                    dur = pdur
+        items.append({"id": sh.get("id"), "idx": sh.get("idx") or _i, "title": sh.get("title") or "",
+                      "url": url, "dur": round(float(dur or 0.0), 3), "review": str(p.get("review") or "pending")})
+    return {"clip": cfg, "items": items, "review_gate": episode_review_gate(sid)}
+
+
+@router.post("/api/scripts/{sid}/post/clip")
+async def post_clip_save(sid: str, req: Request):
+    sc = db.one("SELECT id FROM scripts WHERE id=?", (sid,))
+    if not sc:
+        raise HTTPException(404, "剧本不存在")
+    b = await req.json()
+    rows = db.query("SELECT id FROM shots WHERE script_id=?", (sid,)) or []
+    valid_ids = {str(r.get("id")) for r in rows}
+    raw = b.get("clip") if isinstance(b.get("clip"), dict) else b
+    cfg = _clean_clip_cfg(raw, valid_ids)
+    db.set_setting("post_clip_" + sid, cfg)
+    return {"ok": True, "clip": cfg}
 
 
 def _clean_mix(raw):
@@ -1313,6 +1390,14 @@ def _mix_plan(sid, opts):
     pid = sc.get("project_id") or ""
     proj = _proj_post(pid)
     rows = db.query("SELECT * FROM shots WHERE script_id=? ORDER BY idx ASC, rowid ASC", (sid,)) or []
+    if opts.get("use_clip", True):
+        _raw_c = opts.get("clip") if isinstance(opts.get("clip"), dict) else (db.get_setting("post_clip_" + sid, {}) or {})
+    else:
+        _raw_c = {}
+    valid_ids = {str(r.get("id")) for r in rows}
+    clip_cfg = _clean_clip_cfg(_raw_c if isinstance(_raw_c, dict) else {}, valid_ids)
+    ord_map = {oid: i for i, oid in enumerate(clip_cfg.get("order") or [])}
+    rows = [r for _, r in sorted(enumerate(rows), key=lambda ir: (0, ord_map[ir[1]["id"]], ir[0]) if ir[1]["id"] in ord_map else (1, 0, ir[0]))]
     keep = set(opts.get("shot_ids") or []) if opts.get("scoped") else None
     segs, skipped = [], []
     for sh in rows:
@@ -1322,8 +1407,9 @@ def _mix_plan(sid, opts):
         p = _params(sh)
         post = _post_of(p)
         mx = _clean_mix(post.get("mix"))
-        if mx.get("skip"):
-            skipped.append(title + "（按段设置跳过）")
+        cit = (clip_cfg.get("items") or {}).get(str(sh.get("id"))) or {}
+        if mx.get("skip") or cit.get("skip"):
+            skipped.append(title + ("（剪辑方案未编入）" if cit.get("skip") else "（按段设置跳过）"))
             continue
         if opts.get("only_accepted") and str(p.get("review") or "pending") != "accepted":
             skipped.append(title + "（未通过审核）")
@@ -1344,6 +1430,22 @@ def _mix_plan(sid, opts):
         pdur, has_a = _probe_av(path)
         dlg = rv._dialogue_view(sh, p)
         dur = pdur if pdur > 0.5 else (float(dlg.get("duration") or 0) or rv._parse_dur(sh.get("duration")) or float(take.get("duration") or 0) or 5.0)
+        orig_dur = float(dur)
+        try:
+            t_in = max(0.0, min(float(cit.get("in") or 0.0), max(0.0, orig_dur - 0.2)))
+        except Exception:
+            t_in = 0.0
+        try:
+            t_out = float(cit.get("out")) if cit.get("out") not in (None, "") else orig_dur
+        except Exception:
+            t_out = orig_dur
+        if t_out > orig_dur + 0.5:
+            t_out = orig_dur
+        if t_out < t_in + 0.2:
+            t_out = min(orig_dur, t_in + 0.2)
+        t_in, t_out = round(t_in, 3), round(t_out, 3)
+        dur = max(0.2, round(t_out - t_in, 3))
+        eff_dur = dur
         voices = _voice_of(post)
         auto = _auto_subtitle_lines(sh, p, dlg)
         starts = {str(x.get("idx")): float(x.get("start") or 0) for x in auto}
@@ -1355,15 +1457,35 @@ def _mix_plan(sid, opts):
             vp = _resolve_media_path(v.get("url")) or _resolve_media_path(v.get("file"))
             if not vp:
                 continue
-            vclips.append({"idx": int(k), "path": vp, "start": max(0.0, min(dur - 0.2, float(starts.get(str(k), 0.0)) + voff))})
+            _st_rel = float(starts.get(str(k), 0.0)) + voff - t_in
+            if _st_rel >= dur - 0.05:
+                continue
+            vclips.append({"idx": int(k), "path": vp, "start": round(max(0.0, _st_rel), 3), "offset": round(max(0.0, -_st_rel), 3)})
         vclips = vclips[:12]
         mu = _media_effective("music", post.get("music"), proj)
         am = _media_effective("ambience", post.get("ambience"), proj)
         mpath = _media_path_from(mu) if mu.get("enabled") else ""
         apath = _media_path_from(am) if am.get("enabled") else ""
+        sub = post.get("subtitle") if isinstance(post.get("subtitle"), dict) else {}
+        smode = sub.get("mode") if sub.get("mode") in ("auto", "custom", "off") else "auto"
+        sub_lines = []
+        if smode != "off":
+            saved_l = _clean_sub_lines(sub.get("lines"), orig_dur) if sub.get("lines") else []
+            sub_lines = saved_l if (smode in ("auto", "custom") and saved_l) else auto
+        rel_cues = []
+        for ln in sub_lines:
+            _txt = str(ln.get("text") or "").strip()
+            if not _txt:
+                continue
+            ls0 = float(ln.get("start") or 0.0)
+            le0 = min(orig_dur, float(ln.get("end") or orig_dur))
+            cs_i, ce_i = max(ls0, t_in), min(le0, t_out)
+            if ce_i > cs_i + 0.05:
+                rel_cues.append({"start": round(max(0.0, ls0 - t_in), 3), "end": round(min(eff_dur, le0 - t_in), 3), "text": _txt})
         segs.append({"shot_id": sh.get("id"), "idx": sh.get("idx"), "title": title, "path": path, "dur": round(float(dur), 3),
+                     "orig_dur": round(orig_dur, 3), "t_in": t_in, "t_out": t_out, "cues": rel_cues,
                      "has_audio": bool(has_a), "voices": vclips, "music": mpath, "ambience": apath, "mix": mx})
-        if len(segs) >= 20:
+        if len(segs) >= 200:
             break
     return {"pid": pid, "script_title": sc.get("title") or "本集", "segments": segs, "skipped": skipped}
 
@@ -1399,7 +1521,9 @@ async def _run_mix(tid, pid, sid, opts, name):
             if keep_orig is None:
                 keep_orig = bool(opts.get("keep_original"))
             vi = add_in(sg["path"])
-            fc.append("[%d:v]scale=%d:%d:force_original_aspect_ratio=decrease,pad=%d:%d:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=%d,format=yuv420p,trim=duration=%.3f,setpts=PTS-STARTPTS[v%d]" % (vi, W, H, W, H, FPS, dur, i))
+            _ti = float(sg.get("t_in") or 0.0)
+            _to = _ti + dur
+            fc.append("[%d:v]trim=start=%.3f:end=%.3f,setpts=PTS-STARTPTS,scale=%d:%d:force_original_aspect_ratio=decrease,pad=%d:%d:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=%d,format=yuv420p[v%d]" % (vi, _ti, _to, W, H, W, H, FPS, i))
             alabels = []
             has_added = bool(sg["voices"] or sg["music"] or sg["ambience"])
             if has_added:
@@ -1407,13 +1531,14 @@ async def _run_mix(tid, pid, sid, opts, name):
             # 原声：有配音/配乐/环境音时用较低音量，否则保留原声（可按段覆盖）
             if sg["has_audio"] and (keep_orig or not has_added):
                 ov = _vol("orig_volume", (opts.get("orig_volume") if has_added else 1.0))
-                fc.append("[%d:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,atrim=duration=%.3f,asetpts=PTS-STARTPTS,volume=%.3f[ao%d]" % (vi, dur, ov, i))
+                fc.append("[%d:a]atrim=start=%.3f:end=%.3f,asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=%.3f[ao%d]" % (vi, _ti, _to, ov, i))
                 alabels.append("[ao%d]" % i)
             for n, vc in enumerate(sg["voices"]):
                 ai = add_in(vc["path"])
                 ms = int(round(max(0.0, vc["start"]) * 1000))
                 vv = _vol("voice_volume", opts.get("voice_volume", 1.0))
-                fc.append("[%d:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,adelay=%d|%d,volume=%.3f[av%d_%d]" % (ai, ms, ms, vv, i, n))
+                _off_pre = ("atrim=start=%.3f,asetpts=PTS-STARTPTS," % float(vc["offset"])) if float(vc.get("offset") or 0.0) > 0 else ""
+                fc.append("[%d:a]%saresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,adelay=%d|%d,volume=%.3f[av%d_%d]" % (ai, _off_pre, ms, ms, vv, i, n))
                 alabels.append("[av%d_%d]" % (i, n))
             if sg["music"]:
                 mi = add_in(sg["music"], True)
@@ -1433,10 +1558,11 @@ async def _run_mix(tid, pid, sid, opts, name):
         sub_mode = opts.get("subtitle_export") or ("soft" if opts.get("embed_subtitles") else "none")
         cues = []
         if sub_mode in ("soft", "burn"):
-            try:
-                cues = _episode_cues(sid, opts.get("shot_ids") if opts.get("scoped") else None).get("cues") or []
-            except Exception:
-                cues = []
+            _cur = 0.0
+            for sg in segs:
+                for rc in (sg.get("cues") or []):
+                    cues.append({"start": round(_cur + float(rc.get("start") or 0.0), 3), "end": round(_cur + float(rc.get("end") or 0.0), 3), "text": rc.get("text") or ""})
+                _cur += float(sg.get("dur") or 0.0)
         burn = False
         style_used = None
         if sub_mode == "burn" and cues:

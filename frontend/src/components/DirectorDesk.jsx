@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { get, post, patch as apiPatch, del } from '../api.js'
 import { toast, uiConfirm } from '../ui.js'
 import { remOn } from '../reminders.js'
@@ -481,6 +481,7 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
   /* ---------- 提示词自动保存 ---------- */
   useEffect(() => {
     if (!curShot || promptSid !== curShot.id) return
+    if (params && params.review === 'accepted') { pendingRef.current = null; return }
     if ((curShot.prompt || '') === prompt) { pendingRef.current = null; if (saveSt !== 'saved') setSaveSt('saved'); return }
     setSaveSt('saving')
     const sid = curShot.id, val = prompt
@@ -503,9 +504,11 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
   /* 参数保存（防抖） */
   const saveDirector = async (body) => {
     if (!curShot) return null
+    if (reviewState === 'accepted') return null
     try { return await apiPatch(`/api/shots/${encodeURIComponent(curShot.id)}/director`, body) } catch (e) { return null }
   }
   const updateParams = (patchObj) => {
+    if (reviewState === 'accepted') return paramsRef.current || params
     const sidNow = curShot?.id || ''
     const next = { ...(paramsRef.current || params || {}), ...patchObj }
     paramsRef.current = next
@@ -533,6 +536,7 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
   }, [curShotId])
 
   const updateSlots = (next, remap = true) => {
+    if (reviewState === 'accepted') return
     const compact = (arr, n) => {
       const ids = (arr || []).filter(Boolean).slice(0, n)
       return [...ids, ...Array(Math.max(0, n - ids.length)).fill('')]
@@ -1152,6 +1156,7 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
   }
   const savePromptNow = async () => {
     if (!curShot) return toast('当前段还没有对应分镜镜头')
+    if (reviewState === 'accepted') return toast('本段已通过审核并锁定，如需修改请先点右上角「撤回通过」')
     try { await apiPatch('/api/shots/' + curShot.id, { prompt }); pendingRef.current = null; setSaveSt('saved'); refreshVersionFlag(curShot.id); toast('已保存本段提示词'); if (reload) reload() }
     catch (e) { toast('保存失败：' + (e.message || e)) }
   }
@@ -1338,6 +1343,7 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
   }
   /* ---------- 审核验收 / 锁稿提醒 / 一键制作 / 参数继承 / 风格锚 ---------- */
   const reviewState = params.review === 'accepted' ? 'accepted' : 'pending'
+  const reviewLocked = reviewState === 'accepted'
   const reviewRework = params.review === 'rework'
   const lockStale = !!locked && !!params.lockedPrompt && String(params.lockedPrompt) !== String(prompt || '')
   const newTakePending = !!(reviewState === 'accepted' && params.reviewedTakeId && chosenTake && chosenTake.id !== params.reviewedTakeId)
@@ -2026,10 +2032,11 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
           <span className="dd-top-title" title={'第' + epInfo.epNo + '集 · 第' + segNo + '段 · ' + segmentTitle}>第{epInfo.epNo}集 · 第{segNo}段 · {segmentTitle}</span>
           <span className={'dd-chip ' + (videoState === 'done' ? 'ok' : videoState === 'generating' ? 'run' : videoState === 'failed' ? 'bad' : '')}>{vLabel}</span>
           <span className={'dd-chip ' + (reviewRework ? 'bad' : reviewState === 'accepted' ? 'ok' : 'run')}>{reviewRework ? '需返工' : (reviewState === 'accepted' ? '✓ 已通过' : '待审核')}</span>
-          {newTakePending ? <span className="dd-chip warn" title="审核通过后采用成片换了新版本；请到「交付」复看新版并核对，或撤回通过">新版待复核</span> : null}
-          {curShot && curShot.prompt_stale ? <span className="dd-chip warn" title={curShot.prompt_stale || '提示词待更新，请重新生成'}>{'提示词待更新'}</span> : null}
-          {curShot && curShot.video_stale && (takes.items || []).length ? <span className="dd-chip warn" title={curShot.video_stale || '视频需更新，请重新生成'}>{'视频需更新'}</span> : null}
-          {lockStale && <><span className="dd-chip bad" title="锁稿之后提示词又被修改，请更新锁稿或解除锁定">锁稿已变更</span><button className="dd-mini-btn" onClick={ackLock}>更新锁稿</button></>}
+          {reviewState === 'accepted' ? <span className="dd-chip ok" title="本段已通过审核并锁定：不可编辑、重新生成或改参数；只有点右侧「撤回通过」后才能修改">已锁定</span> : null}
+          {newTakePending && reviewState !== 'accepted' ? <span className="dd-chip warn" title="采用成片换了新版本；请到「交付」复看新版并核对，或撤回通过">新版待复核</span> : null}
+          {curShot && curShot.prompt_stale && reviewState !== 'accepted' ? <span className="dd-chip warn" title={curShot.prompt_stale || '提示词待更新，请重新生成'}>{'提示词待更新'}</span> : null}
+          {curShot && curShot.video_stale && (takes.items || []).length && reviewState !== 'accepted' ? <span className="dd-chip warn" title={curShot.video_stale || '视频需更新，请重新生成'}>{'视频需更新'}</span> : null}
+          {lockStale && reviewState !== 'accepted' && <><span className="dd-chip bad" title="锁稿之后提示词又被修改，请更新锁稿或解除锁定">锁稿已变更</span><button className="dd-mini-btn" onClick={ackLock}>更新锁稿</button></>}
         </div>
         <div className="dd-top-right">
           {reviewState === 'accepted'
@@ -2126,7 +2133,7 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
               const rv = gp.review === 'accepted'
               const hasP = !!String(sh?.prompt || '').trim()
               const dotCls = st === 'generating' ? 'run' : st === 'failed' ? 'bad' : (rv ? 'ok' : (st === 'done' || hasP ? 'pend' : 'idle'))
-              const dotTip = `审核：${rv ? '已通过' : '待审核'} · ${hasP ? '有提示词' : '缺提示词'}${sh && sh.prompt_stale ? ' · 提示词待更新' : ''}${sh && sh.video_stale ? ' · 视频需更新' : ''}${sh && sh.prompt_locked && gp.lockedPrompt && String(gp.lockedPrompt) !== String(sh.prompt || '') ? ' · 锁稿已变更' : ''}`
+              const dotTip = `审核：${rv ? '已通过' : '待审核'} · ${hasP ? '有提示词' : '缺提示词'}${sh && sh.prompt_stale && !rv ? ' · 提示词待更新' : ''}${sh && sh.video_stale && !rv ? ' · 视频需更新' : ''}${sh && sh.prompt_locked && !rv && gp.lockedPrompt && String(gp.lockedPrompt) !== String(sh.prompt || '') ? ' · 锁稿已变更' : ''}`
               return (
                 <button key={g.id} className={'dd-seg' + (seg && g.id === seg.id ? ' on' : '')} onClick={() => setSelId(g.id)}>
                   <span className="dd-seg-no">{String(g.idx || i + 1).padStart(2, '0')}</span>
@@ -2269,14 +2276,14 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
           {/* 03 镜头提示词 */}
           <div className="dd-sec-head dd-prompt-head">
             <b className="dd-sec-title">镜头提示词</b>
-            {curShot && curShot.prompt_stale ? <span className="dd-chip warn" title={curShot.prompt_stale || '提示词待更新'}>待更新</span> : null}
+            {curShot && curShot.prompt_stale && !reviewLocked ? <span className="dd-chip warn" title={curShot.prompt_stale || '提示词待更新'}>待更新</span> : null}
             {hasPrompt && promptQuality != null && <span className={'dd-q-badge' + (promptQuality < 70 ? ' warn' : '')} title="按已启用检查规则计算的质量分（0-100）">质量 {promptQuality}</span>}
-            <button className="dd-btn primary" disabled={genBusy || !curShot || locked} onClick={() => genPrompt()} title={locked ? '提示词已锁定，请先解除锁定再重新生成' : (hasPrompt ? '重新生成会覆盖当前提示词（旧稿自动存入历史版本）' : '按本段剧本、资产卡与项目默认模型生成提示词')}>{genBusy ? (genSlow ? '模型加载/撰写中（约1~3分钟）…' : '撰写提示词中…') : (hasPrompt ? '重新生成提示词' : '生成本段提示词')}</button>
+            <button className="dd-btn primary" disabled={genBusy || !curShot || locked || reviewLocked} onClick={() => genPrompt()} title={reviewLocked ? '本段已通过审核锁定；如需重新生成请先点右上角「撤回通过」' : locked ? '提示词已锁定，请先解除锁定再重新生成' : (hasPrompt ? '重新生成会覆盖当前提示词（旧稿自动存入历史版本）' : '按本段剧本、资产卡与项目默认模型生成提示词')}>{genBusy ? (genSlow ? '模型加载/撰写中（约1~3分钟）…' : '撰写提示词中…') : (hasPrompt ? '重新生成提示词' : '生成本段提示词')}</button>
             {hasPrompt && <button className="dd-btn" disabled={checkBusy || !curShot} onClick={() => runCheck(false)}>{checkBusy ? '检查中…' : '检查提示词'}</button>}
             <button className={'dd-btn' + (epStats.err || epStats.warn ? ' warn' : '')} onClick={() => setCheckAllOpen(true)} title="整集只读体检：缺提示词/中文/引用越界/超长/模型/时长">本集体检{epStats.err || epStats.warn ? `（${epStats.badRows}）` : ''}</button>
             <button className="dd-btn" disabled={!curShot} onClick={() => setSkillOpen(true)} title="本段写法 SKILL：分层开关 / 触发匹配 / 注入预览">写法 SKILL{skillReceipt ? `（${(skillReceipt.sent || []).length}）` : ''}</button>
-            {hasPrompt && <button className="dd-btn" disabled={fixBusy || !curShot || !prompt.trim() || locked} onClick={fixPrompt} title={locked ? '提示词已锁定，请先解除锁定' : '修正格式与英文正文（旧稿自动存入历史版本）'}>{fixBusy ? '修正中…' : '一键修正'}</button>}
-            <button className="dd-btn" disabled={!curShot} onClick={openAb} title="用两套预设各生成一版提示词（不保存到本段），对比质量分与检查结果后采用">A/B 对比</button>
+            {hasPrompt && <button className="dd-btn" disabled={fixBusy || !curShot || !prompt.trim() || locked || reviewLocked} onClick={fixPrompt} title={locked ? '提示词已锁定，请先解除锁定' : '修正格式与英文正文（旧稿自动存入历史版本）'}>{fixBusy ? '修正中…' : '一键修正'}</button>}
+            <button className="dd-btn" disabled={!curShot || reviewLocked} onClick={openAb} title="用两套预设各生成一版提示词（不保存到本段），对比质量分与检查结果后采用">A/B 对比</button>
             <div className="dd-menu-wrap">
               <button className={'dd-btn' + (reminders.length ? ' warn' : '')} onClick={() => setRemOpen(v => !v)}>本段提醒{reminders.length ? `（${reminders.length}项）` : ''}</button>
               {remOpen && (
@@ -2292,7 +2299,7 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
               {matOpen && (
                 <div className="dd-pop dd-mat-pop">
                   <div className="dd-pop-t dd-pop-t-row">本段稿件
-                    {(seg && !seg._shot) ? <button className="dd-mini-btn" onClick={() => { setMatOpen(false); openSegEdit() }} title="编辑本段剧本；保存后提示词会标记待更新">编辑本段剧本</button> : null}
+                    {(seg && !seg._shot) ? <button className="dd-mini-btn" disabled={reviewLocked} onClick={() => { setMatOpen(false); openSegEdit() }} title={reviewLocked ? "本段已通过审核锁定，请先撤回通过" : "编辑本段剧本；保存后提示词会标记待更新"}>编辑本段剧本</button> : null}
                   </div>
                   <pre className="dd-mat-pre">{(seg && seg.content) || '（本段暂无正文）'}</pre>
                   {curShot && curShot.description && curShot.description !== (seg && seg.content) && (
@@ -2314,7 +2321,7 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
                   <textarea value={corrText} onChange={e => setCorrText(e.target.value)} placeholder="例如：把镜头拉远一点，加入雨夜霓虹倒影，人物回头看向镜头…" />
                   <div className="dd-pop-foot">
                     <button className="dd-btn" onClick={() => { setCorrOpen(false); setCorrText('') }}>取消</button>
-                    <button className="dd-btn primary" disabled={genBusy || !corrText.trim() || locked} onClick={() => genPrompt(corrText)}>{genBusy ? '修正中…' : '应用修正'}</button>
+                    <button className="dd-btn primary" disabled={genBusy || !corrText.trim() || locked || reviewLocked} onClick={() => genPrompt(corrText)}>{genBusy ? '修正中…' : '应用修正'}</button>
                   </div>
                 </div>
               )}
@@ -2330,7 +2337,7 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
             </div>
           ) : null}
 
-          {curShot && curShot.prompt_stale ? (
+          {curShot && curShot.prompt_stale && !reviewLocked ? (
             <div className="dd-stale-bar">提示词待更新：{curShot.prompt_stale}　点「重新生成提示词」或「一键修正」更新。</div>
           ) : null}
           {/* 工具栏：未生成提示词时不显示（同 CineCore，只给手写框 + 生成本段提示词） */}
@@ -2345,7 +2352,7 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
               <button className={viewMode === 'raw' ? 'on' : ''} onClick={() => setViewMode('raw')} title="编辑原始提示词文本">原文</button>
             </div>
             <div className="dd-menu-wrap">
-              <button className="dd-btn" onClick={() => setRefMenu(v => !v)}>插入引用 ▾</button>
+              <button className="dd-btn" disabled={reviewLocked} onClick={() => setRefMenu(v => !v)}>插入引用 ▾</button>
               {refMenu && (
                 <div className="dd-menu dd-refmenu">
                   {refTags.length ? refTags.map(r => (
@@ -2354,9 +2361,9 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
                 </div>
               )}
             </div>
-            <button className={'dd-btn' + (locked ? ' active' : '')} onClick={toggleLock}>{locked ? '已锁定' : '锁定提示词'}</button>
+            <button className={'dd-btn' + (locked ? ' active' : '')} disabled={reviewLocked} onClick={toggleLock}>{locked ? '已锁定' : '锁定提示词'}</button>
             <div className="dd-menu-wrap">
-              <button className="dd-btn" onClick={() => setModeMenu(v => !v)}>⚙ {params.mode}</button>
+              <button className="dd-btn" disabled={reviewLocked} onClick={() => setModeMenu(v => !v)}>⚙ {params.mode}</button>
               {modeMenu && (
                 <div className="dd-menu">
                   {['精准模式', '快速模式', '创意模式'].map(m => (
@@ -2365,10 +2372,10 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
                 </div>
               )}
             </div>
-            <button className="dd-btn" disabled={!curShot || !promptDirty} onClick={() => { setPrompt(curShot?.prompt || ''); setSaveSt('saved'); setCnText(curShot?.prompt_cn || ''); toast('已还原为已保存版本') }} title="还原为已保存的提示词">还原</button>
-            <button className="dd-btn" onClick={savePromptNow} disabled={!curShot || !promptDirty || saveSt === 'saving'} title={promptDirty ? '立即保存当前提示词（平时会自动保存）' : '当前内容已保存'}>{saveSt === 'saving' ? '保存中…' : '保存'}</button>
+            <button className="dd-btn" disabled={!curShot || !promptDirty || reviewLocked} onClick={() => { setPrompt(curShot?.prompt || ''); setSaveSt('saved'); setCnText(curShot?.prompt_cn || ''); toast('已还原为已保存版本') }} title="还原为已保存的提示词">还原</button>
+            <button className="dd-btn" onClick={savePromptNow} disabled={!curShot || !promptDirty || saveSt === 'saving' || reviewLocked} title={promptDirty ? '立即保存当前提示词（平时会自动保存）' : '当前内容已保存'}>{saveSt === 'saving' ? '保存中…' : '保存'}</button>
             <div className="dd-menu-wrap">
-              <button className="dd-btn" disabled={genBusy || !curShot || locked} onClick={() => setFixMenu(v => !v)} title={locked ? '提示词已锁定，请先解除锁定' : '按常用方向重新生成本段提示词'}>修改提示词 ▾</button>
+              <button className="dd-btn" disabled={genBusy || !curShot || locked || reviewLocked} onClick={() => setFixMenu(v => !v)} title={locked ? '提示词已锁定，请先解除锁定' : '按常用方向重新生成本段提示词'}>修改提示词 ▾</button>
               {fixMenu && (
                 <div className="dd-menu">
                   <button onClick={() => genPrompt('让画面更有电影感，强化光影、构图与氛围')}>电影感强化</button>
@@ -2386,13 +2393,13 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
           {!hasPrompt ? (
             <>
               <textarea ref={taRef} className="dd-prompt" value={prompt} onChange={e => { setPrompt(e.target.value); if (lang !== 'en') setLang('en') }}
-                disabled={!curShot}
+                disabled={!curShot || reviewLocked}
                 placeholder={curShot ? '直接在这里写本段的 H3 英文提示词（例如：[Shot 1] At 0.00s, wide shot: …），写完会自动保存；\n也可以点上方「生成本段提示词」，让 AI 按剧本和参考素材来写。' : '当前段还没有对应分镜镜头，请先到「剧本」页解析剧本'} />
               <div className="dd-prompt-foot">
                 <span>正文 {prompt.length} 字符</span>
                 <span>· 上次投喂稿 {(curShot?.prompt || '').length} 字符</span>
                 <span>· 绑定素材 {refTags.length} 项{refTags.length ? `（正文标签引用 ${promptStats.usedRefs} 项）` : ''}</span>
-                {missingImgRefCount > 0 ? <span style={{ color: '#58a6ff', cursor: 'pointer', fontWeight: 600 }} onClick={ensureRefsNow} title="点击在正文中自动关联缺失的 <Picture N> 参考图标签（不重写剧情内容）">{refFixBusy ? '· 正在补齐引用…' : `· 缺 ${missingImgRefCount} 张图引用 · 点我一键补齐`}</span> : null}
+                {reviewState !== 'accepted' && missingImgRefCount > 0 ? <span style={{ color: '#58a6ff', cursor: 'pointer', fontWeight: 600 }} onClick={ensureRefsNow} title="点击在正文中自动关联缺失的 <Picture N> 参考图标签（不重写剧情内容）">{refFixBusy ? '· 正在补齐引用…' : `· 缺 ${missingImgRefCount} 张图引用 · 点我一键补齐`}</span> : null}
                 {(() => { const w = wfCur; const needImg = w && w.required ? Number(w.required.images || 0) : 0; const nImgReady = refTags.filter(r => r.kind === 'img').length; const capImg = (w && w.mapping && Array.isArray(w.mapping.images) && w.mapping.images.length) ? w.mapping.images.length : Number((w && w.imgCap) || 0); const effCap = capImg || needImg; return effCap > 0 && nImgReady > effCap ? <span style={{ color: '#f5a623' }} title="当前工作流的参考图输入槽位有限，多绑的图片不会传给模型，需靠提示词写准外观或换多参考工作流">· 工作流仅用前 {effCap} 张图</span> : null })()}
                 <span className={'dd-save-st ' + saveSt}>{saveSt === 'saving' ? '保存中…' : saveSt === 'error' ? '保存失败' : '已自动保存'}</span>
               </div>
@@ -2401,7 +2408,7 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
             <>
               {viewMode === 'raw' ? (
                 <textarea ref={taRef} className="dd-prompt" value={prompt} onChange={e => setPrompt(e.target.value)}
-                  disabled={!curShot}
+                  disabled={!curShot || reviewLocked}
                   placeholder="编辑原始提示词文本（原生标记：<Picture 1> / <Audio 1> / [Shot 1] …）" />
               ) : (
                 <div className="dd-prompt-view" role="region" aria-label="提示词彩色视图，点「原文」可编辑">
@@ -2413,7 +2420,7 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
                 <span>正文 {prompt.length} 字符</span>
                 <span>· 上次投喂稿 {(curShot?.prompt || '').length} 字符</span>
                 <span>· 绑定素材 {refTags.length} 项{refTags.length ? `（正文标签引用 ${promptStats.usedRefs} 项）` : ''}</span>
-                {missingImgRefCount > 0 ? <span style={{ color: '#58a6ff', cursor: 'pointer', fontWeight: 600 }} onClick={ensureRefsNow} title="点击在正文中自动关联缺失的 <Picture N> 参考图标签（不重写剧情内容）">{refFixBusy ? '· 正在补齐引用…' : `· 缺 ${missingImgRefCount} 张图引用 · 点我一键补齐`}</span> : null}
+                {reviewState !== 'accepted' && missingImgRefCount > 0 ? <span style={{ color: '#58a6ff', cursor: 'pointer', fontWeight: 600 }} onClick={ensureRefsNow} title="点击在正文中自动关联缺失的 <Picture N> 参考图标签（不重写剧情内容）">{refFixBusy ? '· 正在补齐引用…' : `· 缺 ${missingImgRefCount} 张图引用 · 点我一键补齐`}</span> : null}
                 {(() => { const w = wfCur; const needImg = w && w.required ? Number(w.required.images || 0) : 0; const nImgReady = refTags.filter(r => r.kind === 'img').length; const capImg = (w && w.mapping && Array.isArray(w.mapping.images) && w.mapping.images.length) ? w.mapping.images.length : Number((w && w.imgCap) || 0); const effCap = capImg || needImg; return effCap > 0 && nImgReady > effCap ? <span style={{ color: '#f5a623' }} title="当前工作流的参考图输入槽位有限，多绑的图片不会传给模型，需靠提示词写准外观或换多参考工作流">· 工作流仅用前 {effCap} 张图</span> : null })()}
                 {viewMode === 'visual' ? <span>· 彩色视图（点「原文」可编辑）</span> : null}
                 <span className={'dd-save-st ' + saveSt}>{saveSt === 'saving' ? '保存中…' : saveSt === 'error' ? '保存失败' : '已自动保存'}</span>
@@ -2451,7 +2458,7 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
 
           {/* 底部参数栏 */}
           <div className="dd-params">
-            <div className="dd-param-main">
+            <div className="dd-param-main" style={reviewLocked ? { pointerEvents: 'none', opacity: 0.55 } : undefined}>
             <div className="dd-param-row">
               <button className="dd-param-btn" onClick={resetParams} title="恢复当前工作流的默认参数">恢复默认</button>
               <select className="dd-param-sel" value={params.endpoint || 'local'} onChange={e => updateParam('endpoint', e.target.value)} title="本机＝这台机器 ComfyUI；云端＝接口配置里的视频接口">
@@ -2568,8 +2575,8 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
             </div>
             </div>
             <div className="dd-param-actions">
-              <button className="dd-gen-video" disabled={videoBusy || !curShot} onClick={genVideo}
-                title={chosenTake ? '按当前配置制作，保留已有版本' : (String(prompt || '').trim() ? '按当前配置生成视频版本，完成后到「选片」采用' : '提交后先自动准备本段提示词，再生成视频；在线接口按实际调用计费')}>
+              <button className="dd-gen-video" disabled={videoBusy || !curShot || reviewLocked} onClick={genVideo}
+                title={reviewLocked ? '本段已通过审核并锁定，不能重新生成视频；如需修改请先点右上角「撤回通过」' : chosenTake ? '按当前配置制作，保留已有版本' : (String(prompt || '').trim() ? '按当前配置生成视频版本，完成后到「选片」采用' : '提交后先自动准备本段提示词，再生成视频；在线接口按实际调用计费')}>
                 {videoBusy ? '提交中…' : (!String(prompt || '').trim() ? '准备提示词并生成视频' : (chosenTake ? '更新视频' : '生成视频'))}
               </button>
             </div>

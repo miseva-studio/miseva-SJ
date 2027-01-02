@@ -346,6 +346,8 @@ def director_get(sid: str):
 
 @router.patch("/api/shots/{sid}/director")
 async def director_patch(sid: str, req: Request):
+    from . import review as _rv_ed
+    _rv_ed.assert_shot_editable(sid)
     shot = _shot(sid)
     b = await req.json()
     sets, vals = [], []
@@ -454,6 +456,8 @@ def prompt_basis(sid: str):
 
 @router.post("/api/shots/{sid}/prompt/fix")
 async def prompt_fix(sid: str, req: Request):
+    from . import review as _rv_ed
+    _rv_ed.assert_shot_editable(sid)
     shot = _shot(sid)
     if shot.get("prompt_locked"):
         raise HTTPException(400, "提示词已锁定，请先解除锁定再修正")
@@ -593,6 +597,8 @@ async def prompt_fix(sid: str, req: Request):
 @router.post("/api/shots/{sid}/prompt/ensure-refs")
 async def prompt_ensure_refs(sid: str, req: Request):
     """零 LLM 调用：对 H3 多参六段稿确定性补齐 <Picture K> 标签关联并保存。"""
+    from . import review as _rv_ed
+    _rv_ed.assert_shot_editable(sid)
     shot = _shot(sid)
     if shot.get("prompt_locked"):
         raise HTTPException(400, "提示词已锁定，请先解除锁定再补齐引用")
@@ -869,6 +875,8 @@ def _kf_public(r):
 @router.post("/api/shots/{sid}/keyframes")
 async def keyframe_create(sid: str, req: Request):
     """从指定候选版本（默认已采用成片）的指定时间点抽帧，保存为关键帧；默认同时设为起始图（写入资产卡图 1）。"""
+    from . import review as _rv_ed
+    _rv_ed.assert_shot_editable(sid)
     shot = _shot(sid)
     _kf_ensure()
     try:
@@ -914,6 +922,8 @@ def keyframe_list(sid: str):
 
 @router.post("/api/shots/{sid}/keyframes/{kid}/activate")
 def keyframe_activate(sid: str, kid: str):
+    from . import review as _rv_ed
+    _rv_ed.assert_shot_editable(sid)
     shot = _shot(sid)
     _kf_ensure()
     row = db.one("SELECT * FROM shot_keyframes WHERE id=? AND shot_id=?", (kid, sid))
@@ -927,6 +937,8 @@ def keyframe_activate(sid: str, kid: str):
 
 @router.delete("/api/shots/{sid}/keyframes/{kid}")
 def keyframe_delete(sid: str, kid: str):
+    from . import review as _rv_ed
+    _rv_ed.assert_shot_editable(sid)
     shot = _shot(sid)
     _kf_ensure()
     row = db.one("SELECT * FROM shot_keyframes WHERE id=? AND shot_id=?", (kid, sid))
@@ -956,12 +968,16 @@ def keyframe_delete(sid: str, kid: str):
 @router.post("/api/shots/{sid}/start-frame")
 async def shot_start_frame(sid: str, req: Request):
     """兼容旧接口：取成片首帧 → 关键帧表 + 资产卡图 1（起始图）。"""
+    from . import review as _rv_ed
+    _rv_ed.assert_shot_editable(sid)
     return await keyframe_create(sid, req)
 
 
 @router.post("/api/shots/{sid}/partial-reshoot")
 async def partial_reshoot(sid: str, req: Request):
     """局部补拍：按时间范围 [start, end] 用新生成片段替换基准成片对应片段，生成新候选版本。"""
+    from . import review as _rv_ed
+    _rv_ed.assert_shot_editable(sid)
     _takes_ensure()
     shot = _shot(sid)
     b = {}
@@ -1113,6 +1129,8 @@ async def _run_partial_take(tid, take_id, sid, pid, wid, clip_prompt, gen_d, rat
 @router.post("/api/shots/{sid}/takes/import")
 async def takes_import(sid: str, req: Request):
     """从素材库/本机上传的视频添加为本段候选版本（候选版本存在 shot_takes，不改 shots 结构）。"""
+    from . import review as _rv_ed
+    _rv_ed.assert_shot_editable(sid)
     _takes_ensure()
     shot = _shot(sid)
     b = {}
@@ -1206,6 +1224,8 @@ async def _run_cloud_take(tid, take_id, sid, pid, provider, model, opts):
 
 @router.post("/api/shots/{sid}/takes/generate")
 async def takes_generate(sid: str, req: Request):
+    from . import review as _rv_ed
+    _rv_ed.assert_shot_editable(sid)
     _takes_ensure()
     shot = _shot(sid)
     b = {}
@@ -1455,6 +1475,8 @@ def _adopt_warnings(sid, shot, take):
 
 @router.post("/api/shots/{sid}/takes/{tid}/adopt")
 async def take_adopt(sid: str, tid: str, req: Request):
+    from . import review as _rv_ed
+    _rv_ed.assert_shot_editable(sid)
     _takes_ensure()
     shot = _shot(sid)
     row = db.one("SELECT * FROM shot_takes WHERE id=? AND shot_id=?", (tid, sid))

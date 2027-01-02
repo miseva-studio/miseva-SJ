@@ -5,8 +5,8 @@ import { toast, uiConfirm } from '../ui.js'
 import '../post.css'
 
 /* 后期工作台子页签 */
-const PO_TAB_DEFAULTS = ['dialogue', 'subtitle', 'media', 'project']
-const PO_TAB_LABELS = { dialogue: '对白', subtitle: '字幕', media: '配乐与环境音', project: '整集设置' }
+const PO_TAB_DEFAULTS = ['edit', 'dialogue', 'subtitle', 'media', 'project']
+const PO_TAB_LABELS = { edit: '剪辑', dialogue: '对白', subtitle: '字幕', media: '配乐与环境音', project: '整集设置' }
 
 /* 后期工作台：段列表 / 多段批量 + 逐句配音（上传录音或素材库音频）+ 字幕（按对白生成/自定义/不加）+ 配乐与环境音（跟随整集/本段自定义）+ 整集设置 + 时间轴。 */
 const enc = encodeURIComponent
@@ -35,7 +35,7 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
   const [ov, setOv] = useState(null)
   const [selId, setSelId] = useState('')
   const [view, setView] = useState(null)
-  const [subTab, setSubTab] = useState('dialogue')
+  const [subTab, setSubTab] = useState('edit')
   const [filter, setFilter] = useState('all')
   const [sel, setSel] = useState([])
   const [busy, setBusy] = useState('')
@@ -90,6 +90,24 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
       music: { enabled: !!(pp.music && pp.music.enabled), prompt: (pp.music && pp.music.prompt) || '', assetId: (pp.music && pp.music.assetId) || '' },
       ambience: { enabled: !!(pp.ambience && pp.ambience.enabled), prompt: (pp.ambience && pp.ambience.prompt) || '', assetId: (pp.ambience && pp.ambience.assetId) || '' },
     })
+  }
+
+  /* ---------- 本集非破坏性剪辑（顺序 / 入出点裁剪 / 排除段） ---------- */
+  const [clipItems, setClipItems] = useState([])
+  const [clipCfg, setClipCfg] = useState({ order: [], items: {} })
+  const [clipSelId, setClipSelId] = useState('')
+  const [clipBusy, setClipBusy] = useState(false)
+  const clipVidRef = useRef(null)
+
+  const loadClip = async () => {
+    if (!sid) return
+    try {
+      const r = await get(`/api/scripts/${enc(sid)}/post/clip`)
+      setClipItems((r && r.items) || [])
+      const c = (r && r.clip) || {}
+      setClipCfg({ order: c.order || [], items: c.items || {} })
+      setClipSelId(prev => (prev && (r.items || []).some(x => x.id === prev)) ? prev : (((r.items || [])[0] || {}).id || ''))
+    } catch (e) { /* 保持原剪辑界面可用 */ }
   }
 
   const loadOverview = async (autoPick = true) => {
@@ -157,7 +175,7 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
     setSoundBusy('')
   }
 
-  useEffect(() => { setOv(null); setView(null); setSelId(''); setSel([]); setFilter('all'); setSubStyle(null); loadOverview(true) }, [pid, sid])
+  useEffect(() => { setOv(null); setView(null); setSelId(''); setSel([]); setFilter('all'); setSubStyle(null); loadOverview(true); loadClip() }, [pid, sid])
   useEffect(() => {
     if (ov && ov.subtitle_style) setSubStyle(s => s || ov.subtitle_style)
   }, [ov])
@@ -205,7 +223,7 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
   const audioAssets = (view && view.audio_assets) || (ov && ov.audio_assets) || []
   const stats = useMemo(() => {
     const o = { segs: list.length, dc: 0, vc: 0, sub: 0, mus: 0, amb: 0, pstale: 0, vstale: 0, arch: 0 }
-    for (const s of list) { o.dc += s.dialogue_count || 0; o.vc += s.voiced_count || 0; if (s.subtitle_count > 0) o.sub += 1; if (s.music_on) o.mus += 1; if (s.ambience_on) o.amb += 1; if (s.prompt_stale) o.pstale += 1; if (s.video_stale) o.vstale += 1; if (s.archive_review) o.arch += 1 }
+    for (const s of list) { o.dc += s.dialogue_count || 0; o.vc += s.voiced_count || 0; if (s.subtitle_count > 0) o.sub += 1; if (s.music_on) o.mus += 1; if (s.ambience_on) o.amb += 1; if (s.review !== 'accepted' && s.prompt_stale) o.pstale += 1; if (s.review !== 'accepted' && s.video_stale) o.vstale += 1; if (s.review !== 'accepted' && s.archive_review) o.arch += 1 }
     return o
   }, [list])
 
@@ -443,7 +461,7 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
   const mixScopeIds = filter === 'all' ? null : filtered.map(s => s.id)
   const mixScopeName = (FILTERS.find(([k]) => k === filter) || ['', ''])[1] || filter
   const mixScopeEmpty = !!mixScopeIds && !mixScopeIds.length
-  const runMix = async () => {
+  const runMix = async (clipOverride = null) => {
     if (!sid || genBusy) return
     const _rg = ov && ov.review_gate
     if (_rg && !_rg.all_passed) {
@@ -462,6 +480,7 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
         music_volume: Number(mix.music_volume) || 0.35, ambience_volume: Number(mix.ambience_volume) || 0.5,
       }
       if (mixScopeIds) body.shot_ids = mixScopeIds
+      if (clipOverride && typeof clipOverride === 'object') body.clip = clipOverride
       const r = await post(`/api/scripts/${enc(sid)}/post/mix`, body)
       toast(`已提交混音（${r.count} 段${r.skipped ? '，跳过 ' + r.skipped + ' 段' : ''}${mixScopeIds ? ' · 按当前筛选' : ''}），正在合成…`)
       const t = await pollTask(r.task_id)
@@ -888,6 +907,165 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
     </>
   )
 
+  /* ---------- 渲染「剪辑」子页签 ---------- */
+  const _ciMap = Object.fromEntries((clipItems || []).map(x => [x.id, x]))
+  const _ordIds = []
+  ;(clipCfg.order || []).forEach(id => { if (_ciMap[id] && !_ordIds.includes(id)) _ordIds.push(id) })
+  ;(clipItems || []).forEach(x => { if (!_ordIds.includes(x.id)) _ordIds.push(x.id) })
+  const orderedClipItems = _ordIds.map(id => _ciMap[id]).filter(Boolean)
+  const clipRangeOf = (it) => {
+    const c = (clipCfg.items || {})[it.id] || {}
+    const orig = Number(it.dur) || 0
+    let tin = c.in !== undefined && c.in !== '' ? Number(c.in) : 0
+    if (!isFinite(tin) || tin < 0) tin = 0
+    if (orig > 0.2 && tin > orig - 0.2) tin = Math.max(0, orig - 0.2)
+    let tout = c.out !== undefined && c.out !== '' ? Number(c.out) : orig
+    if (!isFinite(tout) || tout <= tin + 0.2 || (orig > 0 && tout > orig + 0.5)) tout = orig
+    return { inV: tin, outV: tout, eff: Math.max(0, tout - tin), orig, skip: !!c.skip }
+  }
+  const includedDur = orderedClipItems.reduce((acc, it) => { const r = clipRangeOf(it); return acc + (r.skip ? 0 : r.eff) }, 0)
+  const curClipItem = _ciMap[clipSelId] || orderedClipItems[0] || null
+  const curClipRange = curClipItem ? clipRangeOf(curClipItem) : null
+  const setClipRow = (id, patch) => {
+    setClipCfg(prev => ({ ...prev, items: { ...(prev.items || {}), [id]: { ...((prev.items || {})[id] || {}), ...patch } } }))
+  }
+  const moveClipRow = (id, delta) => {
+    const ids = orderedClipItems.map(x => x.id)
+    const i = ids.indexOf(id), j = i + delta
+    if (i < 0 || j < 0 || j >= ids.length) return
+    const tmp = ids[i]; ids[i] = ids[j]; ids[j] = tmp
+    setClipCfg(prev => ({ ...prev, order: ids }))
+  }
+  const saveClip = async (silent = false) => {
+    if (clipBusy) return false
+    setClipBusy(true)
+    try {
+      const r = await post(`/api/scripts/${enc(sid)}/post/clip`, { clip: clipCfg })
+      if (r && r.clip) setClipCfg(r.clip)
+      if (!silent) toast('剪辑方案已保存：混音导出或交付成片将按此裁剪与顺序合成')
+      return true
+    } catch (e) { if (!silent) toast('保存剪辑方案失败：' + (e.message || e)); return false } finally { setClipBusy(false) }
+  }
+  const exportClipped = async () => {
+    const rg = (ov && ov.review_gate)
+    if (rg && !rg.all_passed) {
+      const ns = (rg.unpassed || []).map(u => u.idx).join('、')
+      toast(`还有未通过的视频：第 ${ns} 段未通过审核（本集共 ${rg.total} 段，已通过 ${rg.accepted} 段）。当前集全部视频通过审核后才能导出剪辑成片（剪辑闭环）`)
+      return
+    }
+    await saveClip(true)
+    await runMix({ ...clipCfg, items: (clipCfg.items || {}) })
+    loadClip()
+  }
+
+  const renderClipEdit = () => {
+    if (!orderedClipItems.length) return <div className="po-empty">本集还没有分段，无法剪辑</div>
+    const v = clipVidRef.current
+    const setInAtCur = () => { if (v) setClipRow(curClipItem.id, { in: Math.round(v.currentTime * 100) / 100, out: (clipCfg.items[curClipItem.id] || {}).out }) }
+    const setOutAtCur = () => {
+      if (!v) return
+      const curIn = curClipRange.inV
+      setClipRow(curClipItem.id, { in: (clipCfg.items[curClipItem.id] || {}).in, out: Math.max(curIn + 0.2, Math.round(v.currentTime * 100) / 100) })
+    }
+    const previewSeg = () => {
+      if (!v) return
+      v.currentTime = curClipRange.inV
+      v.play().catch(() => {})
+    }
+    return (
+      <div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+          <b style={{ fontSize: 13.5 }}>本集剪辑时间线</b>
+          <span className="po-hint">非破坏性精剪：只调整导出成片的片段顺序、入点/出点裁剪与是否编入，不修改原始视频文件；已保存方案会自动用于混音导出与交付。</span>
+          <span className="po-grow" />
+          <button className="po-btn sm" onClick={loadClip} disabled={clipBusy}>重新读取</button>
+          <button className="po-btn sm" onClick={() => setClipCfg({ order: [], items: {} })}>重置全部剪辑</button>
+          <button className="po-btn sm" disabled={clipBusy} onClick={() => saveClip(false)}>{clipBusy ? '处理中…' : '保存剪辑方案'}</button>
+          <button className="po-btn sm primary" disabled={!!genBusy || clipBusy} onClick={exportClipped}>{genBusy === 'mix' ? '导出中…' : '导出剪辑成片（混音合成）'}</button>
+        </div>
+        {ov && ov.review_gate && !ov.review_gate.all_passed ? (
+          <div style={{ margin: '0 0 10px', padding: '8px 10px', borderRadius: 6, background: 'rgba(245,158,11,.12)', border: '1px solid rgba(245,158,11,.4)', color: '#fbbf24', fontSize: 12.5 }}>
+            剪辑闭环提示：当前已通过 {ov.review_gate.accepted}/{ov.review_gate.total} 段视频审核。现在可预览、剪辑和保存剪辑方案；需本集全部视频通过审核后才能点击「导出剪辑成片」完成剪辑闭环。
+          </div>
+        ) : null}
+
+        {/* 横向时间轴条 */}
+        <div className="po-clip-tl-wrap">
+          {orderedClipItems.map(it => {
+            const r = clipRangeOf(it)
+            if (r.skip) return null
+            const pctW = includedDur > 0 ? Math.max(2, (r.eff / includedDur) * 100) : 4
+            const on = curClipItem && it.id === curClipItem.id
+            return (
+              <div key={it.id} onClick={() => setClipSelId(it.id)} title={`第 ${it.idx} 段 · 剪后 ${r.eff.toFixed(1)}s（入点 ${r.inV.toFixed(1)}s ~ 出点 ${r.outV.toFixed(1)}s），点击选中精剪`}
+                className={'po-clip-tl-blk' + (on ? ' on' : '')} style={{ flex: `${pctW} 1 0px`, minWidth: 54 }}>
+                <b>{it.idx}</b><span>{r.eff.toFixed(1)}s</span>
+              </div>
+            )
+          })}
+        </div>
+        <div className="po-hint" style={{ margin: '4px 0 12px' }}>时间轴按剪辑后顺序显示，色块宽度对应该段保留时长；已排除的段不出现在时间轴上。</div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: '330px minmax(0, 1fr)', gap: 14 }}>
+          {/* 左：片段列表 */}
+          <div style={{ border: '1px solid #1f314d', borderRadius: 8, padding: 8, maxHeight: 560, overflowY: 'auto' }}>
+            <div style={{ fontSize: 12, color: '#9fb4c9', padding: '0 4px 8px' }}>片段顺序与编入（共 {orderedClipItems.length} 段）</div>
+            {orderedClipItems.map((it, i) => {
+              const r = clipRangeOf(it)
+              const on = curClipItem && it.id === curClipItem.id
+              return (
+                <div key={it.id} onClick={() => setClipSelId(it.id)} style={{ padding: '7px 8px', borderRadius: 6, marginBottom: 4, cursor: 'pointer', background: on ? 'rgba(37,216,234,.12)' : 'rgba(255,255,255,.02)', border: on ? '1px solid rgba(37,216,234,.55)' : '1px solid rgba(255,255,255,.05)', opacity: r.skip ? 0.5 : 1 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <b style={{ color: '#7ce8f5', minWidth: 26 }}>{String(it.idx).padStart(2, '0')}</b>
+                    <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 12.5 }}>{it.title || '未命名段'}</span>
+                    <button className="po-btn sm" style={{ padding: '0 6px' }} disabled={i === 0} onClick={e => { e.stopPropagation(); moveClipRow(it.id, -1) }} title="上移该段">↑</button>
+                    <button className="po-btn sm" style={{ padding: '0 6px' }} disabled={i === orderedClipItems.length - 1} onClick={e => { e.stopPropagation(); moveClipRow(it.id, 1) }} title="下移该段">↓</button>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4, fontSize: 11.5, color: '#9fb4c9' }}>
+                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }} onClick={e => e.stopPropagation()}>
+                      <input type="checkbox" checked={!r.skip} onChange={e => setClipRow(it.id, { skip: !e.target.checked })} /> 编入成片
+                    </label>
+                    <span>原 {r.orig.toFixed(1)}s → 剪后 {r.eff.toFixed(1)}s</span>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+
+          {/* 右：当前段入出点精剪 */}
+          {curClipItem && curClipRange ? (
+            <div style={{ border: '1px solid #1f314d', borderRadius: 8, padding: 12 }}>
+              <div style={{ fontWeight: 700, marginBottom: 8 }}>第 {curClipItem.idx} 段 · {curClipItem.title || ''} <span className="po-hint">（审核：{curClipItem.review === 'accepted' ? '已通过' : curClipItem.review}）</span></div>
+              {curClipItem.url ? (
+                <video key={curClipItem.id} ref={clipVidRef} src={curClipItem.url} controls preload="metadata"
+                  onTimeUpdate={e => { if (curClipRange.outV > 0 && e.currentTarget.currentTime >= curClipRange.outV) e.currentTarget.pause() }}
+                  style={{ width: '100%', maxHeight: 340, background: '#000', borderRadius: 6, display: 'block' }} />
+              ) : <div className="po-empty">本段还没有可预览的成片文件</div>}
+              <div style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap', marginTop: 12 }}>
+                <label className="po-hint">入点（秒）
+                  <input className="po-inp" type="number" step="0.1" min="0" style={{ width: 86, marginLeft: 6 }} value={curClipRange.inV}
+                    onChange={e => setClipRow(curClipItem.id, { in: Math.max(0, Number(e.target.value) || 0), out: (clipCfg.items[curClipItem.id] || {}).out })} />
+                </label>
+                <label className="po-hint">出点（秒，不超过原长 {curClipRange.orig.toFixed(2)}s）
+                  <input className="po-inp" type="number" step="0.1" min="0.2" style={{ width: 86, marginLeft: 6 }} value={curClipRange.outV}
+                    onChange={e => setClipRow(curClipItem.id, { out: Math.max(curClipRange.inV + 0.2, Number(e.target.value) || curClipRange.orig) })} />
+                </label>
+                <span className="po-hint">保留时长 <b style={{ color: '#38e8f8' }}>{curClipRange.eff.toFixed(2)}s</b></span>
+              </div>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 10 }}>
+                <button className="po-btn sm" disabled={!curClipItem.url} onClick={setInAtCur}>取当前播放位置为入点</button>
+                <button className="po-btn sm" disabled={!curClipItem.url} onClick={setOutAtCur}>取当前播放位置为出点</button>
+                <button className="po-btn sm" disabled={!curClipItem.url} onClick={previewSeg}>试看入出点区间</button>
+                <button className="po-btn sm" onClick={() => { const next = { ...(clipCfg.items || {}) }; delete next[curClipItem.id]; setClipCfg(p => ({ ...p, items: next })) }}>本段恢复默认</button>
+              </div>
+              <div className="po-hint" style={{ marginTop: 10 }}>小技巧：在视频上播放到想保留的画面位置后暂停，点「取当前播放位置为入点/出点」，再点「试看入出点区间」核对效果（播到出点会自动暂停）。整集剪后总时长约 <b>{includedDur.toFixed(1)}s</b>。</div>
+            </div>
+          ) : null}
+        </div>
+      </div>
+    )
+  }
+
   if (!sid) return <div className="po-empty">请先选择一集</div>
   const cn = (n) => pad2 ? pad2(n) : String(n).padStart(2, '0')
   return (
@@ -1008,7 +1186,7 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
                   <span className={'po-tag ' + (s.music_on ? 'ok' : 'no')}>配乐{s.music_on ? '✓' : '—'}</span>
                   <span className={'po-tag ' + (s.ambience_on ? 'ok' : 'no')}>环境{s.ambience_on ? '✓' : '—'}</span>
                   {s.prompt_stale ? <span className="po-tag warn" title={s.prompt_stale}>提示词待更</span> : null}
-                  {s.video_stale ? <span className="po-tag warn" title={s.video_stale}>成片待更</span> : null}
+                  {s.video_stale && s.review !== 'accepted' ? <span className="po-tag warn" title={s.video_stale}>成片待更</span> : null}
                   {s.archive_review ? <span className="po-tag warn" title="故事档案已变更，需复核提示词 / 成片">档案待复核</span> : null}
                 </div>
               </div>
@@ -1019,19 +1197,23 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
 
         <div className="po-editor">
           <div className="po-ed-head">
-            <b>{view ? `片段 ${cn(view.idx)} · ${view.title || '未命名'}` : '未选择段落'}</b>
-            {curMeta ? <span className="po-ed-sub">{curMeta.duration}s · {curMeta.has_video ? '已有成片' : '未出片'} · {curMeta.review === 'accepted' ? '已通过' : curMeta.review === 'rework' ? '需返工' : '待审核'}</span> : null}
+            <b>{subTab === 'edit' ? '剪辑台 · 本集时间线与片段精剪' : (view ? `片段 ${cn(view.idx)} · ${view.title || '未命名'}` : '未选择段落')}</b>
+            {subTab !== 'edit' && curMeta ? <span className="po-ed-sub">{curMeta.duration}s · {curMeta.has_video ? '已有成片' : '未出片'} · {curMeta.review === 'accepted' ? '已通过' : curMeta.review === 'rework' ? '需返工' : '待审核'}</span> : null}
             <span className="po-grow" />
-            <button className="po-btn sm" disabled={idxInList <= 0} onClick={() => setSelId(list[idxInList - 1].id)}>← 上一段</button>
-            <button className="po-btn sm" disabled={idxInList < 0 || idxInList >= list.length - 1} onClick={() => setSelId(list[idxInList + 1].id)}>下一段 →</button>
+            {subTab !== 'edit' ? <>
+              <button className="po-btn sm" disabled={idxInList <= 0} onClick={() => setSelId(list[idxInList - 1].id)}>← 上一段</button>
+              <button className="po-btn sm" disabled={idxInList < 0 || idxInList >= list.length - 1} onClick={() => setSelId(list[idxInList + 1].id)}>下一段 →</button>
+            </> : null}
           </div>
           <div className="po-tabs">
-            {poTabs.keys.map(k => (
-              <button key={k} className={'po-tab' + (subTab === k ? ' on' : '')} onClick={() => setSubTab(k)}>{PO_TAB_LABELS[k] || k}</button>
+            <span className="po-tabs-lead">后期模块（点击切换）：</span>
+            {PO_TAB_DEFAULTS.map(k => (
+              <button type="button" key={k} className={'po-tab' + (subTab === k ? ' on' : '')} onClick={() => setSubTab(k)}>{PO_TAB_LABELS[k] || k}</button>
             ))}
           </div>
           <div className="po-pane">
-            {!view && <div className="po-empty">正在读取本段后期设置…</div>}
+            {subTab === 'edit' && renderClipEdit()}
+            {!view && subTab !== 'edit' && subTab !== 'project' && <div className="po-empty">正在读取本段后期设置…</div>}
             {view && subTab === 'dialogue' && renderDialogue()}
             {view && subTab === 'subtitle' && renderSubtitle()}
             {view && subTab === 'media' && renderMedia()}

@@ -689,6 +689,9 @@ def _tool_update_shot_fields(ctx, args):
     sh = row.get("shot")
     if not sh:
         return _err("本段还没有对应分镜镜头，请先到「概览」重新解析剧本生成分镜")
+    _sp = db.jload(sh.get("params"), {}) if isinstance(sh.get("params"), (str, bytes)) else (sh.get("params") if isinstance(sh.get("params"), dict) else {})
+    if str((_sp or {}).get("review") or "") == "accepted":
+        return _err("本段已通过审核并锁定，不能修改任何字段或提示词参数；如需修改请先用 set_review 撤回通过。")
     limits = {"title": 60, "scene": 60, "shot_size": 20, "description": 2000, "dialogue": 1000, "camera": 200, "duration": 20}
     body = {}
     for k, lim in limits.items():
@@ -719,6 +722,9 @@ def _tool_update_shot_prompt(ctx, args):
     sh = row.get("shot")
     if not sh:
         return _err("本段还没有对应分镜镜头")
+    _sp = db.jload(sh.get("params"), {}) if isinstance(sh.get("params"), (str, bytes)) else (sh.get("params") if isinstance(sh.get("params"), dict) else {})
+    if str((_sp or {}).get("review") or "") == "accepted":
+        return _err("本段已通过审核并锁定，不能改写提示词；如需修改请先用 set_review 撤回通过。")
     if sh.get("prompt_locked"):
         return _err("本段提示词已锁定（锁稿），不能自动改写；请在回答里给出改写稿并提醒用户先到导演台解除锁定，或请用户手动替换。")
     prompt = str(args.get("prompt") or "").strip()
@@ -758,6 +764,9 @@ def _tool_update_shot_params(ctx, args):
     sh = row.get("shot")
     if not sh:
         return _err("本段还没有对应分镜镜头")
+    _sp = db.jload(sh.get("params"), {}) if isinstance(sh.get("params"), (str, bytes)) else (sh.get("params") if isinstance(sh.get("params"), dict) else {})
+    if str((_sp or {}).get("review") or "") == "accepted":
+        return _err("本段已通过审核并锁定，不能修改出片参数；如需修改请先用 set_review 撤回通过。")
     out = {}
     for k, rule in _PARAM_RULES.items():
         if k not in args or args.get(k) is None:

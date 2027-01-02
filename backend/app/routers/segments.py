@@ -1010,6 +1010,9 @@ async def shot_prompt_generate(sid: str, req: Request):
         except Exception:
             _override = None
     dry_run = bool(b.get("dry_run"))
+    if not dry_run:
+        from . import review as _rv_ed
+        _rv_ed.assert_shot_editable(sid)
     if not dry_run and s.get("prompt_locked"):
         raise HTTPException(400, "提示词已锁定，请先解除锁定再重新生成")
     _rules_pg, _pg_model = apply_overrides(_rules(), _override if isinstance(_override, (list, dict)) else None, b.get("model") or project_model(s.get("project_id")) or None)
@@ -1469,6 +1472,8 @@ async def shot_prompt_translate(sid: str, req: Request):
 
 @router.post("/api/shots/{sid}/generate")
 async def shot_image(sid: str, req: Request):
+    from . import review as _rv_ed
+    _rv_ed.assert_shot_editable(sid)
     s = db.one("SELECT * FROM shots WHERE id=?", (sid,))
     if not s:
         raise HTTPException(404, "镜头不存在")
@@ -1530,8 +1535,9 @@ async def batch_prompt_generate(sid: str, req: Request):
     shots = _batch_shots(sid, b or {})
     scope = str((b or {}).get("scope") or "need")
     todo = []
+    from . import review as _rv_ed
     for s in shots:
-        if s.get("prompt_locked"):
+        if s.get("prompt_locked") or _rv_ed.is_shot_accepted(s.get("id")):
             continue
         has_p = bool((s.get("prompt") or "").strip())
         stale_flag = bool(s.get("prompt_stale"))
@@ -1596,7 +1602,11 @@ async def batch_review(sid: str, req: Request):
     shots = _batch_shots(sid, b or {})
     done = 0
     skipped = 0
+    from . import review as _rv_ed
     for s in shots:
+        if _rv_ed.is_shot_accepted(s.get("id")):
+            skipped += 1
+            continue
         p = db.jload(s.get("params"), {}) or {}
         if not isinstance(p, dict):
             p = {}

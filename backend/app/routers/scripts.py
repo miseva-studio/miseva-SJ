@@ -716,6 +716,8 @@ async def resplit_scripts(pid: str, req: Request):
 
 @router.patch("/api/shots/{sid}")
 async def update_shot(sid: str, req: Request):
+    from . import review as _rv_ed
+    _rv_ed.assert_shot_editable(sid)
     b = await req.json()
     old = db.one("SELECT * FROM shots WHERE id=?", (sid,)) or {}
     allowed = ("title", "scene", "shot_size", "duration", "description", "dialogue", "camera", "prompt", "params", "slots", "prompt_cn", "prompt_locked", "idx")
@@ -839,6 +841,8 @@ def shot_prompt_versions(sid: str):
 
 @router.post("/api/shots/{sid}/prompt/restore")
 async def restore_shot_prompt(sid: str, req: Request):
+    from . import review as _rv_ed
+    _rv_ed.assert_shot_editable(sid)
     _prompt_ver_ensure()
     b = await req.json()
     vid = (b.get("version_id") or "").strip()
