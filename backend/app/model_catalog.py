@@ -233,6 +233,7 @@ _DECL_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "director_
 _DECL_CACHE = {"ts": 0.0, "data": None}
 _GRAPH_CACHE = {}
 WIDEN_MODES = {"fl2va", "ref2va", "hybrid", "fasth3"}
+MULTI_REF_MODES = {"ref2va", "ref2va_singularity", "hyperflow_ref2va", "pika_ref2va", "viggle"}
 FORBID_FASTH3 = {"ref2va", "ref2va_singularity", "hybrid", "vdn", "viggle", "hyperflow_ref2va", "pika_ref2va"}
 _HIDDEN_RE = re.compile(r"uncensored|heretic|eros|nsfw|pinkcherry|xueluo|dasiwa|fused_refdelta|feihou|redmix|redcraft|10eros|zealman|nanfeng|darkbeast|cobijada|tyc|remix|mystic", re.I)
 _EXPERIMENTAL_RE = re.compile(r"nvfp4|w4a8|int4|gguf", re.I)
@@ -325,6 +326,8 @@ def _graph_info(wid):
 
 def _derive_mode(wid, default_unet):
     low = (str(default_unet or "") + " " + str(wid or "")).lower()
+    if "ltx" in low:
+        return "ltx25"
     if "fasth3" in low or "fastvideo" in low:
         return "fasth3"
     if "hyperflow" in low and "ref2va" in low:
@@ -407,7 +410,34 @@ def _fixed_structures(info, loras):
     return out
 
 
-def _options_for(mode, kind, items, decl, default_name="", fixed_structs=None):
+def _supports_multi_ref(it):
+    fam = str((it or {}).get("family") or "").strip().lower()
+    if fam in ("ref2va", "hybrid"):
+        return True
+    base = str((it or {}).get("base") or (it or {}).get("name") or "").lower()
+    if re.search(r"ref2va|ref2v|hybrid", base) and ("h3" in base or "minimax" in base or (it or {}).get("h3")):
+        return True
+    return False
+
+
+def _is_multi_ref_workflow(wid, mode, default_unet=""):
+    if mode in MULTI_REF_MODES:
+        return True
+    if mode != "fl2va" and default_unet and re.search(r"ref2va|ref2v|hybrid", str(default_unet), re.I):
+        try:
+            ep = os.path.join(_pack_dir(), wid, "entry.json")
+            if os.path.isfile(ep):
+                with open(ep, encoding="utf-8") as f:
+                    e = json.load(f)
+                imgs = (e.get("mapping") or {}).get("images")
+                if isinstance(imgs, list) and len(imgs) > 2:
+                    return True
+        except Exception:
+            pass
+    return False
+
+
+def _options_for(mode, kind, items, decl, default_name="", fixed_structs=None, multi_ref_only=False):
     section = (decl.get("modes") or {}).get(mode) or {}
     key = {"model": "models", "encoder": "encoders", "lora": "loras"}.get(kind, "models")
     recs = _rec_map(section.get(key))
@@ -420,6 +450,15 @@ def _options_for(mode, kind, items, decl, default_name="", fixed_structs=None):
         name = str(it.get("name") or "")
         base = str(it.get("base") or "")
         cur = bool(default_name) and name == default_name
+        if mode == "ltx25":
+            if kind == "model" and ("ltx" not in name.lower()) and not cur:
+                continue
+            if kind == "encoder" and ("gemma" not in name.lower()) and not cur:
+                continue
+            if kind == "lora" and ("ltx" not in name.lower()) and not cur:
+                continue
+        if kind == "model" and multi_ref_only and not _supports_multi_ref(it):
+            continue
         rec = _rec_for(it, recs)
         hidden = bool(_HIDDEN_RE.search(base))
         experimental = bool(_EXPERIMENTAL_RE.search(base))
@@ -451,6 +490,8 @@ def _options_for(mode, kind, items, decl, default_name="", fixed_structs=None):
             reason = "本机已安装的其他编码器（非推荐清单，建议优先选推荐档）"
         elif kind == "lora":
             reason = "本机已安装的 H3 LoRA（非推荐清单）"
+        elif mode == "ltx25":
+            reason = "本机已安装的 LTX 2.5 配套模型/编码器"
         else:
             reason = "该工作流推荐清单之外：同族已安装文件，仍可选择，建议优先用推荐档"
         if kind == "model":
@@ -887,8 +928,18 @@ def _build_workflow_models(models, encoders, loras):
                 "strength": l.get("strength"),
                 "active": bool(l.get("active")),
             })
+        _du_m = info.get("defaultUnet") or ""
+        multi_ref_only = _is_multi_ref_workflow(wid, mode, _du_m)
+        if multi_ref_only and _du_m and not re.search(r"ref2va|ref2v|hybrid", _du_m, re.I):
+            _du_m = ""
+        _model_opts_m = _ensure_default_option(_options_for(mode, "model", models, decl, _du_m, fixed, multi_ref_only=multi_ref_only), "model", _du_m)
+        if multi_ref_only and not _model_opts_m:
+            multi_ref_only = False
+            _du_m = info.get("defaultUnet") or ""
+            _model_opts_m = _ensure_default_option(_options_for(mode, "model", models, decl, _du_m, fixed, multi_ref_only=False), "model", _du_m)
         out[wid] = {
             "mode": mode,
+            "multiRefOnly": bool(multi_ref_only),
             "notes": notes,
             "defaultUnet": info.get("defaultUnet") or "",
             "defaultClip": info.get("defaultClip") or "",
@@ -897,7 +948,7 @@ def _build_workflow_models(models, encoders, loras):
             "loraCount": len(lora_rows),
             "resolution": _resolution_spec(wid, decl),
             "loraStages": _lora_stage_spec(wid),
-            "models": _ensure_default_option(_options_for(mode, "model", models, decl, info.get("defaultUnet") or "", fixed), "model", info.get("defaultUnet") or ""),
+            "models": _model_opts_m,
             "encoders": _ensure_default_option(_options_for(mode, "encoder", encoders, decl, info.get("defaultClip") or "", fixed), "encoder", info.get("defaultClip") or ""),
         }
     return out
@@ -924,6 +975,11 @@ def build_catalog():
             "encoders": _options_for(mode, "encoder", encoders, decl),
             "loras": _options_for(mode, "lora", loras, decl),
         }
+    display["ltx25"] = {
+        "models": _options_for("ltx25", "model", models, decl),
+        "encoders": _options_for("ltx25", "encoder", encoders, decl),
+        "loras": _options_for("ltx25", "lora", loras, decl),
+    }
     for mode in ("fl2va", "ref2va", "fasth3"):
         display.setdefault(mode, {"models": [], "encoders": [], "loras": []})
     data = {

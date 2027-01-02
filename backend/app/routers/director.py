@@ -1068,6 +1068,17 @@ async def takes_generate(sid: str, req: Request):
             need = 0
         if need and not images:
             raise HTTPException(400, "工作流「%s」至少需要 %d 张参考图，请先在资产卡绑定图片" % (wf_entry.get("name") or wid, need))
+        # 兜底：多参考等模式切换后若残留了不属于本工作流候选的主模型/编码器（如 LTX 模型用于多参考），自动回退为工作流默认项
+        try:
+            _wm_g = (model_catalog.workflow_models().get(wid) or {})
+            _ok_unets = {str(x.get("name") or "") for x in (_wm_g.get("models") or []) if x.get("compatible") is not False}
+            _ok_clips = {str(x.get("name") or "") for x in (_wm_g.get("encoders") or []) if x.get("compatible") is not False}
+            if params.get("unetFile") and _ok_unets and str(params.get("unetFile")) not in _ok_unets:
+                params["unetFile"] = ""
+            if params.get("clipFile") and _ok_clips and str(params.get("clipFile")) not in _ok_clips:
+                params["clipFile"] = ""
+        except Exception:
+            pass
     else:
         provider, cloud_model = llm.resolve_video(b.get("provider_id") or params.get("videoProvider"), b.get("model") or params.get("videoModel"))
         if not provider or not cloud_model:

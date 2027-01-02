@@ -563,22 +563,40 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
   const recModel = params.unetFile ? recommend('model', params.unetFile, curModel, curEnc, cat.gpu, cat.gpuPlan, pixels) : null
   const recEnc = params.clipFile ? recommend('encoder', params.clipFile, curEnc, curModel, cat.gpu, cat.gpuPlan, pixels) : null
   const staleReason = '不在当前工作流候选内（旧保存值保留，可换回推荐档）'
+  const multiRefOnlyNow = !!(wfm && wfm.multiRefOnly)
   const modelOpts = useMemo(() => {
     let arr = (disp.models || []).slice()
-    if (params.unetFile && !arr.some(x => x.name === params.unetFile)) {
+    if (multiRefOnlyNow) arr = arr.filter(x => x.compatible !== false)
+    if (!multiRefOnlyNow && params.unetFile && !arr.some(x => x.name === params.unetFile)) {
       const c = (cat.models || []).find(x => x.name === params.unetFile)
       if (c) arr = [{ ...c, compatible: false, incompatReason: staleReason, reason: staleReason, tier: 'other' }, ...arr]
     }
     return arr
-  }, [cat, disp, params.unetFile])
+  }, [cat, disp, params.unetFile, multiRefOnlyNow])
   const encOpts = useMemo(() => {
     let arr = (disp.encoders || cat.encoders || []).slice()
-    if (params.clipFile && !arr.some(x => x.name === params.clipFile)) {
+    if (multiRefOnlyNow) arr = arr.filter(x => x.compatible !== false)
+    if (!multiRefOnlyNow && params.clipFile && !arr.some(x => x.name === params.clipFile)) {
       const c = (cat.encoders || []).find(x => x.name === params.clipFile)
       if (c) arr = [{ ...c, compatible: false, incompatReason: staleReason, reason: staleReason, tier: 'other' }, ...arr]
     }
     return arr
-  }, [cat, disp, params.clipFile])
+  }, [cat, disp, params.clipFile, multiRefOnlyNow])
+  const pruneSigRef = useRef('')
+  useEffect(() => {
+    if (!modelCat || !wfm || !params.workflowId) return
+    const badU = params.unetFile && !modelOpts.some(x => x.name === params.unetFile)
+    const badC = params.clipFile && !encOpts.some(x => x.name === params.clipFile)
+    if (!badU && !badC) return
+    const sig = params.workflowId + '|' + (params.unetFile || '') + '|' + (params.clipFile || '')
+    if (pruneSigRef.current === sig) return
+    pruneSigRef.current = sig
+    const patchObj = {}
+    if (badU) patchObj.unetFile = ''
+    if (badC) patchObj.clipFile = ''
+    updateParams(patchObj)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [modelCat, wfm, params.workflowId, params.unetFile, params.clipFile, modelOpts, encOpts])
   const selModelOpt = modelOpts.find(x => x.name === params.unetFile) || null
   const selEncOpt = encOpts.find(x => x.name === params.clipFile) || null
   const baseUnet = wfm?.defaultUnet ? String(wfm.defaultUnet).split('/').pop() : ''
@@ -2246,7 +2264,7 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
               </select>
               <select className={'dd-param-sel wide ' + (effRecModel ? 'cc-parameter-' + effRecModel.grade : '')} value={params.unetFile || ''}
                 onChange={e => updateParam('unetFile', e.target.value)}
-                title={selModelOpt ? (selModelOpt.reason || recModel?.reason || '') : ((defaultModelItem?.reason || effRecModel?.reason || (wfm?.notes || []).join('；') || '使用工作流默认主模型；候选来自当前工作流声明的模式'))}>
+                title={selModelOpt ? (selModelOpt.reason || recModel?.reason || '') : ((defaultModelItem?.reason || effRecModel?.reason || (wfm?.notes || []).join('；') || '使用工作流默认主模型；候选来自当前工作流支持列表（多图参考模式仅显示支持多图参考的模型）'))}>
                 <option value="">{defaultModelLabel}</option>
                 {modelOpts.filter(it => !it.isDefault).map(it => {
                   const rec = recommend('model', it.name, it, curEnc, cat.gpu, cat.gpuPlan, pixels)
