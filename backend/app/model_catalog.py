@@ -1011,6 +1011,12 @@ def video_workflows():
         info = _graph_info(wid)
         mode, wd = _workflow_mode(wid, info, decl)
         cat = e.get("catalog") or {}
+        _mi_vw = (e.get("mapping") or {}).get("images")
+        try:
+            img_cap_vw = len(_mi_vw) if isinstance(_mi_vw, list) else int((e.get("required") or {}).get("images") or 0)
+        except Exception:
+            img_cap_vw = int((e.get("required") or {}).get("images") or 0) if str((e.get("required") or {}).get("images") or "").isdigit() else 0
+        multi_ref_vw = _is_multi_ref_workflow(wid, mode, info.get("defaultUnet") or "")
         notes = list(wd.get("notes") or [])
         for n in ((decl.get("modes") or {}).get(mode) or {}).get("notes") or []:
             if n not in notes:
@@ -1020,6 +1026,8 @@ def video_workflows():
             "name": e.get("name") or wid,
             "category": e.get("category") or "",
             "mode": mode,
+            "multiRef": bool(multi_ref_vw),
+            "imgCap": img_cap_vw,
             "defaultUnet": info.get("defaultUnet") or "",
             "defaultClip": info.get("defaultClip") or "",
             "modelNotes": notes,

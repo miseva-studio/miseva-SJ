@@ -626,6 +626,45 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
     if (arr.some(x => x.id === params.workflowId)) return arr
     return [{ id: params.workflowId, name: params.workflowId, durationMin: 1, durationMax: 15 }, ...arr]
   }, [cat.workflows, params.workflowId])
+  const [wfShowAllManual, setWfShowAllManual] = useState(false)
+  const imgBoundCount = ((slots && slots.img) || []).filter(Boolean).length
+  useEffect(() => { if (imgBoundCount <= 2 && wfShowAllManual) setWfShowAllManual(false) }, [imgBoundCount, wfShowAllManual])
+  const wfMultiFilterOn = imgBoundCount > 2 && !wfShowAllManual
+  const wfMultiList = useMemo(() => (workflows || []).filter(w => w && w.multiRef), [workflows])
+  const wfOtherList = useMemo(() => (workflows || []).filter(w => w && !w.multiRef), [workflows])
+  const defaultMultiWf = useMemo(() => {
+    if (!wfMultiList.length) return null
+    return wfMultiList.find(w => w.id === 'hyperflow-h3-flash-ref2va')
+      || wfMultiList.find(w => w.id === 'pika-h3-flex-ref2va')
+      || wfMultiList.find(w => /多参考/.test(String(w.name || '')) && !/community/i.test(String(w.id || '')))
+      || wfMultiList.find(w => !/community/i.test(String(w.id || '')))
+      || wfMultiList[0]
+  }, [wfMultiList])
+  const wfTagLabel = (w, short = false) => {
+    const nm = String((w && (w.name || w.id)) || '')
+    if (w && w.multiRef) return nm.includes('多参考') ? nm : nm + '〔多图参考〕'
+    const cap = Number((w && w.imgCap) || 0)
+    if (nm.includes('文生')) return nm + '〔文生〕'
+    if (cap <= 0) return nm + '〔文生〕'
+    if (cap === 1) return nm + '〔仅首帧1图〕'
+    if (cap === 2) return nm + '〔首尾帧2图〕'
+    return nm + '〔非多参考〕'
+  }
+  const autoWfSwitchRef = useRef('')
+  useEffect(() => {
+    if (!wfMultiFilterOn || !modelCat || !(modelCat.workflows || []).length || !defaultMultiWf) return
+    const curId = params.workflowId || ''
+    if (wfMultiList.some(w => w.id === curId)) return
+    const sig = curId + '->' + defaultMultiWf.id
+    if (autoWfSwitchRef.current === sig) return
+    autoWfSwitchRef.current = sig
+    updateParams({
+      workflowId: defaultMultiWf.id, unetFile: '', clipFile: '', turboFile: '', extraLora: '',
+      finalScale: '', lowresScale: '', lowresSteps: '', pass2Steps: '', refImageSize: '', loraSets: {},
+    })
+    try { toast(`已绑 ${imgBoundCount} 张图片，自动切换为多图参考工作流：${defaultMultiWf.name}（原工作流不支持多图参考；可点「重新生成提示词」生成对应提示词）`) } catch (e) {}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wfMultiFilterOn, modelCat, defaultMultiWf, wfMultiList, params.workflowId, imgBoundCount])
   /* ---------- 分辨率档位与显存风险（显存 × 时长 × 二采/低清倍率） ---------- */
   const resSpec = wfm?.resolution || null
   const resChain = resSpec?.chain || null
@@ -2195,6 +2234,9 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
                 <span>· 上次投喂稿 {(curShot?.prompt || '').length} 字符</span>
                 <span>· 绑定素材 {refTags.length} 项{refTags.length ? `（正文标签引用 ${promptStats.usedRefs} 项）` : ''}</span>
                 {(() => { const w = wfCur; const needImg = w && w.required ? Number(w.required.images || 0) : 0; const nImgReady = refTags.filter(r => r.kind === 'img').length; const capImg = w && w.mapping && Array.isArray(w.mapping.images) ? w.mapping.images.length : 0; const effCap = capImg || needImg; return effCap > 0 && nImgReady > effCap ? <span style={{ color: '#f5a623' }} title="当前工作流的参考图输入槽位有限，多绑的图片不会传给模型，需靠提示词写准外观或换多参考工作流">· 工作流仅用前 {effCap} 张图</span> : null })()}
+                {imgBoundCount > 2 ? (
+                  <span style={{ color: '#58a6ff', cursor: 'pointer' }} onClick={() => setWfShowAllManual(v => !v)} title="点击切换工作流下拉是否只显示支持多图参考的工作流">{wfMultiFilterOn ? '· 已仅列多参考工作流（点此看全部）' : '· 工作流正显示全部（点此仅看多参考）'}</span>
+                ) : null}
                 <span className={'dd-save-st ' + saveSt}>{saveSt === 'saving' ? '保存中…' : saveSt === 'error' ? '保存失败' : '已自动保存'}</span>
               </div>
             </>
@@ -2259,8 +2301,17 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
                 <option value="cloud">云端视频接口</option>
               </select>
               <select className="dd-param-sel dd-param-wf" value={params.workflowId || ''} onChange={e => updateParams({ workflowId: e.target.value, unetFile: '', clipFile: '', turboFile: '', extraLora: '', finalScale: '', lowresScale: '', lowresSteps: '', pass2Steps: '', refImageSize: '', loraSets: {} })}
-                title={(wfm?.notes || []).join('；') || '选择视频输出工作流；切换后会重置主模型/编码器/LoRA，并按该工作流声明的模式给出模型候选与默认值'}>
-                {workflows.map(w => <option key={w.id} value={w.id}>{w.name || w.id}</option>)}
+                title={wfMultiFilterOn ? `已绑 ${imgBoundCount} 张图片，当前只显示支持多图参考的工作流（要临时查看全部可在下方状态栏点「点此看全部工作流」）` : ((wfm?.notes || []).join('；') || '选择视频输出工作流；〔多图参考〕支持多张素材同时参考；绑定超过 2 张图时会自动只显示多参考工作流')}>
+                {wfMultiFilterOn ? (
+                  <optgroup label={`支持多图参考的工作流（已隐藏不支持的 ${wfOtherList.length} 项）`}>
+                    {wfMultiList.map(w => <option key={w.id} value={w.id}>{wfTagLabel(w)}</option>)}
+                  </optgroup>
+                ) : (
+                  <>
+                    {wfMultiList.length ? <optgroup label="支持多图参考的工作流">{wfMultiList.map(w => <option key={w.id} value={w.id}>{wfTagLabel(w)}</option>)}</optgroup> : null}
+                    {wfOtherList.length ? <optgroup label="其他工作流（不支持多张参考图同时参考）">{wfOtherList.map(w => <option key={w.id} value={w.id}>{wfTagLabel(w)}</option>)}</optgroup> : null}
+                  </>
+                )}
               </select>
               <select className={'dd-param-sel wide ' + (effRecModel ? 'cc-parameter-' + effRecModel.grade : '')} value={params.unetFile || ''}
                 onChange={e => updateParam('unetFile', e.target.value)}
