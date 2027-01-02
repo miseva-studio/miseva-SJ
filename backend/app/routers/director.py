@@ -1235,7 +1235,7 @@ async def takes_generate(sid: str, req: Request):
         images = [u for u in (_asset_media_url(x) for x in _vs_t.get("img") or []) if u]
         _audios_t = [u for u in (_asset_media_url(x) for x in _vs_t.get("aud") or []) if u]
         _videos_t = [u for u in (_asset_media_url(x) for x in _vs_t.get("vid") or []) if u]
-        _fmt_t = _pfmt.derive_format(wid, _wfe_l, params=params, slots=_vs_t, shot_duration=params.get("duration") or shot.get("duration"), default_unet=params.get("unetFile") or "")
+        _fmt_t = _pfmt.derive_format(wid, _wfe_l, params=params, slots=_vs_t, shot_duration=params.get("duration") or shot.get("duration"), default_unet=params.get("unetFile") or "", prompt=prompt)
         if _fmt_t.get("feed_mode") == "ref2va" and not _fmt_t.get("multi_ref") and _fmt_t.get("img_cap", 0) <= 2:
             raise HTTPException(400, "当前为多参参考模式（绑定 %d 张参考图），而工作流「%s」最多只接收 %d 张图片输入；请切换为多参考工作流，或在投喂模式中改选「单首帧图生」" % (len(images), wf_entry.get("name") or wid, _fmt_t.get("img_cap", 0)))
         if len(images) < _fmt_t["img_req"]:

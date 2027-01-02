@@ -106,36 +106,33 @@ def align_ltx_frames(seconds, fps=24.0):
     return frames, frames / fps
 
 
-def feed_mode_for(wid, e, params=None, n_img=0, prompt=""):
-    """投喂模式（参考机 params.workflow）：ref2va 多参参考 / fl2va 单首帧 / flf 首尾帧 / t2va 纯文生。
-
-    与具体本地档解耦：模式决定工作流候选与素材意图，档位必须收得下该模式。
+def feed_mode_for(wid, e, params=None, n_img=0, prompt="", img_cap_override=None):
+    """纯自动识别投喂模式（参考机按载荷/路由识别思想，无手动模式参数）：
+    - 首尾帧档且绑图不超载（≤2 图）→ flf
+    - 绑图数超过当前档图容量（如 LTX 单图档却绑 2~3 图），或多参档已有参考图，或多参六段稿且多图 → ref2va
+    - 其余按档能力归 fl2va / t2va
     """
-    params = params if isinstance(params, dict) else {}
-    fm = str(params.get("feedMode") or "").strip().lower()
-    if fm in ("ref2va", "fl2va", "flf", "t2va"):
-        return fm
-    if fm == "i2va":
-        return "fl2va"
     e = e or {}
     name = str(e.get("name") or "")
-    img_cap = len(_mapping_list(e, "images"))
-    fm_frame = str(e.get("frameMode") or "").lower()
-    multi_ref = bool(e.get("multiRef")) or (bool(is_h3_workflow(wid, e)) and img_cap >= 3)
-    if prompt and re.search(r"subject_definitions\s*:|<\s*Subject\s+\d+\s*>", str(prompt), re.I):
-        return "ref2va"
-    if n_img >= 2 and multi_ref:
-        return "ref2va"
-    if n_img >= 2 and (fm_frame == "flf" or "首尾" in name) and not multi_ref:
+    img_cap = len(_mapping_list(e, "images")) if img_cap_override is None else int(img_cap_override)
+    multi_ref = bool(e.get("multiRef"))
+    is_flf_wf = str(e.get("frameMode") or "").lower() == "flf" or "首尾" in name or str(wid) == "ltx25-fl2v"
+    n_img = int(n_img or 0)
+    is_six_prompt = bool(prompt and re.search(r"subject_definitions\s*:", str(prompt), re.I))
+    if is_flf_wf and not multi_ref and n_img <= 2:
         return "flf"
-    if n_img >= 3:
+    if n_img > img_cap and n_img >= 2:
         return "ref2va"
-    if multi_ref:
+    if multi_ref and (n_img >= 1 or is_six_prompt):
         return "ref2va"
-    if fm_frame == "flf" or "首尾" in name:
-        return "flf"
+    if n_img >= 2 and (multi_ref or is_six_prompt or img_cap <= 1):
+        return "ref2va"
     if img_cap == 0:
         return "t2va"
+    if is_flf_wf:
+        return "flf"
+    if multi_ref:
+        return "ref2va"
     return "fl2va"
 
 
