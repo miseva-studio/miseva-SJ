@@ -503,6 +503,12 @@ function DeliverBoard({ myShots, assets, pad2, exportShots, setTab, cur, reload,
   const doConcat = async (onlyAccepted) => {
     if (!cur || !cur.id) return
     if (busy) return
+    const _un = (baseRows || []).filter(({ m }) => !(m && m.chosen && (m.p.review || 'pending') === 'accepted'))
+    if (_un.length || !baseRows.length) {
+      const _ns = _un.map(({ s }, i) => s.idx || (i + 1)).join('、')
+      toast(_un.length ? `还有未通过的视频：第 ${_ns} 段未通过审核（本集共 ${baseRows.length} 段，已通过 ${baseRows.length - _un.length} 段）。请完成上一步，本集全部视频通过审核后才能串接成片` : '请先完成上一步：本集还没有分段视频，无法串接成片')
+      return
+    }
     if (scopeEmpty) { toast('当前筛选没有可处理的段：请切换筛选或点「全部」'); return }
     const pf = preflight(pfRows, onlyAccepted)
     const bits = []
@@ -523,6 +529,12 @@ function DeliverBoard({ myShots, assets, pad2, exportShots, setTab, cur, reload,
   const doMix = async () => {
     if (!cur || !cur.id) return
     if (busy) return
+    const _un = (baseRows || []).filter(({ m }) => !(m && m.chosen && (m.p.review || 'pending') === 'accepted'))
+    if (_un.length || !baseRows.length) {
+      const _ns = _un.map(({ s }, i) => s.idx || (i + 1)).join('、')
+      toast(_un.length ? `还有未通过的视频：第 ${_ns} 段未通过审核（本集共 ${baseRows.length} 段，已通过 ${baseRows.length - _un.length} 段）。本集全部视频通过后才能完成混音剪辑闭环` : '请先完成上一步：本集还没有分段视频，无法混音导出')
+      return
+    }
     if (scopeEmpty) { toast('当前筛选没有可处理的段：请切换筛选或点「全部」'); return }
     const pf = preflight(pfRows, false)
     const bits = []
@@ -776,7 +788,7 @@ export default function ScriptsTabContent(P) {
     let alive = true
     const loadStepInfo = async () => {
       if (!pid) return
-      const out = { planSaved: false, bibleDone: false, teamDone: false, postDone: false }
+      const out = { planSaved: false, bibleDone: false, teamDone: false, postDone: false, postReviewGate: null, postGateSid: cur && cur.id ? cur.id : '' }
       try {
         const pl = await get(`/api/projects/${encodeURIComponent(pid)}/plan`)
         const INTERNAL = ['version', 'versions', 'epOverrides', 'skillSettings', 'epSkillSettings']
@@ -797,6 +809,7 @@ export default function ScriptsTabContent(P) {
           const pv = await get(`/api/scripts/${encodeURIComponent(cur.id)}/post`)
           const sh = (pv && pv.shots) || []
           out.postDone = sh.some(s => (Number(s.voiced_count) || 0) > 0 || s.music_on || s.ambience_on || (s.subtitle_mode && s.subtitle_mode !== 'auto'))
+          out.postReviewGate = (pv && pv.review_gate) || null
         }
       } catch (e) {}
       if (alive) setStepInfo(out)
@@ -971,8 +984,31 @@ export default function ScriptsTabContent(P) {
       )
     }
     if (tab === 'post') {
-      const g = gateChain(['script', 'seg', 'seam', 'shots', 'assets', 'prompts'])
-      if (g) return g
+      const rg = (stepInfo.postGateSid === (cur && cur.id)) ? stepInfo.postReviewGate : null
+      if (!rg) {
+        if (cur && cur.id && stepInfo.postGateSid !== cur.id) {
+          // 切换集/首次进入时正在读取本集审核结果，短暂加载而非误报门禁
+          return <div className="scr-gate"><div className="scr-gate-d">正在读取本集视频审核状态…</div></div>
+        }
+        return (
+          <div className="scr-gate">
+            <div className="scr-gate-ic">⚑</div>
+            <div className="scr-gate-t">请完成上一步</div>
+            <div className="scr-gate-d">后期工作台相当于剪辑精修：只要本集有分段视频通过审核即可进入页面预览与调整配音、字幕、配乐；本集全部视频通过审核后才能完成混音剪辑闭环。请先到「导演台」出片并审核通过至少 1 段视频。</div>
+            <button className="sbx-btn primary" onClick={() => setTab('director')}>前往「导演台」出片与审核 →</button>
+          </div>
+        )
+      }
+      if (!rg.accepted) {
+        return (
+          <div className="scr-gate">
+            <div className="scr-gate-ic">⚑</div>
+            <div className="scr-gate-t">请完成上一步</div>
+            <div className="scr-gate-d">后期工作台相当于剪辑精修：只要本集有分段视频通过审核，就可以显示后期工作台页面并调整配音、字幕、配乐；本集全部视频通过审核后才能完成剪辑闭环。当前本集通过审核的视频为 <b>0 / {rg.total}</b> 段，请先到「导演台」出片并通过审核。</div>
+            <button className="sbx-btn primary" onClick={() => setTab('director')}>前往「导演台」出片与审核 →</button>
+          </div>
+        )
+      }
       return (
         <div className="scr-tabpane po-pane-host">
           <PostWorkbench pid={pid} cur={cur} shots={myShots || []} assets={assets || []} pad2={pad2} setTab={setTab} reload={loadProjectData} />
@@ -980,8 +1016,17 @@ export default function ScriptsTabContent(P) {
       )
     }
     if (tab === 'deliver') {
-      const g = gateChain(['script', 'seg', 'seam', 'shots', 'assets', 'prompts', 'post'])
-      if (g) return g
+      const rg = (stepInfo.postGateSid === (cur && cur.id)) ? stepInfo.postReviewGate : null
+      if (!rg || !rg.accepted) {
+        return (
+          <div className="scr-gate">
+            <div className="scr-gate-ic">⚑</div>
+            <div className="scr-gate-t">请完成上一步</div>
+            <div className="scr-gate-d">交付页串接成片属于剪辑闭环：至少 1 段视频通过审核后可进入查看交付台账，本集全部视频通过审核后才能串接或混音导出成片。{rg ? `当前已通过 ${rg.accepted} / ${rg.total} 段。` : ''}</div>
+            <button className="sbx-btn primary" onClick={() => setTab('director')}>前往「导演台」出片与审核 →</button>
+          </div>
+        )
+      }
       return <DeliverBoard myShots={myShots} assets={assets} pad2={pad2} exportShots={exportShots} setTab={setTab} cur={cur} reload={loadProjectData} pid={pid} />
     }
     if (tab === 'plan') {

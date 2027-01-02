@@ -769,6 +769,14 @@ async def deliver_concat_episode(sid: str, req: Request):
     sc = db.one("SELECT * FROM scripts WHERE id=?", (sid,))
     if not sc:
         raise HTTPException(404, "剧本不存在")
+    from . import post as _post_mod
+    gate = _post_mod.episode_review_gate(sid)
+    if not gate["all_passed"]:
+        if gate["total"] == 0:
+            raise HTTPException(400, "请先完成上一步：本集还没有分段视频，无法串接成片")
+        _nums = "、".join(str(u.get("idx")) for u in gate["unpassed"][:8])
+        raise HTTPException(400, f"还有未通过的视频：第 {_nums}{' 等' if len(gate['unpassed']) > 8 else ''} {len(gate['unpassed'])} 段未通过审核（本集共 {gate['total']} 段，已通过 {gate['accepted']} 段）。请完成上一步，待当前集全部视频通过审核后再串接导出成片")
+    b = dict(b or {}, only_accepted=True)
     only_accepted = (b or {}).get("only_accepted", True) is not False
     # shot_ids：按筛选只串接选中的段（保持整集顺序）；传空数组视为范围为空（避免误串整集）
     raw_ids = (b or {}).get("shot_ids")

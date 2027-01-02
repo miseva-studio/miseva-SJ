@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { get, post } from '../api.js'
 import { getTasksCached } from '../taskCache.js'
 import { toast, uiConfirm } from '../ui.js'
@@ -445,6 +445,12 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
   const mixScopeEmpty = !!mixScopeIds && !mixScopeIds.length
   const runMix = async () => {
     if (!sid || genBusy) return
+    const _rg = ov && ov.review_gate
+    if (_rg && !_rg.all_passed) {
+      const _ns = (_rg.unpassed || []).map(u => u.idx).join('、')
+      toast(_rg.total === 0 ? '请先完成上一步：本集还没有分段视频' : `还有未通过的视频：第 ${_ns} 段未通过审核（本集共 ${_rg.total} 段，已通过 ${_rg.accepted} 段）。当前集全部视频通过审核后才能完成混音剪辑闭环`)
+      return
+    }
     if (mixScopeEmpty) { toast('当前筛选没有可混音的段：请切换筛选或选「全部」'); return }
     setGenBusy('mix')
     try {
@@ -888,6 +894,11 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
     <div className="po-wrap">
       <div className="po-top">
         <b style={{ fontSize: 13.5 }}>后期工作台</b>
+        {ov && ov.review_gate ? (ov.review_gate.all_passed ? (
+          <span className="po-stat ok" style={{ color: '#34d399', borderColor: 'rgba(52,211,153,.4)' }} title="本集全部视频已通过审核，可进行混音导出与交付串接（剪辑闭环）">视频审核 {ov.review_gate.accepted}/{ov.review_gate.total} · 可剪辑闭环</span>
+        ) : (
+          <span className="po-stat warn" title={`未通过段：第 ${(ov.review_gate.unpassed || []).map(u => u.idx).join('、')} 段。全部视频通过审核后才能完成混音/串接剪辑闭环`}>已通过 {ov.review_gate.accepted}/{ov.review_gate.total} · 还有 {ov.review_gate.unpassed.length} 段未通过</span>
+        )) : null}
         <div className="po-stats">
           <span className="po-stat">段落 <b>{stats.segs}</b></span>
           <span className="po-stat">总时长 <b>{ov ? ov.total_duration : '—'}s</b></span>
@@ -903,7 +914,7 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
         {regenTargets.length ? <button className="po-btn" disabled={!!genBusy} onClick={regenStale} title="对「成片需更新」且有提示词的段提交重新出片（保留原采用版本；一次最多 12 段）">{genBusy === 'regen' ? '重新出片中…' : `批量重新出片（${regenTargets.length}）`}</button> : null}
         <button className="po-btn" onClick={() => { loadOverview(false); if (selId) loadShot(selId); toast('已刷新后期数据') }}>刷新</button>
         <button className={'po-btn' + (mixOpen ? '' : ' primary')} onClick={() => setMixOpen(v => !v)} title="把采纳成片 + 逐句配音 + 配乐 + 环境音混成一个 MP4">混音导出</button>
-        <button className="po-btn" onClick={() => setTab && setTab('deliver')} title="到「交付」串接成片与导出台账">去交付 →</button>
+        <button className="po-btn" onClick={() => setTab && setTab('deliver')} title="到「交付」查看交付台账与未通过段；本集全部视频通过审核后才能串接/混音导出成片">去交付 →</button>
       </div>
 
       {mixOpen && (
@@ -911,6 +922,11 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
           <div className="po-card-h"><b>混音导出成片</b>
             <span className="po-hint">按段顺序把采纳成片串接后混入：逐句配音（按配音时间点延后叠加）+ 生效的配乐 + 环境音；输出 MP4 到项目素材。字幕可选不处理 / 嵌入可开关的软字幕轨（不烧录画面）/ 按项目字幕样式烧录硬字幕（重新编码，中文由服务端字体渲染）。</span>
           </div>
+          {ov && ov.review_gate && !ov.review_gate.all_passed ? (
+            <div style={{ margin: '6px 0 10px', padding: '8px 10px', borderRadius: 6, background: 'rgba(245,158,11,.12)', border: '1px solid rgba(245,158,11,.4)', color: '#fbbf24', fontSize: 12.5 }}>
+              还有未通过的视频：第 {(ov.review_gate.unpassed || []).map(u => u.idx).join('、')} 段未通过审核（共 {ov.review_gate.unpassed.length} 段）。当前可预览与调整配音/字幕/配乐，本集全部视频通过审核后才能完成混音剪辑闭环。
+            </div>
+          ) : null}
           <div className="po-row">
             <span className={'po-tag ' + (mixScopeIds ? (mixScopeEmpty ? 'warn' : 'ok') : '')} title="混音范围跟随段落筛选：筛选非「全部」时只混音筛选出的段（按整集顺序）">
               {mixScopeIds ? `当前筛选「${mixScopeName}」：仅混音 ${filtered.length} 段（其余段不参与）` : '范围：整集全部段落'}
@@ -918,7 +934,7 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
             {mixScopeEmpty ? <span className="po-hint">当前筛选没有段落，无法提交混音；请切换筛选或选「全部」。</span> : null}
           </div>
           <div className="po-row">
-            <label className="po-hint" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><input type="checkbox" checked={!!mix.only_accepted} onChange={e => setMix(m => ({ ...m, only_accepted: e.target.checked }))} /> 仅已通过审核的段</label>
+            <span className="po-hint">剪辑闭环规则：本集全部视频通过审核后才能混音导出成片</span>
             <label className="po-hint" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><input type="checkbox" checked={!!mix.keep_original} onChange={e => setMix(m => ({ ...m, keep_original: e.target.checked }))} /> 保留原声（有配音/配乐/环境音时压低）</label>
             <label className="po-hint" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }} title="不勾时统一按 1280×720@24 输出；勾选时按第一段成片的分辨率输出"><input type="checkbox" checked={!!mix.keep_resolution} onChange={e => setMix(m => ({ ...m, keep_resolution: e.target.checked }))} /> 保留原片分辨率（不勾=1280×720）</label>
           </div>

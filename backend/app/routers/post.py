@@ -278,6 +278,27 @@ def _shot_view(shot):
     }
 
 
+def episode_review_gate(sid):
+    """本集剪辑闭环门禁：所有分段均已采用有效成片且审核通过(accepted)才放行。"""
+    rows = db.query("SELECT * FROM shots WHERE script_id=? ORDER BY idx ASC, rowid ASC", (sid,)) or []
+    unpassed = []
+    for _i, r in enumerate(rows, 1):
+        p = _params(r)
+        take = None
+        ch_id = str(p.get("chosenTakeId") or "")
+        if ch_id:
+            take = db.one("SELECT * FROM shot_takes WHERE id=? AND shot_id=? AND chosen=1", (ch_id, r.get("id")))
+        if not take:
+            take = db.one("SELECT * FROM shot_takes WHERE shot_id=? AND chosen=1 ORDER BY updated_at DESC LIMIT 1", (r.get("id"),))
+        ok_take = bool(take and str(take.get("status") or "") == "done" and (str(take.get("url") or "").strip() or str(take.get("file") or "").strip()))
+        rev = str(p.get("review") or "pending")
+        if rev != "accepted" or not ok_take:
+            unpassed.append({"id": r.get("id"), "idx": r.get("idx") or _i, "title": r.get("title") or "", "review": rev, "has_video": ok_take})
+    total = len(rows)
+    accepted = total - len(unpassed)
+    return {"total": total, "accepted": accepted, "all_passed": total > 0 and not unpassed, "unpassed": unpassed}
+
+
 def _episode_view(sid):
     sc = db.one("SELECT * FROM scripts WHERE id=?", (sid,))
     if not sc:
@@ -320,7 +341,7 @@ def _episode_view(sid):
             "prompt_stale": pstale, "video_stale": vstale, "archive_review": archive,
         })
     return {"script_id": sid, "project_id": pid, "title": sc.get("title") or "", "shots": shots,
-            "project_post": proj, "subtitle_style": _proj_style(proj), "voice_ref": proj.get("voice_ref") or {}, "voice_refs": proj.get("voice_refs") or {}, "audio_assets": _audio_assets(pid), "total_duration": round(total, 2)}
+            "project_post": proj, "subtitle_style": _proj_style(proj), "voice_ref": proj.get("voice_ref") or {}, "voice_refs": proj.get("voice_refs") or {}, "audio_assets": _audio_assets(pid), "total_duration": round(total, 2), "review_gate": episode_review_gate(sid)}
 
 
 # ---------------- 读 ----------------
@@ -1504,6 +1525,13 @@ async def script_post_mix(sid: str, req: Request):
     except Exception:
         pass
     opts = _mix_opts(b)
+    gate = episode_review_gate(sid)
+    if not gate["all_passed"]:
+        if gate["total"] == 0:
+            raise HTTPException(400, "请先完成上一步：本集还没有分段视频，无法混音导出成片")
+        _nums = "、".join(str(u.get("idx")) for u in gate["unpassed"][:8])
+        raise HTTPException(400, f"还有未通过的视频：第 {_nums}{' 等' if len(gate['unpassed']) > 8 else ''} {len(gate['unpassed'])} 段未通过审核（本集共 {gate['total']} 段，已通过 {gate['accepted']} 段）。当前集全部视频通过审核后才能完成混音剪辑闭环")
+    opts["only_accepted"] = True
     if opts.get("scoped") and not opts.get("shot_ids"):
         raise HTTPException(400, "筛选范围内没有段落：请调整筛选或选择「全部」")
     plan = _mix_plan(sid, opts)
