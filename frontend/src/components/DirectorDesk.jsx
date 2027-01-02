@@ -1,5 +1,5 @@
 ﻿import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { get, post, patch, del } from '../api.js'
+import { get, post, patch as apiPatch, del } from '../api.js'
 import { toast, uiConfirm } from '../ui.js'
 import { remOn } from '../reminders.js'
 import { recommend, modelLabel } from '../director/modelMemory.js'
@@ -409,7 +409,7 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
       if (p0.seedMode !== '随机') p0.seedRolled = false
       setParams(p0)
       if (seedDirty && sid) {
-        try { patch(`/api/shots/${encodeURIComponent(sid)}/director`, { params: p0 }).catch(() => {}) } catch (e) {}
+        try { apiPatch(`/api/shots/${encodeURIComponent(sid)}/director`, { params: p0 }).catch(() => {}) } catch (e) {}
       }
       setSlots(normSlots(parseJ(curShot?.slots, {})))
       setLocked(!!curShot?.prompt_locked)
@@ -455,7 +455,7 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
     const sid = curShot.id, val = prompt
     pendingRef.current = { sid, val }
     const t = setTimeout(async () => {
-      try { await patch('/api/shots/' + sid, { prompt: val }); pendingRef.current = null; setSaveSt('saved'); refreshVersionFlag(sid); if (reload) reload() }
+      try { await apiPatch('/api/shots/' + sid, { prompt: val }); pendingRef.current = null; setSaveSt('saved'); refreshVersionFlag(sid); if (reload) reload() }
       catch (e) { setSaveSt('error') }
     }, 900)
     return () => clearTimeout(t)
@@ -465,14 +465,14 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
       const p = pendingRef.current
       if (p && p.sid && p.val !== undefined) {
         pendingRef.current = null
-        try { patch('/api/shots/' + p.sid, { prompt: p.val }) } catch (e) {}
+        try { apiPatch('/api/shots/' + p.sid, { prompt: p.val }) } catch (e) {}
       }
     }
   }, [curShotId])
   /* 参数保存（防抖） */
   const saveDirector = async (body) => {
     if (!curShot) return null
-    try { return await patch(`/api/shots/${encodeURIComponent(curShot.id)}/director`, body) } catch (e) { return null }
+    try { return await apiPatch(`/api/shots/${encodeURIComponent(curShot.id)}/director`, body) } catch (e) { return null }
   }
   const updateParams = (patchObj) => {
     const sidNow = curShot?.id || ''
@@ -486,7 +486,7 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
         const p = paramsPendingRef.current
         if (!p) return
         paramsPendingRef.current = null
-        try { patch(`/api/shots/${encodeURIComponent(p.sid)}/director`, { params: p.val }).catch(() => {}) } catch (e) {}
+        try { apiPatch(`/api/shots/${encodeURIComponent(p.sid)}/director`, { params: p.val }).catch(() => {}) } catch (e) {}
       }, 500)
     }
     return next
@@ -497,7 +497,7 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
     const p = paramsPendingRef.current
     if (p && p.sid) {
       paramsPendingRef.current = null
-      try { patch(`/api/shots/${encodeURIComponent(p.sid)}/director`, { params: p.val }) } catch (e) {}
+      try { apiPatch(`/api/shots/${encodeURIComponent(p.sid)}/director`, { params: p.val }) } catch (e) {}
     }
   }, [curShotId])
 
@@ -676,7 +676,7 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
     const v = String(val)
     updateParams({ duration: v })
     if (curShot) {
-      patch(`/api/shots/${encodeURIComponent(curShot.id)}/director`, { params: { ...paramsRef.current, duration: v }, duration: Number(v) || undefined }).catch(() => {})
+      apiPatch(`/api/shots/${encodeURIComponent(curShot.id)}/director`, { params: { ...paramsRef.current, duration: v }, duration: Number(v) || undefined }).catch(() => {})
     }
   }
   const changeWorkflow = (newWid, nextFeedMode) => {
@@ -704,7 +704,7 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
     if (curShot) {
       clearTimeout(paramsTimer.current)
       paramsPendingRef.current = null
-      patch(`/api/shots/${encodeURIComponent(curShot.id)}/director`, { params: nextP, duration: Number(ds) || undefined }).catch(() => {})
+      apiPatch(`/api/shots/${encodeURIComponent(curShot.id)}/director`, { params: nextP, duration: Number(ds) || undefined }).catch(() => {})
       const kindN = w.promptKind || (w.multiRef ? 'h3_ref2va' : (w.imgCap === 0 ? 'h3_t2va' : (w.promptKind === 'freeform' ? 'freeform' : '')))
       const oldIsSix = /subject_definitions\s*:/i.test(prompt || '')
       const oldIsFree = prompt && !oldIsSix && !/integrated_multimodal_description\s*:/i.test(prompt)
@@ -720,7 +720,7 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
       const nextP = updateParams({ feedMode: m })
       if (curShot) {
         clearTimeout(paramsTimer.current); paramsPendingRef.current = null
-        patch(`/api/shots/${encodeURIComponent(curShot.id)}/director`, { params: nextP }).catch(() => {})
+        apiPatch(`/api/shots/${encodeURIComponent(curShot.id)}/director`, { params: nextP }).catch(() => {})
       }
       return
     }
@@ -1034,7 +1034,7 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
     if (!assetEdit || editBusy) return
     setEditBusy(true)
     try {
-      await patch('/api/assets/' + encodeURIComponent(assetEdit.id), { name: assetEdit.name, prompt: assetEdit.prompt, desc: assetEdit.desc })
+      await apiPatch('/api/assets/' + encodeURIComponent(assetEdit.id), { name: assetEdit.name, prompt: assetEdit.prompt, desc: assetEdit.desc })
       toast('已保存资产卡')
       setAssetEdit(null)
       if (reload) await reload()
@@ -1095,7 +1095,7 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
     if (!r || !r.prompt || !curShot) return
     if (locked) return toast('提示词已锁定，请先解除锁定后再采用')
     try {
-      await patch('/api/shots/' + encodeURIComponent(curShot.id), { prompt: r.prompt })
+      await apiPatch('/api/shots/' + encodeURIComponent(curShot.id), { prompt: r.prompt })
       let _cnAb = ''
       try {
         const tr = await post(`/api/shots/${encodeURIComponent(curShot.id)}/prompt/translate`, { prompt: r.prompt })
@@ -1151,7 +1151,7 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
   }
   const savePromptNow = async () => {
     if (!curShot) return toast('当前段还没有对应分镜镜头')
-    try { await patch('/api/shots/' + curShot.id, { prompt }); pendingRef.current = null; setSaveSt('saved'); refreshVersionFlag(curShot.id); toast('已保存本段提示词'); if (reload) reload() }
+    try { await apiPatch('/api/shots/' + curShot.id, { prompt }); pendingRef.current = null; setSaveSt('saved'); refreshVersionFlag(curShot.id); toast('已保存本段提示词'); if (reload) reload() }
     catch (e) { toast('保存失败：' + (e.message || e)) }
   }
   const openHistory = async () => {
@@ -1900,7 +1900,7 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
     const t = String(segRename || '').trim()
     if (!t) return toast('请填写段落标题')
     try {
-      await patch('/api/segments/' + encodeURIComponent(seg.id), { title: t.slice(0, 30) })
+      await apiPatch('/api/segments/' + encodeURIComponent(seg.id), { title: t.slice(0, 30) })
       toast('段落已重命名')
       setSegManageOpen(false)
       await refreshSegs(seg.id)
@@ -1974,7 +1974,7 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
     const txt = String(segEditContent || '').trim()
     if (!txt) return toast('本段正文不能为空')
     try {
-      await patch('/api/segments/' + encodeURIComponent(seg.id), { title: String(segEditTitle || '').trim().slice(0, 30) || segmentTitle, content: txt })
+      await apiPatch('/api/segments/' + encodeURIComponent(seg.id), { title: String(segEditTitle || '').trim().slice(0, 30) || segmentTitle, content: txt })
       toast('本段剧本已保存；提示词已标记待更新，请重新生成')
       setSegEditOpen(false)
       await refreshSegs(seg.id)
