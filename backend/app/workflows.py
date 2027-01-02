@@ -563,6 +563,9 @@ async def run_workflow(task_id, wid, project_id, params, raise_on_error=False):
         for data, fname, _ext in _decode_videos(project_id, params.get("videos")):
             videos_up.append(await _upload_audio(data, fname))
         g = _apply(g, e, params, uploaded, audios_up, videos_up)
+        # 工作流包 graph.api.json 顶层可能附带 _api_config 等参数面板元数据（无 class_type），
+        # 它不是执行节点且不被任何节点引用，提交 ComfyUI /prompt 前必须剥掉，否则 missing_node_type 拒单。
+        g = {k: v for k, v in g.items() if isinstance(v, dict) and v.get("class_type")}
         # 调度闸门：暂停派发 / 并发上限 / 优先级排队；拿到槽位后才真正提交给 ComfyUI
         token = await _dispatch.acquire(_dispatch.classify_workflow(wid, e), task_id)
         appmain.update_task(task_id, status="running", progress=15)
